@@ -3,6 +3,8 @@ from __future__ import annotations
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+
+from dotenv import load_dotenv
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, status
@@ -10,6 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 from sqlalchemy import DateTime, String, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+
+load_dotenv()
 
 APP_NAME = os.getenv("APP_NAME", "AI YouTube Video Clipper")
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./database/app.db")
