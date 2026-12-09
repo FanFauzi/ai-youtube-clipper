@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gc
 import json
+import os
 import threading
 from pathlib import Path
 
@@ -10,7 +11,7 @@ _TRANSCRIPTION_LOCK = threading.Lock()
 
 
 def transcribe_project(project_id: str) -> None:
-    """Run local Whisper transcription and persist timestamped segments as JSON."""
+    """Run local Indonesian Whisper transcription and persist timestamped segments."""
     from main import Project, SessionLocal
 
     with _TRANSCRIPTION_LOCK:
@@ -31,8 +32,11 @@ def transcribe_project(project_id: str) -> None:
 
             from faster_whisper import WhisperModel
 
+            # Defaults are intentionally modest for the target 8 GB RAM / CPU setup.
+            model_size = os.getenv("WHISPER_MODEL_SIZE", "base").strip() or "base"
+            language = os.getenv("WHISPER_LANGUAGE", "id").strip() or "id"
             model = WhisperModel(
-                "base",
+                model_size,
                 device="cpu",
                 compute_type="int8",
                 cpu_threads=2,
@@ -40,9 +44,15 @@ def transcribe_project(project_id: str) -> None:
             )
             segments, info = model.transcribe(
                 project.video_path,
-                beam_size=1,
+                language=language,
+                beam_size=3,
                 vad_filter=True,
+                vad_parameters={"min_silence_duration_ms": 500},
                 word_timestamps=False,
+                condition_on_previous_text=False,
+                compression_ratio_threshold=2.4,
+                log_prob_threshold=-1.0,
+                no_speech_threshold=0.6,
             )
 
             transcript_segments = []
