@@ -5,18 +5,16 @@ import json
 import threading
 from pathlib import Path
 
-from sqlalchemy.orm import Session
-
-from main import Project, SessionLocal
-
 # Keep CPU inference single-file and sequential on modest RAM machines.
 _TRANSCRIPTION_LOCK = threading.Lock()
 
 
 def transcribe_project(project_id: str) -> None:
     """Run local Whisper transcription and persist timestamped segments as JSON."""
+    from main import Project, SessionLocal
+
     with _TRANSCRIPTION_LOCK:
-        db: Session = SessionLocal()
+        db = SessionLocal()
         try:
             project = db.get(Project, project_id)
             if project is None:
