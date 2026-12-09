@@ -51,9 +51,9 @@ Di kartu proyek, pilih **Upload video**. Format yang diterima: MP4, MOV, MKV, WE
 
 ## Transkripsi lokal (milestone 3)
 
-Setelah video berhasil diunggah, klik **Transkripsikan** pada kartu proyek. Aplikasi menggunakan Faster-Whisper model `base` di CPU dengan `int8`, dua CPU thread, beam size 1, dan VAD. Model diunduh satu kali saat pertama digunakan; proses ini membutuhkan koneksi internet untuk mengunduh model, tetapi audio/video tidak dikirim ke layanan AI berbayar. Hasil transkrip tersimpan sebagai JSON bertimestamp di folder proyek dan dapat dibuka melalui **Lihat transkrip**. Klik **Refresh** untuk memperbarui status proses.
+Setelah video berhasil diunggah, klik **Transkripsikan** pada kartu proyek. Aplikasi menggunakan Faster-Whisper model `base` di CPU dengan `int8`, dua CPU thread, bahasa dipatok ke Indonesia (`id`), beam size 3, dan VAD. Pengaturan bahasa tetap bisa diubah melalui `WHISPER_LANGUAGE`; ukuran model bisa diubah melalui `WHISPER_MODEL_SIZE`. Model diunduh satu kali saat pertama digunakan; proses ini membutuhkan koneksi internet untuk mengunduh model, tetapi audio/video tidak dikirim ke layanan AI berbayar. Hasil transkrip tersimpan sebagai JSON bertimestamp di folder proyek dan dapat dibuka melalui **Lihat transkrip**. Klik **Refresh** untuk memperbarui status proses.
 
-Untuk PC RAM 8 GB tanpa GPU, proses dibuat satu per satu. Model `base` masih dapat memakan waktu; jangan jalankan beberapa transkripsi bersamaan. Jika performa atau memori kurang, model bisa diturunkan menjadi `tiny` pada konfigurasi service.
+Untuk PC RAM 8 GB tanpa GPU, proses dibuat satu per satu. Model `base` masih dapat memakan waktu; jangan jalankan beberapa transkripsi bersamaan. Jika performa atau memori kurang, model bisa diturunkan menjadi `tiny` dengan mengatur `WHISPER_MODEL_SIZE=tiny` di file `.env`. Untuk audio Indonesia, gunakan `WHISPER_LANGUAGE=id`. Setelah mengubah `.env`, restart backend lalu klik **Ulangi transkripsi** pada proyek yang sama.
 
 ## Batasan dan keamanan
 - URL YouTube hanya disimpan sebagai metadata/referensi proyek.
