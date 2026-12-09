@@ -40,11 +40,13 @@ Buka URL Vite, biasanya http://localhost:5173.
 Format: MP4, MOV, MKV, WEBM, dan M4V. Batas ukuran 500 MB dan durasi maksimal 10 menit. Backend memeriksa stream dan durasi menggunakan FFprobe. File disimpan lokal di `backend/storage/projects/`.
 
 ## Transkripsi lokal
-Aplikasi menggunakan Faster-Whisper model `base` di CPU dengan `int8`, dua CPU thread, dan VAD. Audio didekode lalu diproses per potongan 30 detik dengan deteksi bahasa otomatis pada setiap potongan. Ini membantu video yang mencampur bahasa Indonesia dan Inggris. Setiap segmen menyimpan kode bahasa yang terdeteksi; metadata transkrip menyimpan daftar bahasa dan jumlah potongan per bahasa.
+Aplikasi menggunakan Faster-Whisper model `base` di CPU dengan `int8`, dua CPU thread, dan VAD. Karena audio dapat berisi bahasa Indonesia dan Inggris, setiap potongan audio 20 detik ditranskripsikan dua kali: satu kandidat dipaksa ke bahasa Indonesia (`id`) dan satu ke bahasa Inggris (`en`). Kandidat dipilih berdasarkan kualitas segmen (log probability), dengan penalti untuk indikasi pengulangan dan non-speech. Dengan demikian deteksi tidak akan mengeluarkan bahasa lain seperti Malayalam (`ml`).
 
-Model diunduh satu kali saat pertama digunakan; audio/video diproses secara lokal dan tidak dikirim ke layanan AI berbayar. Hasil transkrip tersimpan sebagai JSON bertimestamp. Klik **Refresh** untuk memperbarui status, atau **Ulangi transkripsi** untuk menjalankan ulang.
+Setiap segmen menyimpan kode bahasa kandidat yang terpilih. Timestamp dikembalikan ke posisi aslinya di video dan dibatasi pada batas potongan audio. Hasil transkrip tersimpan sebagai JSON bertimestamp. Klik **Refresh** untuk memperbarui status, atau **Ulangi transkripsi** untuk menjalankan ulang.
 
-Untuk PC RAM 8 GB tanpa GPU, proses dibuat satu per satu. Jika performa atau memori kurang, model bisa diturunkan menjadi `tiny` dengan `WHISPER_MODEL_SIZE=tiny` di file `.env`. Setelah mengubah pengaturan, restart backend. Deteksi bahasa otomatis per potongan belum menjamin pergantian bahasa di tengah satu potongan dikenali sempurna.
+Perbandingan dua kandidat membuat inferensi lebih berat daripada satu kali transkripsi. Pada PC RAM 8 GB tanpa GPU, proses berjalan satu per satu dengan dua CPU thread. Jika performa atau memori kurang, model bisa diturunkan menjadi `tiny` melalui `WHISPER_MODEL_SIZE=tiny` di file `.env`. Setelah mengubah pengaturan, restart backend. Pemilihan kandidat per potongan tetap tidak menjamin pergantian bahasa di tengah potongan dikenali sempurna.
+
+Model diunduh satu kali saat pertama digunakan; audio/video diproses secara lokal dan tidak dikirim ke layanan AI berbayar.
 
 ## Batasan dan keamanan
 - URL YouTube hanya disimpan sebagai metadata/referensi proyek; aplikasi tidak mengunduh atau mengakali pembatasan unduhan YouTube.
