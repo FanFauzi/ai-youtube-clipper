@@ -5,7 +5,24 @@ Aplikasi lokal untuk membantu mengubah video milik sendiri atau video yang pengg
 ## Prasyarat
 - Python 3.11 atau lebih baru
 - Node.js 20.19+ atau 22.12+
-- FFmpeg (dibutuhkan pada milestone pemrosesan video)
+- FFmpeg + FFprobe (wajib untuk validasi file video pada milestone ini)
+
+## Instal FFmpeg di Windows
+
+Jika memakai Windows Package Manager:
+
+```powershell
+winget install --id Gyan.FFmpeg
+```
+
+Tutup dan buka kembali PowerShell, lalu pastikan kedua perintah ini menampilkan versi:
+
+```powershell
+ffmpeg -version
+ffprobe -version
+```
+
+Jika perintah belum dikenali, tambahkan folder `bin` instalasi FFmpeg ke Windows PATH, lalu restart terminal.
 
 ## Menjalankan backend (PowerShell)
 ```powershell
@@ -27,6 +44,10 @@ $env:VITE_API_BASE_URL="http://127.0.0.1:8000"
 npm run dev
 ```
 Buka URL yang ditampilkan Vite, biasanya http://localhost:5173.
+
+## Upload video (milestone 2)
+
+Di kartu proyek, pilih **Upload video**. Format yang diterima: MP4, MOV, MKV, WEBM, dan M4V. Batas ukuran 500 MB dan durasi maksimal 10 menit. Backend memeriksa stream dan durasi menggunakan FFprobe sebelum menerima file. File disimpan lokal di `backend/storage/projects/`.
 
 ## Batasan dan keamanan
 - URL YouTube hanya disimpan sebagai metadata/referensi proyek.
