@@ -160,7 +160,11 @@ async def upload_project_video(
 
     saved_path, original_name, duration, size = await save_upload(file, project_id)
     old_path = Path(project.video_path) if project.video_path else None
+    old_transcript = Path(project.transcript_path) if project.transcript_path else None
     project.video_path = str(saved_path)
+    project.transcript_path = None
+    project.transcription_language = None
+    project.transcription_error = None
     project.video_filename = original_name
     project.video_duration_seconds = round(duration)
     project.video_size_bytes = size
@@ -170,6 +174,8 @@ async def upload_project_video(
 
     if old_path and old_path != saved_path:
         old_path.unlink(missing_ok=True)
+    if old_transcript and old_transcript.exists():
+        old_transcript.unlink(missing_ok=True)
     return project
 
 
@@ -224,7 +230,8 @@ def delete_project(project_id: str, db: Session = Depends(get_db)):
     if project is None:
         raise HTTPException(status_code=404, detail="Proyek tidak ditemukan.")
     if project.video_path:
-        Path(project.video_path).unlink(missing_ok=True)
+        import shutil
+        shutil.rmtree(Path(project.video_path).parent, ignore_errors=True)
     db.delete(project)
     db.commit()
     return None
