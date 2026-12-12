@@ -192,9 +192,8 @@ def start_transcription(
         raise HTTPException(status_code=409, detail="Upload video terlebih dahulu sebelum transkripsi.")
     if project.status == "transcribing":
         raise HTTPException(status_code=409, detail="Transkripsi proyek ini sedang berjalan.")
-    if project.status == "transcribed":
-        raise HTTPException(status_code=409, detail="Transkrip sudah tersedia. Fitur ulang transkripsi akan ditambahkan kemudian.")
 
+    # Allow reruns so users can regenerate a transcript after changing language/model settings.
     project.status = "transcribing"
     project.transcription_error = None
     db.commit()
