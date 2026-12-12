@@ -49,6 +49,12 @@ Buka URL yang ditampilkan Vite, biasanya http://localhost:5173.
 
 Di kartu proyek, pilih **Upload video**. Format yang diterima: MP4, MOV, MKV, WEBM, dan M4V. Batas ukuran 500 MB dan durasi maksimal 10 menit. Backend memeriksa stream dan durasi menggunakan FFprobe sebelum menerima file. File disimpan lokal di `backend/storage/projects/`.
 
+## Transkripsi lokal (milestone 3)
+
+Setelah video berhasil diunggah, klik **Transkripsikan** pada kartu proyek. Aplikasi menggunakan Faster-Whisper model `base` di CPU dengan `int8`, dua CPU thread, beam size 1, dan VAD. Model diunduh satu kali saat pertama digunakan; proses ini membutuhkan koneksi internet untuk mengunduh model, tetapi audio/video tidak dikirim ke layanan AI berbayar. Hasil transkrip tersimpan sebagai JSON bertimestamp di folder proyek dan dapat dibuka melalui **Lihat transkrip**. Klik **Refresh** untuk memperbarui status proses.
+
+Untuk PC RAM 8 GB tanpa GPU, proses dibuat satu per satu. Model `base` masih dapat memakan waktu; jangan jalankan beberapa transkripsi bersamaan. Jika performa atau memori kurang, model bisa diturunkan menjadi `tiny` pada konfigurasi service.
+
 ## Batasan dan keamanan
 - URL YouTube hanya disimpan sebagai metadata/referensi proyek.
 - Aplikasi tidak mengunduh atau mengakali pembatasan unduhan YouTube.

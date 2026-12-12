@@ -11,6 +11,7 @@ function App() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [uploadingId, setUploadingId] = useState('')
+  const [transcribingId, setTranscribingId] = useState('')
   const [error, setError] = useState('')
 
   const loadProjects = useCallback(async () => {
@@ -65,6 +66,20 @@ function App() {
       setError(err.response?.data?.detail || 'Video gagal diunggah. Pastikan FFmpeg/FFprobe sudah terpasang.')
     } finally {
       setUploadingId('')
+    }
+  }
+
+  async function handleTranscribe(id) {
+    setTranscribingId(id)
+    setError('')
+    try {
+      await axios.post(`${API}/api/v1/projects/${id}/transcribe`)
+      await loadProjects()
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Transkripsi gagal dimulai.')
+      await loadProjects()
+    } finally {
+      setTranscribingId('')
     }
   }
 
@@ -143,7 +158,15 @@ function App() {
                       {uploadingId === project.id ? 'Memproses...' : project.video_filename ? 'Ganti video' : 'Upload video'}
                       <input type="file" accept=".mp4,.mov,.mkv,.webm,.m4v,video/*" disabled={!!uploadingId} onChange={(event) => { handleUpload(project.id, event.target.files?.[0]); event.target.value = '' }} />
                     </label>
-                    <span className="draft-tag">{project.video_filename ? 'VIDEO SIAP' : 'DRAFT'}</span>
+                    {project.video_filename && project.status !== 'transcribing' && project.status !== 'transcribed' && (
+                      <button className="transcribe-button" onClick={() => handleTranscribe(project.id)} disabled={!!transcribingId}>
+                        {transcribingId === project.id ? 'Menyiapkan...' : 'Transkripsikan'}
+                      </button>
+                    )}
+                    {project.status === 'transcribing' && <span className="processing-tag">TRANSKRIPSI BERJALAN</span>}
+                    {project.status === 'transcribed' && <a className="transcript-link" href={`${API}/api/v1/projects/${project.id}/transcript`} target="_blank" rel="noreferrer">Lihat transkrip ↗</a>}
+                    {project.status === 'transcription_failed' && <span className="failed-tag" title={project.transcription_error || ''}>TRANSKRIPSI GAGAL</span>}
+                    {!project.video_filename && <span className="draft-tag">DRAFT</span>}
                     <button className="delete-button" onClick={() => handleDelete(project.id)} aria-label={`Hapus ${project.title}`}>×</button>
                   </article>
                 ))}
