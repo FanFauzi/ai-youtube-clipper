@@ -4,6 +4,43 @@ import './App.css'
 
 const API = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
+function StreamerFocus({ duration, disabled, onStart }) {
+  const [message, setMessage] = useState('')
+
+  function submit(event) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const start = Number(data.get('start'))
+    const end = Number(data.get('end'))
+    if (start >= end) {
+      setMessage('Waktu akhir harus lebih besar dari waktu mulai.')
+      return
+    }
+    setMessage('')
+    onStart({ start, end })
+  }
+
+  return (
+    <details className="streamer-focus">
+      <summary>Fokus streamer <span>Uji coba</span></summary>
+      <form onSubmit={submit}>
+        <p>Pilih 2–4 detik saat streamer berbicara sendiri dalam bahasa Indonesia. Contoh ini dipakai untuk mengenali suaranya di seluruh video.</p>
+        <div className="focus-range">
+          <label>Mulai (detik)
+            <input type="number" name="start" min="0" max={duration} step="0.01" placeholder="2.24" required />
+          </label>
+          <label>Akhir (detik)
+            <input type="number" name="end" min="0.01" max={duration} step="0.01" placeholder="4.05" required />
+          </label>
+          <button type="submit" disabled={disabled}>Transkripsi fokus</button>
+        </div>
+        {message && <p role="alert">{message}</p>}
+        <p>Memerlukan Pyannote lokal. Hasil disimpan terpisah dan menjadi transkrip aktif.</p>
+      </form>
+    </details>
+  )
+}
+
 function App() {
   const [projects, setProjects] = useState([])
   const [title, setTitle] = useState('')
@@ -14,22 +51,31 @@ function App() {
   const [transcribingId, setTranscribingId] = useState('')
   const [error, setError] = useState('')
 
-  const loadProjects = useCallback(async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const response = await axios.get(`${API}/api/v1/projects`)
-      setProjects(response.data)
-    } catch {
-      setError('Backend belum terhubung. Jalankan API FastAPI di alamat 127.0.0.1:8000.')
-    } finally {
-      setLoading(false)
-    }
+  const loadProjects = useCallback((signal) => {
+    return axios.get(`${API}/api/v1/projects`, { signal })
+      .then(({ data }) => {
+        if (signal?.aborted) return
+        setProjects(data)
+        setError('')
+      })
+      .catch(() => {
+        if (!signal?.aborted) setError('Backend belum terhubung. Jalankan API FastAPI di alamat 127.0.0.1:8000.')
+      })
+      .finally(() => {
+        if (!signal?.aborted) setLoading(false)
+      })
   }, [])
 
   useEffect(() => {
-    loadProjects()
+    const controller = new AbortController()
+    loadProjects(controller.signal)
+    return () => controller.abort()
   }, [loadProjects])
+
+  function refreshProjects() {
+    setLoading(true)
+    loadProjects()
+  }
 
   async function handleCreate(event) {
     event.preventDefault()
@@ -69,15 +115,16 @@ function App() {
     }
   }
 
-  async function handleTranscribe(id) {
+  async function handleTranscribe(id, anchor) {
     setTranscribingId(id)
     setError('')
     try {
-      await axios.post(`${API}/api/v1/projects/${id}/transcribe`)
+      await axios.post(`${API}/api/v1/projects/${id}/transcribe`, anchor)
       await loadProjects()
     } catch (err) {
-      setError(err.response?.data?.detail || 'Transkripsi gagal dimulai.')
+      const detail = err.response?.data?.detail
       await loadProjects()
+      setError(typeof detail === 'string' ? detail : 'Transkripsi gagal dimulai. Periksa waktu contoh suara.')
     } finally {
       setTranscribingId('')
     }
@@ -145,7 +192,7 @@ function App() {
           {error && <div className="error-banner" role="alert">{error}</div>}
 
           <section className="projects-section" id="projects">
-            <div className="section-heading"><div><div className="eyebrow">LIBRARY</div><h2>Proyek kamu</h2></div><button className="refresh-button" onClick={loadProjects} disabled={loading}>↻ Refresh</button></div>
+            <div className="section-heading"><div><div className="eyebrow">LIBRARY</div><h2>Proyek kamu</h2></div><button className="refresh-button" onClick={refreshProjects} disabled={loading}>↻ Refresh</button></div>
             {loading ? <div className="empty-state">Memuat daftar proyek...</div> : projects.length === 0 ? (
               <div className="empty-state"><div className="empty-icon">▤</div><h3>Belum ada proyek</h3><p>Proyek yang kamu buat akan muncul di sini.</p></div>
             ) : (
@@ -156,10 +203,10 @@ function App() {
                     <div className="project-info"><h3>{project.title}</h3><p>{project.video_filename ? project.video_filename + ' · ' + project.video_duration_seconds + 's · ' + (project.video_size_bytes / (1024 * 1024)).toFixed(1) + ' MB' : (project.source_url || 'Belum ada video yang diunggah')}</p></div>
                     <label className="upload-button">
                       {uploadingId === project.id ? 'Memproses...' : project.video_filename ? 'Ganti video' : 'Upload video'}
-                      <input type="file" accept=".mp4,.mov,.mkv,.webm,.m4v,video/*" disabled={!!uploadingId} onChange={(event) => { handleUpload(project.id, event.target.files?.[0]); event.target.value = '' }} />
+                      <input type="file" accept=".mp4,.mov,.mkv,.webm,.m4v,video/*" disabled={!!uploadingId || project.status === 'transcribing'} onChange={(event) => { handleUpload(project.id, event.target.files?.[0]); event.target.value = '' }} />
                     </label>
                     {project.video_filename && project.status !== 'transcribing' && (
-                      <button className="transcribe-button" onClick={() => handleTranscribe(project.id)} disabled={!!transcribingId}>
+                      <button className="transcribe-button" onClick={() => handleTranscribe(project.id)} disabled={!!transcribingId || !!uploadingId}>
                         {transcribingId === project.id ? 'Menyiapkan...' : project.status === 'transcribed' ? 'Ulangi transkripsi' : 'Transkripsikan'}
                       </button>
                     )}
@@ -167,7 +214,16 @@ function App() {
                     {project.status === 'transcribed' && <a className="transcript-link" href={`${API}/api/v1/projects/${project.id}/transcript`} target="_blank" rel="noreferrer">Lihat transkrip ↗</a>}
                     {project.status === 'transcription_failed' && <span className="failed-tag" title={project.transcription_error || ''}>TRANSKRIPSI GAGAL</span>}
                     {!project.video_filename && <span className="draft-tag">DRAFT</span>}
-                    <button className="delete-button" onClick={() => handleDelete(project.id)} aria-label={`Hapus ${project.title}`}>×</button>
+                    <button className="delete-button" disabled={project.status === 'transcribing'} onClick={() => handleDelete(project.id)} aria-label={`Hapus ${project.title}`}>×</button>
+                    {project.video_filename && project.status !== 'transcribing' && (
+                      <StreamerFocus
+                        key={project.video_filename}
+                        duration={project.video_duration_seconds}
+                        disabled={!!transcribingId || !!uploadingId}
+                        onStart={(anchor) => handleTranscribe(project.id, anchor)}
+                      />
+                    )}
+                    {project.transcription_error && <p className="transcript-error" role="alert">{project.transcription_error}</p>}
                   </article>
                 ))}
               </div>

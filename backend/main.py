@@ -80,6 +80,11 @@ class ProjectCreate(BaseModel):
     source_url: HttpUrl | None = None
 
 
+class StreamerAnchor(BaseModel):
+    start: float = Field(ge=0, allow_inf_nan=False)
+    end: float = Field(gt=0, allow_inf_nan=False)
+
+
 class ProjectRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -158,9 +163,10 @@ async def upload_project_video(
     if project is None:
         raise HTTPException(status_code=404, detail="Proyek tidak ditemukan.")
 
+    if project.status == "transcribing":
+        raise HTTPException(status_code=409, detail="Tunggu transkripsi selesai sebelum mengganti video.")
     saved_path, original_name, duration, size = await save_upload(file, project_id)
     old_path = Path(project.video_path) if project.video_path else None
-    old_transcript = Path(project.transcript_path) if project.transcript_path else None
     project.video_path = str(saved_path)
     project.transcript_path = None
     project.transcription_language = None
@@ -174,8 +180,9 @@ async def upload_project_video(
 
     if old_path and old_path != saved_path:
         old_path.unlink(missing_ok=True)
-    if old_transcript and old_transcript.exists():
-        old_transcript.unlink(missing_ok=True)
+    if old_path:
+        for filename in ("transcript.json", "transcript_streamer.json"):
+            (old_path.parent / filename).unlink(missing_ok=True)
     return project
 
 
@@ -183,6 +190,7 @@ async def upload_project_video(
 def start_transcription(
     project_id: str,
     background_tasks: BackgroundTasks,
+    anchor: StreamerAnchor | None = None,
     db: Session = Depends(get_db),
 ):
     project = db.get(Project, project_id)
@@ -193,14 +201,24 @@ def start_transcription(
     if project.status == "transcribing":
         raise HTTPException(status_code=409, detail="Transkripsi proyek ini sedang berjalan.")
 
+    from transcription_service import focus_interpreter, transcribe_project
+
+    if anchor is not None:
+        if anchor.start >= anchor.end or (
+            project.video_duration_seconds is not None and anchor.end > project.video_duration_seconds + 0.5
+        ):
+            raise HTTPException(status_code=422, detail="Periksa waktu mulai dan akhir contoh suara.")
+        if not focus_interpreter().is_file():
+            raise HTTPException(status_code=503, detail="Siapkan .venv-diarization untuk Fokus streamer.")
+
     # Allow reruns so users can regenerate a transcript after changing language/model settings.
     project.status = "transcribing"
     project.transcription_error = None
     db.commit()
     db.refresh(project)
 
-    from transcription_service import transcribe_project
-    background_tasks.add_task(transcribe_project, project_id)
+    interval = (anchor.start, anchor.end) if anchor is not None else None
+    background_tasks.add_task(transcribe_project, project_id, interval)
     return project
 
 
@@ -228,6 +246,8 @@ def delete_project(project_id: str, db: Session = Depends(get_db)):
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="Proyek tidak ditemukan.")
+    if project.status == "transcribing":
+        raise HTTPException(status_code=409, detail="Tunggu transkripsi selesai sebelum menghapus proyek.")
     if project.video_path:
         import shutil
         shutil.rmtree(Path(project.video_path).parent, ignore_errors=True)

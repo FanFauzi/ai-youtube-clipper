@@ -4,6 +4,7 @@ import gc
 import json
 import os
 import re
+import subprocess
 import threading
 import unicodedata
 from collections import Counter
@@ -130,8 +131,35 @@ def _transcribe_audio(model, audio) -> list[dict]:
     return transcript
 
 
-def transcribe_project(project_id: str) -> None:
-    """Transcribe Indonesian and English speech into one chronological transcript."""
+def focus_interpreter() -> Path:
+    venv = Path(__file__).resolve().parent / ".venv-diarization"
+    return venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def _run_focus(audio, anchor: tuple[float, float]) -> dict:
+    """Keep Pyannote out of the web server and use the app's compatible audio decoder."""
+    worker = Path(__file__).resolve().with_name("streamer_focus.py")
+    try:
+        result = subprocess.run(
+            [str(focus_interpreter()), str(worker), str(anchor[0]), str(anchor[1])],
+            input=audio.tobytes(), capture_output=True, check=False,
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError("Environment .venv-diarization belum tersedia.") from exc
+    if result.returncode:
+        # Avoid exposing tracebacks, environment paths or tokens in project metadata.
+        messages = result.stderr.decode("utf-8", errors="replace").splitlines()
+        if messages and messages[-1].startswith(("Contoh ambigu.", "Tidak ditemukan suara",
+                                                "Rentang contoh suara")):
+            raise RuntimeError(messages[-1])
+        raise RuntimeError(
+            "Fokus streamer gagal. Periksa .venv-diarization dan cache Pyannote serta Whisper small."
+        )
+    return json.loads(result.stdout)
+
+
+def transcribe_project(project_id: str, anchor: tuple[float, float] | None = None) -> None:
+    """Run the normal bilingual decoder or an explicitly requested streamer pass."""
     from main import Project, SessionLocal
 
     with _TRANSCRIPTION_LOCK:
@@ -159,70 +187,41 @@ def transcribe_project(project_id: str) -> None:
             project.transcription_error = None
             db.commit()
 
-            from faster_whisper import WhisperModel
             from faster_whisper.audio import decode_audio
 
-            model_size = (
-                os.getenv("WHISPER_MODEL_SIZE", "small").strip()
-                or "small"
-            )
+            audio = decode_audio(project.video_path, sampling_rate=SAMPLE_RATE)
+            if anchor is not None:
+                data = _run_focus(audio, anchor)
+                data["anchor"] = {"start": anchor[0], "end": anchor[1]}
+                filename = "transcript_streamer.json"
+            else:
+                from faster_whisper import WhisperModel
 
-            # CPU int8, two threads and one worker for an 8 GB PC.
-            model = WhisperModel(
-                model_size,
-                device="cpu",
-                compute_type="int8",
-                cpu_threads=2,
-                num_workers=1,
-            )
-
-            audio = decode_audio(
-                project.video_path,
-                sampling_rate=SAMPLE_RATE,
-            )
-
-            total_duration = len(audio) / SAMPLE_RATE
-            transcript_segments = _transcribe_audio(model, audio)
-            language_counts = Counter(segment["language"] for segment in transcript_segments)
-
-            if not transcript_segments:
-                raise RuntimeError(
-                    "Tidak ada ucapan Indonesia atau Inggris "
-                    "yang berhasil dikenali. Periksa audio atau "
-                    "coba model Whisper yang berbeda."
+                model = WhisperModel(
+                    os.getenv("WHISPER_MODEL_SIZE", "small").strip() or "small",
+                    device="cpu", compute_type="int8", cpu_threads=2, num_workers=1,
                 )
+                data = {
+                    "duration": round(len(audio) / SAMPLE_RATE, 3),
+                    "segments": _transcribe_audio(model, audio),
+                    "transcription_method": (
+                        "forced Indonesian and English candidates; "
+                        "per-segment quality selection within VAD speech regions"
+                    ),
+                }
+                filename = "transcript.json"
 
+            language_counts = Counter(segment["language"] for segment in data["segments"])
+            if not language_counts:
+                raise RuntimeError("Tidak ada ucapan yang dikenali. Periksa audio atau rentang contoh.")
             detected_languages = sorted(language_counts)
-
-            overall_language = (
-                detected_languages[0]
-                if len(detected_languages) == 1
-                else "mixed"
+            overall_language = detected_languages[0] if len(detected_languages) == 1 else "mixed"
+            data.update(
+                language=overall_language, detected_languages=detected_languages,
+                language_segment_counts=dict(language_counts), language_probability=None,
             )
-
-            transcript_path = (
-                Path(project.video_path).parent / "transcript.json"
-            )
-
-            transcript_path.write_text(
-                json.dumps(
-                    {
-                        "language": overall_language,
-                        "detected_languages": detected_languages,
-                        "language_segment_counts": dict(language_counts),
-                        "language_probability": None,
-                        "transcription_method": (
-                            "forced Indonesian and English candidates; "
-                            "per-segment quality selection within VAD speech regions"
-                        ),
-                        "duration": round(total_duration, 3),
-                        "segments": transcript_segments,
-                    },
-                    ensure_ascii=False,
-                    indent=2,
-                ),
-                encoding="utf-8",
-            )
+            transcript_path = Path(project.video_path).parent / filename
+            transcript_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
             project.transcript_path = str(transcript_path)
             project.transcription_language = overall_language

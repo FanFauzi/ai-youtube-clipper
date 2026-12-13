@@ -48,8 +48,10 @@ JSON menyimpan waktu asli, teks dan bahasa setiap segmen terpilih. `language_seg
 
 Dua kali inferensi per rentang dapat memperlambat video dengan banyak jeda. Model diunduh saat pertama dipakai dan audio diproses lokal. Untuk perangkat terbatas, atur `WHISPER_MODEL_SIZE=base` atau `tiny` di `backend/.env` lalu restart backend. Pemilihan bahasa masih bisa keliru saat dua orang berbicara bersamaan atau bahasa berganti tanpa jeda.
 
-## Eksperimen transkripsi streamer
-[Petunjuk evaluasi WER dan hasil pengukuran](backend/DIARIZATION_WER.md) membandingkan Faster-Whisper dengan dan tanpa seleksi speaker Pyannote. Eksperimen menggunakan environment terpisah dan tidak mengubah perilaku API.
+## Fokus streamer (uji coba)
+Untuk video dengan dialog game dan komentar berbahasa Indonesia, [siapkan Pyannote lokal](backend/STREAMER_FOCUS.md) lalu buka **Fokus streamer** pada kartu proyek. Masukkan waktu mulai dan akhir dalam detik saat hanya streamer yang berbicara. Klik **Transkripsi fokus**, lalu **Refresh** untuk melihat status dan **Lihat transkrip** setelah selesai.
+
+Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpisah dan menjadi transkrip aktif. Suara game yang bersamaan masih bisa ikut terbaca. Lihat [hasil pengujian dan kebutuhan memori](backend/STREAMER_FOCUS.md#hasil-pengujian) serta [eksperimen awal](backend/DIARIZATION_WER.md).
 
 ## Batasan dan keamanan
 - URL YouTube hanya disimpan sebagai metadata/referensi proyek; aplikasi tidak mengunduh atau mengakali pembatasan unduhan YouTube.
