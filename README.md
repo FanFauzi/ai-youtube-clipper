@@ -53,6 +53,9 @@ Untuk video dengan dialog game dan komentar berbahasa Indonesia, [siapkan Pyanno
 
 Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpisah dan menjadi transkrip aktif. Suara game yang bersamaan masih bisa ikut terbaca. Lihat [hasil pengujian dan kebutuhan memori](backend/STREAMER_FOCUS.md#hasil-pengujian) serta [eksperimen awal](backend/DIARIZATION_WER.md).
 
+### Uji pemisahan suara bersamaan
+[Laporan pemisahan suara](backend/OVERLAP_SEPARATION.md) membandingkan empat campuran terkontrol dan cuplikan dari dua video gameplay asli. Pemisahan membantu pada campuran terkontrol, tetapi meningkatkan jumlah kesalahan pada rekaman asli secara keseluruhan. Skrip eksperimen berjalan terpisah dari aplikasi.
+
 ## Batasan dan keamanan
 - URL YouTube hanya disimpan sebagai metadata/referensi proyek; aplikasi tidak mengunduh atau mengakali pembatasan unduhan YouTube.
 - Gunakan file video yang Anda miliki atau yang secara eksplisit Anda berhak proses.
