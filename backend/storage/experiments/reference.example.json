@@ -1,0 +1,8 @@
+{
+  "speaker": "SPEAKER_01",
+  "samples": [
+    {"start": 2.24, "end": 4.05, "text": "Emang di Amerika ada harimau ya?"},
+    {"start": 5.70, "end": 6.50, "text": "Wah apa tuh?"},
+    {"start": 7.16, "end": 10.68, "text": "Wah ini korbannya, fix."}
+  ]
+}

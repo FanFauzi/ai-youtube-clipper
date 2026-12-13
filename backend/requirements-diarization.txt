@@ -1,0 +1,6 @@
+# Separate Python 3.12 environment for the WER experiment
+pyannote.audio==4.2.0
+torch==2.15.0
+faster-whisper==1.2.1
+soundfile==0.14.0
+numpy==2.5.5

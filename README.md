@@ -48,6 +48,9 @@ Perbandingan dua kandidat membuat inferensi lebih berat daripada satu kali trans
 
 Model diunduh satu kali saat pertama digunakan; audio/video diproses secara lokal dan tidak dikirim ke layanan AI berbayar.
 
+## Eksperimen transkripsi streamer
+[Petunjuk evaluasi WER dan hasil pengukuran](backend/DIARIZATION_WER.md) membandingkan Faster-Whisper dengan dan tanpa seleksi speaker Pyannote. Eksperimen menggunakan environment terpisah dan tidak mengubah perilaku API.
+
 ## Batasan dan keamanan
 - URL YouTube hanya disimpan sebagai metadata/referensi proyek; aplikasi tidak mengunduh atau mengakali pembatasan unduhan YouTube.
 - Gunakan file video yang Anda miliki atau yang secara eksplisit Anda berhak proses.

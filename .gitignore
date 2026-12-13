@@ -1,8 +1,11 @@
-@"
+# Python
 venv/
 .venv/
+.venv*/
 __pycache__/
 *.py[cod]
+
+# Secrets & database
 .env
 .env.*
 !.env.example
@@ -10,24 +13,36 @@ __pycache__/
 *.sqlite
 *.sqlite3
 
+# Node / build
 node_modules/
 dist/
 build/
 
+# Data & media (jangan pernah di-commit)
+backend/storage/projects/
+backend/storage/experiments/*
+!backend/storage/experiments/*.py
+!backend/storage/experiments/reference.example.json
 storage/uploads/*
 storage/audio/*
 storage/clips/*
 storage/exports/*
 storage/transcripts/*
+*.wav
+*.mp3
+*.mp4
+*.mkv
+*.mov
 
+# Model files
 models/
 *.gguf
 *.bin
 *.pt
 *.onnx
 
+# Editor / OS
 .idea/
 .vscode/
 .DS_Store
 Thumbs.db
-"@ | Set-Content .gitignore
