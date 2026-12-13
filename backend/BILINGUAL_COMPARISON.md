@@ -85,4 +85,29 @@ git show 9cd3ad8:backend/transcription_service.py | Set-Content -Encoding utf8 "
 & $app "$exp/summarize_bilingual.py" --alternate
 ```
 
-Pada checkout bersih dengan kode layanan yang sama seperti commit tersebut, kedua jalur bilingual menjalankan algoritme yang sama. Untuk mereproduksi kolom lokal diperlukan versi berkas VS Code dengan hash di atas.
+Skrip memakai kode layanan aktif untuk kolom bilingual. Untuk mereproduksi kolom lokal lama diperlukan versi berkas VS Code dengan hash di atas.
+
+## Seleksi per segmen
+
+Delapan kasus di atas diuji ulang pada 13 Desember 2026 setelah layanan bilingual diperbarui. Ketiga kolom memakai Whisper `small`. Kolom lokal lama merujuk pada berkas VS Code sebelum perubahan. Kolom Git merujuk pada strategi satu bahasa per 20 detik di commit `9cd3ad8`. Skor di bawah berupa jumlah kesalahan dibagi jumlah kata acuan dan WER.
+
+| Acuan | Lokal lama | Git 9cd3ad8 | Seleksi per segmen |
+|---|---:|---:|---:|
+| Indonesia tunggal | 56/37 (151,35%) | 8/37 (21,62%) | 7/37 (18,92%) |
+| Inggris tunggal | 13/35 (37,14%) | 0/35 (0%) | 0/35 (0%) |
+| Gabungan lima rekaman tunggal | 69/72 (95,83%) | 8/72 (11,11%) | 7/72 (9,72%) |
+| Bergantian, kedua suara | 21/23 (91,30%) | 6/23 (26,09%) | 6/23 (26,09%) |
+| Bergantian, hanya Indonesia | 27/13 (207,69%) | 12/13 (92,31%) | 12/13 (92,31%) |
+| Tumpang tindih, hanya Indonesia | 10/12 (83,33%) | 12/12 (100%) | 10/12 (83,33%) |
+| Game, hanya streamer | 80/13 (615,38%) | 53/13 (407,69%) | 37/13 (284,62%) |
+
+Layanan menjalankan deteksi aktivitas suara sekali, memisahkan ujaran pada jeda sekitar 800 ms, dan membatasi rentang hingga sekitar 20 detik. Setiap rentang diproses dalam bahasa Indonesia dan Inggris dengan beam 3 dan temperature 0. Skor segmen memakai log probabilitas rata-rata dengan penalti pengulangan serta kemungkinan hening. Jika dua kandidat menutupi setidaknya 50% rentang yang lebih pendek, kandidat dengan skor lebih tinggi mendapat prioritas. Skor sama mengutamakan durasi lebih panjang, lalu waktu mulai lebih awal dan urutan bahasa yang tetap.
+
+Pada campuran tumpang tindih, satu kandidat awalnya menutupi delapan detik meski teksnya hanya memuat frasa di bagian akhir. Jika ada satu kecocokan frasa minimal dua kata dalam batas waktu yang lebih sempit pada jalur bahasa lain, layanan memakai batas yang lebih sempit sebelum pemilihan. Ujaran awal kini tetap muncul. Batas tersebut merupakan perkiraan Whisper. Dua suara yang benar-benar bersamaan masih dapat saling menutupi.
+
+- Penyisipan pada lima rekaman tunggal turun dari 61 menjadi 0 dibandingkan versi lokal lama. Versi Git sebelumnya juga mencatat 0 penyisipan.
+- Pada campuran bergantian, label terpilih berurutan `id` lalu `en`. Uji tambahan menggabungkan ulang rekaman Inggris 1510 dan Indonesia 1537 dengan jeda 0,5 detik dalam urutan sebaliknya. Labelnya `en` lalu `id`, dengan 1 kesalahan dari 34 kata. Uji tambahan ini memakai ulang sumber yang sama dan tidak masuk total delapan kasus.
+- Total waktu delapan kasus naik dari 164,11 menjadi 185,70 detik (sekitar 13,2%). Puncak memori proses tercatat 714 MiB. Angka ini berasal dari satu kali pengukuran per kasus, dengan pemuatan model di luar waktu proses.
+- Perubahan batas VAD, temperature dan metode seleksi diuji bersama. Kasus yang sama dipakai untuk penyetelan dan verifikasi. Diperlukan pengujian pada rekaman lain untuk mengukur kemampuan generalisasi.
+
+Untuk menguji layanan yang aktif, jalankan perintah pengujian bilingual di atas. Simpan hasil sebelumnya jika masih diperlukan. Dari folder `backend`, jalankan `.\.venv312\Scripts\python.exe -m unittest discover -s tests -v` untuk pengujian seleksi dan struktur JSON tanpa mengunduh model.
