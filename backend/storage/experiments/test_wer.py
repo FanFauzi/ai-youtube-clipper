@@ -2,10 +2,11 @@
 
 import json
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 
+from benchmark_wer import aggregate, benchmark
 from evaluate_diarization_wer import RATE, compare, evaluate, read_reference, select_audio
 from wer import normalize, score, summarize
 
@@ -90,6 +91,61 @@ class AudioTest(unittest.TestCase):
             self.assertEqual(call.kwargs["temperature"], 0.0)
             self.assertEqual(call.kwargs["language"], "id")
         self.assertEqual(result["diarized"]["wer_percent"], 0)
+
+
+class BenchmarkTest(unittest.TestCase):
+    def test_rtf_uses_original_duration_and_median(self):
+        runs = [{"wall_seconds": seconds, "cpu_seconds": seconds * 2,
+                 "wer_percent": 25, "hypothesis": "a"} for seconds in (5, 7, 90)]
+        stats = aggregate(runs, 10)
+        self.assertEqual(stats["median_rtf"], 0.7)
+        self.assertEqual(stats["median_cpu_seconds"], 14)
+        self.assertEqual(stats["min_wall_seconds"], 5)
+        self.assertEqual(stats["max_wall_seconds"], 90)
+        self.assertTrue(stats["identical_hypotheses"])
+        # Identical WER does not imply identical output.
+        runs[0]["hypothesis"] = "b"
+        self.assertFalse(aggregate(runs, 10)["identical_hypotheses"])
+
+    def setUp(self):
+        waveform = np.zeros((RATE * 2, 2), dtype=np.float32)
+        self.enterContext(patch("benchmark_wer.sf.read", return_value=(waveform, RATE)))
+        self.enterContext(patch.dict("os.environ"))
+        self.enterContext(patch("benchmark_wer.print"))
+        whisper = Mock()
+        self.enterContext(patch.dict("sys.modules", {"faster_whisper": whisper}))
+        self.model = whisper.WhisperModel.return_value
+        self.model.transcribe.return_value = ([Mock(text="kata")], None)
+        self.load = self.enterContext(patch("benchmark_wer.load_pipeline"))
+        self.diarize = self.enterContext(patch("benchmark_wer.diarize"))
+        self.diarize.return_value = ([{"start": 0, "end": 1, "speaker": "A"}], 0.5)
+        self.ref = Mock()
+        self.ref.read_text.return_value = json.dumps({
+            "speaker": "A",
+            "samples": [{"start": 0, "end": 1, "text": "kata"}],
+        })
+
+    def test_baseline_does_not_load_pyannote(self):
+        report = benchmark("test.wav", self.ref, 2, "baseline")
+        self.load.assert_not_called()
+        self.diarize.assert_not_called()
+        self.assertEqual(report["runs"][0]["input_seconds"], 2)
+        self.assertGreater(report["peak_rss_mib"], 0)
+
+    def test_each_repeat_runs_diarization_and_counts_windows_once(self):
+        report = benchmark("test.wav", self.ref, 3, "diarized")
+        self.load.assert_called_once_with(False)
+        self.assertEqual(self.diarize.call_count, 3)
+        self.assertEqual(len(report["runs"]), 3)
+        self.assertEqual(report["runs"][0]["input_seconds"], 1)
+        self.assertEqual(report["sample_summary"]["words"], 1)
+        self.assertEqual(self.model.transcribe.call_count, 4)
+
+    def test_missing_speaker_is_an_error(self):
+        self.diarize.return_value = ([], 0.5)
+        with self.assertRaisesRegex(ValueError, "Label A"):
+            benchmark("test.wav", self.ref, 1, "diarized")
+        self.model.transcribe.assert_not_called()
 
 
 if __name__ == "__main__":

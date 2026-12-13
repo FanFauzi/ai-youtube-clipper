@@ -59,3 +59,36 @@ Pada tiga potongan, pemangkasan hanya menghilangkan sekitar 4,38 ms, 0,94 ms, da
 Untuk rekaman penuh, Whisper menerima 29,98 detik pada baseline dan 7,03 detik setelah seleksi termasuk jeda. Referensi hanya berisi ucapan streamer. Kata tambahan dari suara game ikut dihitung sebagai kesalahan. Angka ini mengukur kecocokan dengan target pada satu rekaman dan bergantung pada kelengkapan referensi manual. Verifikasi kembali akhir ujaran ketiga dan kelengkapan seluruh ucapan streamer sebelum memakai skor ini untuk keputusan produk.
 
 **Keputusan sementara** — Pertahankan pipeline produksi. Uji lagi dengan beberapa rekaman berizin, termasuk ujaran bersih, pergantian speaker dan suara yang bertumpang tindih. Verifikasi label per rekaman, gunakan transkrip target lengkap dan laporkan WER serta waktu per kondisi.
+
+## Validasi berulang sebelum integrasi (13 Desember 2026)
+
+Jalankan dari folder `backend` setelah kedua model tersedia di cache lokal.
+
+```powershell
+.\.venv-diarization\Scripts\python.exe storage/experiments/benchmark_wer.py --repeat 3
+```
+
+Gunakan `--audio` dan `--reference` untuk mengganti pasangan rekaman dan referensi. Pastikan label sesuai dan referensi mencakup seluruh ucapan target. Salin laporan jika ingin menyimpan riwayat karena skrip menimpa `storage/experiments/wer_benchmark.json` setiap kali selesai. Laporan mencakup hipotesis dan giliran bicara sehingga tetap lokal.
+
+Skrip menjalankan baseline dan seleksi secara berurutan dalam dua proses Python terpisah. Setiap proses memuat model sekali. Setiap pengulangan menggunakan rekaman penuh, termasuk pengulangan pertama setelah model dimuat. Metode seleksi menghitung ulang giliran bicara setiap kali. Setelah pengukuran penuh, skrip memeriksa ketiga potongan satu kali per metode dengan hasil diarization terakhir.
+
+- Waktu proses mencakup inferensi dan penghitungan WER. Waktu pemuatan mencakup impor pustaka model dan inisialisasi. Pembacaan audio, peluncuran Python dan penyimpanan JSON di luar kedua angka tersebut.
+- RTF adalah rasio waktu proses terhadap durasi rekaman asli 29,983 detik. Angka di bawah 1 berarti pemrosesan selesai lebih cepat daripada durasi rekaman.
+- Waktu CPU menjumlahkan waktu thread dalam proses. Puncak memori adalah nilai tertinggi memori fisik proses pekerja hingga akhir pengukuran penuh, termasuk pemuatan model. Untuk metode seleksi, kedua model berada di memori bersamaan.
+
+| Metrik | Baseline | Dengan Pyannote |
+|---|---:|---:|
+| WER rekaman penuh, 3 kali per metode | 253,85% (33/13) | 38,46% (5/13) |
+| WER tiga potongan, 1 kali per metode | 46,15% (6/13) | 61,54% (8/13) |
+| Pemuatan model sekali | 10,87 dtk | 53,97 dtk |
+| Waktu proses setiap pengulangan | 18,03 / 16,47 / 15,51 dtk | 68,45 / 65,76 / 67,29 dtk |
+| Median waktu proses | 16,47 dtk | 67,29 dtk |
+| Median RTF | 0,55 | 2,24 |
+| Median waktu CPU | 31,36 dtk | 129,19 dtk |
+| Puncak memori | 712 MiB | 2.465 MiB |
+
+Ketiga transkrip penuh identik untuk masing-masing metode. Hasil penuh dan ketiga potongan cocok dengan pengukuran sebelumnya pada temperature tetap. Ketiga pengulangan Pyannote menghasilkan batas serta label yang sama. Pengulangan meningkatkan keyakinan terhadap konsistensi hasil pada mesin ini. Ukuran data tetap satu rekaman dengan 13 kata.
+
+Seleksi mengurangi median waktu Whisper dari 16,47 menjadi 7,61 detik, tetapi Pyannote sendiri memerlukan median 59,60 detik. Secara keseluruhan seleksi memerlukan waktu 4,09 kali dan memori puncak 3,46 kali baseline. Perbandingan ini menguji konfigurasi eksperimen bahasa Indonesia. Layanan aplikasi yang memproses kandidat Indonesia dan Inggris memiliki konfigurasi berbeda dan belum diukur di sini.
+
+**Rekomendasi** — Tunda integrasi default. Seleksi membantu mencocokkan rekaman penuh dengan referensi streamer, tetapi pada potongan pendek muncul dua penyisipan tambahan. Biaya terbesar ada pada diarization. Sebelum memutuskan integrasi, validasi referensi penuh dan ulangi pengukuran pada beberapa rekaman independen dengan kondisi suara berbeda. Bandingkan juga dengan layanan aplikasi pada sasaran transkripsi yang sama dan tentukan batas waktu serta memori yang dapat diterima pada perangkat target.

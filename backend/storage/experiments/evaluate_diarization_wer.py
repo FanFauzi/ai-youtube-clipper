@@ -38,7 +38,7 @@ def read_reference(path, frames):
     return data["speaker"], samples
 
 
-def diarize(audio, allow_download):
+def load_pipeline(allow_download):
     import torch
     from pyannote.audio import Pipeline
 
@@ -49,6 +49,12 @@ def diarize(audio, allow_download):
     if pipeline is None:
         raise RuntimeError("Periksa cache dan hak akses Pyannote.")
     pipeline.to(torch.device("cpu"))
+    return pipeline
+
+
+def diarize(audio, pipeline):
+    import torch
+
     waveform = torch.from_numpy(audio.T.copy())
     start = perf_counter()
     result = pipeline({"waveform": waveform, "sample_rate": RATE})
@@ -149,7 +155,7 @@ def main(default_mode="samples"):
     mono = audio.mean(axis=1)
     speaker, samples = read_reference(args.reference, len(mono))
     print("Menjalankan Pyannote...", flush=True)
-    turns, seconds = diarize(audio, args.allow_download)
+    turns, seconds = diarize(audio, load_pipeline(args.allow_download))
     gc.collect()
     for turn in turns:
         print(f"{turn['start']:.3f}-{turn['end']:.3f} {turn['speaker']}")
