@@ -5,6 +5,8 @@ Eksperimen ini berjalan terpisah dari API. Gunakan rekaman yang Anda miliki atau
 - Baseline memakai seluruh sinyal mono dalam rentang tersebut.
 - Diarization memakai irisan rentang tersebut dengan giliran bicara eksklusif target dari Pyannote. Suara game yang tumpang tindih masih bisa terdengar.
 
+Lihat [perbandingan langsung dengan layanan bilingual](BILINGUAL_COMPARISON.md) untuk hasil dari rekaman tambahan dan dua versi layanan aplikasi.
+
 ## Menjalankan ulang
 
 Gunakan Python 3.12 di folder `backend` dan environment tersendiri. Lewati pembuatan environment dan instalasi jika `.venv-diarization` sudah siap.
