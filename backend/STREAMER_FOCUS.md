@@ -4,6 +4,8 @@ Mode uji coba ini menargetkan satu streamer berbahasa Indonesia. Pilih transkrip
 
 ## Penggunaan
 
+Mode standar tetap berjalan seperti biasa. [Mode evaluasi adaptif](FOCUS_ADAPTIVE_VALIDATION.md#integrasi-tahap-evaluasi) dapat diaktifkan oleh pengelola backend untuk mengukur biaya ekstraksi tambahan tanpa mengubah teks. Gunakan contoh solo utuh 3–10 detik untuk evaluasi tersebut.
+
 1. Siapkan model lokal sekali saja. Unggah video yang Anda berhak proses.
 2. Buka **Fokus streamer** pada kartu proyek. Tentukan rentang sekitar 2–4 detik ketika hanya streamer yang berbicara. Gunakan detik sejak awal video. Misalnya, 1 menit 3 detik ditulis sebagai `63`.
 3. Klik **Transkripsi fokus**. Gunakan **Refresh** untuk mengecek status, lalu **Lihat transkrip**. Jika contoh ambigu atau hening, pilih rentang lain.

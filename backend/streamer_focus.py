@@ -26,8 +26,8 @@ def load_diarizer():
     return pipeline
 
 
-def target_ranges(turns, start, end, frames):
-    """Vote by anchor duration, then retain the target even during simultaneous speech."""
+def target_speaker(turns, start, end, frames):
+    """Vote by anchor duration."""
     if not (0 <= start < end <= frames / RATE):
         raise ValueError("Rentang contoh suara di luar durasi audio.")
     votes = defaultdict(float)
@@ -40,7 +40,16 @@ def target_ranges(turns, start, end, frames):
     best = max(votes, key=votes.get)
     if votes[best] <= sum(votes.values()) / 2:
         raise ValueError("Contoh ambigu. Pilih bagian saat streamer berbicara sendiri.")
+    return best
 
+
+def target_ranges(turns, start, end, frames):
+    """Retain the target even during simultaneous speech."""
+    best = target_speaker(turns, start, end, frames)
+    return speaker_ranges(turns, best, frames)
+
+
+def speaker_ranges(turns, best, frames):
     spans = []
     for left, right, speaker in sorted(turns):
         if speaker != best:
@@ -104,7 +113,7 @@ def restore_words(segments, mapping):
             yield current[1]
 
 
-def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0):
+def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shadow=False):
     """Use output_start to exclude an optional voice example prepended for diarization."""
     import torch
 
@@ -112,24 +121,45 @@ def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0):
         raise ValueError("Rentang contoh suara di luar durasi audio.")
     result = pipeline({"waveform": torch.from_numpy(audio.copy()[None, :]), "sample_rate": RATE})
     turns = [(turn.start, turn.end, speaker) for turn, speaker in result.speaker_diarization]
-    spans = target_ranges(turns, start, end, len(audio))
+    best = target_speaker(turns, start, end, len(audio))
+    spans = speaker_ranges(turns, best, len(audio))
     spans = [(max(left, output_start), right) for left, right in spans if right > output_start]
-    transcript = []
-    for signal, mapping in windows(audio, spans):
+    observer = None
+    if shadow:
+        try:
+            from focus_shadow import FocusShadow
+            observer = FocusShadow(audio, turns, best, start, end)
+        except Exception:
+            # An unavailable optional observer must leave the existing path usable.
+            pass
+
+    def decode(signal):
         segments, _ = model.transcribe(
             signal, language="id", temperature=0.0, beam_size=1, best_of=1,
             vad_filter=False, condition_on_previous_text=False, word_timestamps=True,
         )
+        return segments
+
+    transcript = []
+    for signal, mapping in windows(audio, spans):
+        segments = decode(signal)
+        if observer is not None:
+            segments = list(segments)
+            observer.observe(signal, mapping, segments, decode)
         for caption in restore_words(segments, mapping):
             caption["id"] = len(transcript)
             transcript.append(caption)
-    return {
+    data = {
         "duration": round(len(audio) / RATE, 3),
         "target_ranges": [[a / RATE, b / RATE] for a, b in spans],
         "language": "id",
         "transcription_method": "Indonesian streamer - non-exclusive speaker turns",
         "segments": transcript,
     }
+    if shadow:
+        data["adaptive_evaluation"] = (observer.summary() if observer is not None
+                                       else {"mode": "shadow", "error": "initialization_failed"})
+    return data
 
 
 def main():
@@ -153,7 +183,8 @@ def main():
             num_workers=1, local_files_only=True,
         )
         try:
-            result = transcribe_focus(audio, model, pipeline, start, end)
+            result = transcribe_focus(audio, model, pipeline, start, end,
+                                      shadow=os.getenv("FOCUS_ADAPTIVE_SHADOW") == "1")
         except ValueError as error:
             sys.exit(str(error))
     print(json.dumps(result, ensure_ascii=True))

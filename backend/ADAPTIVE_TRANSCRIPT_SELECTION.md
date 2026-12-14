@@ -1,5 +1,7 @@
 # Memilih transkrip asli atau hasil ekstraksi suara
 
+Tindak lanjut pada [validasi versi kedua](FOCUS_ADAPTIVE_VALIDATION.md) mencakup acuan dialog QQV yang diterima setelah percobaan ini dan pengujian integrasi di Fokus Streamer.
+
 **Keputusan 14 Desember 2026** — pertahankan pemilih sebagai eksperimen. Pada delapan rekaman independen, pemilih mengurangi 4 dari 38 kesalahan transkripsi audio asli. Menggunakan hasil ekstraksi di semua bagian yang terdeteksi bertumpuk mengurangi 11 kesalahan dan memerlukan lebih sedikit waktu CPU daripada pemilih. Biaya dan manfaat pada gameplay asli belum mendukung integrasi produksi.
 
 ## Cara kerja

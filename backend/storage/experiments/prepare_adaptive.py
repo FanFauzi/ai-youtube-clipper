@@ -38,6 +38,7 @@ def check_split():
                 if entry[1] in used:
                     raise ValueError("Sentence reused")
                 used.add(entry[1])
+    return used
 
 
 def mix(voice, other, db):

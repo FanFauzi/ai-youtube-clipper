@@ -65,6 +65,8 @@ Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpis
 ### Pemilihan transkrip adaptif
 [Hasil validasi dan cara menjalankan eksperimen](backend/ADAPTIVE_TRANSCRIPT_SELECTION.md) membandingkan transkrip asli dengan ekstraksi suara berdasarkan tumpang tindih, keyakinan Whisper dan indikasi kata hilang. Pada delapan rekaman uji, pemilih mengurangi empat kesalahan dibandingkan audio asli dengan biaya CPU hampir dua kali lipat. Fitur ini belum aktif di aplikasi.
 
+[Integrasi evaluasi Fokus Streamer](backend/FOCUS_ADAPTIVE_VALIDATION.md) menguji versi kedua pada sepuluh rekaman tambahan dan membandingkan dialog gameplay dengan transkripsi bilingual. Pengamatan opsional di worker tidak mengubah teks atau waktu tampil. Penggantian transkrip secara otomatis belum diaktifkan.
+
 ## Batasan dan keamanan
 - URL YouTube hanya disimpan sebagai metadata/referensi proyek; aplikasi tidak mengunduh atau mengakali pembatasan unduhan YouTube.
 - Gunakan file video yang Anda miliki atau yang secara eksplisit Anda berhak proses.
