@@ -9,7 +9,7 @@ from time import perf_counter, process_time
 
 import numpy as np
 
-from focus_policy import choose, windows_of_overlap
+from focus_policy import choose, windows_of_overlap, loss_spans
 
 RATE = 16_000
 MAX_RETRIES = 3
@@ -135,20 +135,30 @@ class FocusShadow:
                 self.reasons["insufficient_overlap"] += 1
                 return
             original = hypothesis(segments)
+            risky = loss_spans(original, spans, duration)
+            if not risky:
+                self.reasons["low_loss_risk"] += 1
+                return
 
             def alternate():
+                from focus_single_pass import prepare_signal
+
                 self.retries += 1
                 if self.separator is None:
                     self.separator = load_separator()
                     from voxlock.core import fit_sample
                     self.sample = fit_sample(self.voice.copy())
-                signal2 = selective(signal, spans, lambda s: self.separator.isolate(s, sample=self.sample))
+                signal2, reason = prepare_signal(
+                    signal, risky, lambda s: self.separator.isolate(s, sample=self.sample), contextual=True
+                )
+                if reason != "selective":
+                    return None
                 if np.array_equal(signal2, signal):
                     return original
                 self.decodes += 1
                 return hypothesis(list(decode(signal2)))
 
-            choice, reason = choose(original, spans, duration, 0, alternate, boundaries=True)
+            choice, reason = choose(original, risky, duration, 0, alternate, guard_loss=True)
             self.reasons[reason] += 1
             self.swaps += int(choice == "extracted")
         except Exception:

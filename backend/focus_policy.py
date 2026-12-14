@@ -157,11 +157,55 @@ def valid_times(words, duration):
     return True
 
 
-def choose(original, spans, duration, start, alternate, *, boundaries=False):
+def loss_spans(original, spans, duration):
+    """Only consider simultaneous speech with weak or missing ASR coverage."""
+    if not valid_times(original["words"], duration):
+        return []
+    if tokens(original["text"]) and quality(original) is None:
+        return []
+    result = []
+    for a, b in windows_of_overlap(spans, 0, duration):
+        if b - a + 1e-9 < 0.40:
+            continue
+        local = [w for w in original["words"] if w["end"] > a and w["start"] < b
+                 and w["end"] > w["start"] and tokens(w["text"])]
+        cursor = a
+        gap = 0.0
+        for word in local:
+            gap = max(gap, word["start"] - cursor)
+            cursor = max(cursor, word["end"])
+        gap = max(gap, b - cursor)
+        weak = local and sum(w["probability"] for w in local) / len(local) < 0.55
+        repeated = loop(tokens(" ".join(w["text"] for w in local)))
+        if not local or gap >= 0.45 or weak or repeated:
+            result.append((a, b))
+    return result
+
+
+def local_loss(original, candidate, spans):
+    """An unrelated insertion must not offset a deletion inside a risky interval."""
+    def words(h, a, b):
+        return [w for w in h["words"] if a <= (w["start"] + w["end"]) / 2 < b]
+
+    for a, b in spans:
+        old, new = words(original, a, b), words(candidate, a, b)
+        accepted = Counter(t for w in new for t in tokens(w["text"]))
+        protected = Counter(t for w in old if w["probability"] >= 0.85 for t in tokens(w["text"]))
+        if protected - accepted or accepted.total() < sum(len(tokens(w["text"])) for w in old):
+            return True
+    return False
+
+
+def choose(original, spans, duration, start, alternate, *, boundaries=False, guard_loss=False):
     """Evaluate at most one alternative, deferring all separation work to the callback."""
     spans = windows_of_overlap(spans, start, duration)
     if sum(b - a for a, b in spans) + 1e-9 < 0.20:
         return "original", "insufficient_overlap"
+    if guard_loss:
+        boundaries = True
+        spans = loss_spans(original, spans, duration)
+        if not spans:
+            return "original", "low_loss_risk"
     old = tokens(original["text"])
     before = quality(original)
     repeated = loop(old)
@@ -169,7 +213,7 @@ def choose(original, spans, duration, start, alternate, *, boundaries=False):
         return "original", "missing_confidence"
     if boundaries and not valid_times(original["words"], duration):
         return "original", "invalid_timing"
-    if old and not repeated:
+    if old and not repeated and not guard_loss:
         local = [w["probability"] for w in original["words"] if near(w, spans)]
         if before >= -0.20 or (before >= -0.90 and local and sum(local) >= 0.72 * len(local)):
             return "original", "confident_original"
@@ -184,6 +228,8 @@ def choose(original, spans, duration, start, alternate, *, boundaries=False):
     if (after is None or candidate["compression"] > 2.4 or candidate["no_speech"] >= 0.60
             or after < -1.25 or loop(new)):
         return "original", "unreliable_extraction"
+    if guard_loss and not repeated and local_loss(original, candidate, spans):
+        return "original", "loss_in_overlap"
     if not old:
         if after < -1:
             return "original", "unreliable_extraction"

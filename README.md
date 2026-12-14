@@ -69,6 +69,8 @@ Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpis
 
 [Uji satu kali dekode pada gameplay asli](backend/SINGLE_PASS_FOCUS.md) membandingkan konteks pendek dan panjang, perlindungan kata di batas dua suara, serta waktu CPU pada audio yang sama. Pemisahan otomatis masih berada di tahap evaluasi.
 
+[Konteks panjang dan kosakata gaming Indonesia](backend/GAMING_CONTEXT.md) tersedia sebagai opsi Fokus Streamer. Audio asli menjadi sumber teks. Petunjuk istilah dan pengamatan ekstraksi dinonaktifkan secara default karena manfaat pada cuplikan baru belum konsisten.
+
 ## Batasan dan keamanan
 - URL YouTube hanya disimpan sebagai metadata/referensi proyek; aplikasi tidak mengunduh atau mengakali pembatasan unduhan YouTube.
 - Gunakan file video yang Anda miliki atau yang secara eksplisit Anda berhak proses.

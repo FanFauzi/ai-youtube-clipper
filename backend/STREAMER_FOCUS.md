@@ -4,6 +4,8 @@ Mode uji coba ini menargetkan satu streamer berbahasa Indonesia. Pilih transkrip
 
 ## Penggunaan
 
+Backend dapat [memilih jeda pada giliran panjang, memberi petunjuk kosakata gaming dan menilai risiko kata hilang](GAMING_CONTEXT.md#cara-menggunakan). Opsi ini dapat diuji terpisah. Pengamatan ekstraksi tidak mengganti teks pengguna.
+
 Saat mode pengamatan aktif, [pemeriksaan kata di batas tumpang tindih](SINGLE_PASS_FOCUS.md) memperhitungkan urutan dan waktu kata. Percobaan satu kali dekode berjalan terpisah dari transkrip yang diterima pengguna.
 
 Mode standar tetap berjalan seperti biasa. [Mode evaluasi adaptif](FOCUS_ADAPTIVE_VALIDATION.md#integrasi-tahap-evaluasi) dapat diaktifkan oleh pengelola backend untuk mengukur biaya ekstraksi tambahan tanpa mengubah teks. Gunakan contoh solo utuh 3–10 detik untuk evaluasi tersebut.

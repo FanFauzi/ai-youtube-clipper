@@ -1,10 +1,12 @@
 """Opt-in Indonesian streamer transcription using a known solo interval."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 import math
 import os
 
 import numpy as np
+
+from gaming_context import decode_id, needs_terms, quiet_cut, vocabulary, word_edits
 
 RATE = 16_000
 GAP = RATE // 4
@@ -65,13 +67,16 @@ def speaker_ranges(turns, best, frames):
     return spans
 
 
-def windows(audio, spans):
+def windows(audio, spans, *, natural=False):
     """Pack short turns together. Map each packed interval to the source sample index."""
     pieces, mapping = [], []
     length = 0
     for start, end in spans:
         while start < end:
-            size = min(end - start, MAX_WINDOW)
+            if natural and end - start > MAX_WINDOW:
+                size = quiet_cut(audio, start, end, RATE, MAX_WINDOW) - start
+            else:
+                size = min(end - start, MAX_WINDOW)
             if pieces and length + GAP + size > MAX_WINDOW:
                 yield np.concatenate(pieces), mapping
                 pieces, mapping, length = [], [], 0
@@ -86,11 +91,14 @@ def windows(audio, spans):
         yield np.concatenate(pieces), mapping
 
 
-def restore_words(segments, mapping):
+def restore_words(segments, mapping, edits=None):
     """Split captions at cuts and map words to the source with the most overlap."""
+    word_index = -1
     for segment in segments:
         current = None
         for word in segment.words or []:
+            if word.word.strip():
+                word_index += 1
             left, right = round(word.start * RATE), round(word.end * RATE)
             if right <= left or not word.word.strip():
                 continue
@@ -107,13 +115,17 @@ def restore_words(segments, mapping):
                     yield current[1]
                 current = (index, dict(start=start_time, end=end_time, text="", language="id"))
             caption = current[1]
-            caption["text"] = (caption["text"] + word.word).strip()
+            value = word.word
+            if edits and word_index in edits:
+                value = value.replace(value.strip(), edits[word_index], 1)
+            caption["text"] = (caption["text"] + value).strip()
             caption["end"] = max(caption["end"], end_time)
         if current is not None:
             yield current[1]
 
 
-def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shadow=False):
+def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shadow=False,
+                     natural=False, hints=""):
     """Use output_start to exclude an optional voice example prepended for diarization."""
     import torch
 
@@ -134,19 +146,41 @@ def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shad
             pass
 
     def decode(signal):
-        segments, _ = model.transcribe(
-            signal, language="id", temperature=0.0, beam_size=1, best_of=1,
-            vad_filter=False, condition_on_previous_text=False, word_timestamps=True,
-        )
-        return segments
+        return decode_id(model, signal)
 
     transcript = []
-    for signal, mapping in windows(audio, spans):
+    reasons = Counter()
+    attempts = accepted = 0
+    for signal, mapping in windows(audio, spans, natural=natural):
         segments = decode(signal)
-        if observer is not None:
+        if observer is not None or hints:
             segments = list(segments)
+        attempted = False
+        edits = {}
+        if hints:
+            from focus_shadow import hypothesis
+
+            original = hypothesis(segments)
+            duration = len(signal) / RATE
+            if needs_terms(original, duration, hints):
+                attempted = True
+                attempts += 1
+                try:
+                    candidate = list(decode_id(model, signal, hints))
+                    edits, reason = word_edits(original, hypothesis(candidate), hints, duration)
+                    if edits:
+                        accepted += 1
+                    reasons[reason] += 1
+                except Exception:
+                    # An optional vocabulary retry must not discard a usable first pass.
+                    reasons["hint_error"] += 1
+            else:
+                reasons["original_sufficient"] += 1
+        if observer is not None and not attempted:
             observer.observe(signal, mapping, segments, decode)
-        for caption in restore_words(segments, mapping):
+        elif observer is not None:
+            observer.reasons["vocabulary_retry"] += 1
+        for caption in restore_words(segments, mapping, edits):
             caption["id"] = len(transcript)
             transcript.append(caption)
     data = {
@@ -159,6 +193,9 @@ def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shad
     if shadow:
         data["adaptive_evaluation"] = (observer.summary() if observer is not None
                                        else {"mode": "shadow", "error": "initialization_failed"})
+    if hints or natural:
+        data["context"] = dict(natural=natural, vocabulary=bool(hints), attempts=attempts,
+                               accepted=accepted, reasons=dict(reasons))
     return data
 
 
@@ -183,7 +220,10 @@ def main():
             num_workers=1, local_files_only=True,
         )
         try:
-            result = transcribe_focus(audio, model, pipeline, start, end,
+            hints = (vocabulary(os.getenv("FOCUS_GAMING_TERMS", ""))
+                     if os.getenv("FOCUS_GAMING_HINTS") == "1" else "")
+            result = transcribe_focus(audio, model, pipeline, start, end, hints=hints,
+                                      natural=os.getenv("FOCUS_LONG_CONTEXT") == "1",
                                       shadow=os.getenv("FOCUS_ADAPTIVE_SHADOW") == "1")
         except ValueError as error:
             sys.exit(str(error))
