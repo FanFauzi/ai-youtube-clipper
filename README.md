@@ -62,6 +62,9 @@ Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpis
 ### Contoh suara utuh 3–10 detik
 [Uji lintas kreator dan petunjuk skrip](backend/CONTINUOUS_SPEAKER_SAMPLES.md) membandingkan pemilihan tiga detik ucapan dengan penggabungan beberapa jendela. Tersedia alat lokal untuk mendengarkan cuplikan sebelum dan sesudah ekstraksi. Transkripsi standar aplikasi tetap sama.
 
+### Pemilihan transkrip adaptif
+[Hasil validasi dan cara menjalankan eksperimen](backend/ADAPTIVE_TRANSCRIPT_SELECTION.md) membandingkan transkrip asli dengan ekstraksi suara berdasarkan tumpang tindih, keyakinan Whisper dan indikasi kata hilang. Pada delapan rekaman uji, pemilih mengurangi empat kesalahan dibandingkan audio asli dengan biaya CPU hampir dua kali lipat. Fitur ini belum aktif di aplikasi.
+
 ## Batasan dan keamanan
 - URL YouTube hanya disimpan sebagai metadata/referensi proyek; aplikasi tidak mengunduh atau mengakali pembatasan unduhan YouTube.
 - Gunakan file video yang Anda miliki atau yang secara eksplisit Anda berhak proses.
