@@ -59,6 +59,9 @@ Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpis
 ### Uji ekstraksi suara target
 [Evaluasi VoxLock INT8 dan FP32](backend/TARGET_SPEAKER_EXTRACTION.md) membandingkan contoh suara streamer dan suara pengganggu, kesalahan kata serta beban CPU. Eksperimen berjalan secara lokal dan terpisah dari API.
 
+### Contoh suara utuh 3–10 detik
+[Uji lintas kreator dan petunjuk skrip](backend/CONTINUOUS_SPEAKER_SAMPLES.md) membandingkan pemilihan tiga detik ucapan dengan penggabungan beberapa jendela. Tersedia alat lokal untuk mendengarkan cuplikan sebelum dan sesudah ekstraksi. Transkripsi standar aplikasi tetap sama.
+
 ## Batasan dan keamanan
 - URL YouTube hanya disimpan sebagai metadata/referensi proyek; aplikasi tidak mengunduh atau mengakali pembatasan unduhan YouTube.
 - Gunakan file video yang Anda miliki atau yang secara eksplisit Anda berhak proses.
