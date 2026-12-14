@@ -61,12 +61,16 @@ def near(word, spans):
     return any(word["start"] < b + 0.15 and word["end"] > a - 0.15 for a, b in spans)
 
 
-def retention(original, new, spans, repeated):
+def shortened(original, new, repeated):
     old = tokens(original["text"])
     if repeated:
         left, right, _ = repeated
         old = old[:left] + old[right:]
-    if len(new) < 0.8 * len(old) or sum(map(len, new)) < 0.7 * sum(map(len, old)):
+    return len(new) < 0.8 * len(old) or sum(map(len, new)) < 0.7 * sum(map(len, old))
+
+
+def retention(original, new, spans, repeated):
+    if shortened(original, new, repeated):
         return "shortened"
     protected = Counter()
     for w in original["words"]:
@@ -74,13 +78,86 @@ def retention(original, new, spans, repeated):
             protected.update(tokens(w["text"]))
     if repeated:
         # Exempt only occurrences inside the detected loop, not the rest of the window.
-        protected &= Counter(old)
+        old = tokens(original["text"])
+        protected &= Counter(old[:repeated[0]] + old[repeated[1]:])
     if protected - Counter(new):
         return "lost_confident_word"
     return None
 
 
-def choose(original, spans, duration, start, alternate):
+def anchored_retention(original, candidate, spans, repeated):
+    """Keep confident outside words near their own time, including near the seam."""
+    new = tokens(candidate["text"])
+    # First keep the global length constraints, but replace the bag-of-words check.
+    if shortened(original, new, repeated):
+        return "shortened"
+    cursor = 0
+    target = candidate["words"]
+    token_index = 0
+    for word in original["words"]:
+        parts = tokens(word["text"])
+        left = token_index
+        token_index += len(parts)
+        if repeated and left >= repeated[0] and token_index <= repeated[1]:
+            continue
+        if not parts or word["probability"] < 0.85:
+            continue
+        a, b = word["start"], word["end"]
+        covered = sum(max(0, min(b, end) - max(a, start)) for start, end in spans)
+        if covered > 0 and covered >= 0.30 * (b - a):
+            continue
+        # An identical token occurring elsewhere cannot justify a local deletion.
+        # Allow Whisper to split a word across consecutive tokens.
+        expected = "".join(parts)
+        matched = False
+        for i in range(cursor, len(target)):
+            if target[i]["end"] < a - 0.45:
+                continue
+            if target[i]["start"] > b + 0.45:
+                break
+            actual = ""
+            for j in range(i, min(len(target), i + 3)):
+                if target[j]["start"] > b + 0.45:
+                    break
+                actual += "".join(tokens(target[j]["text"]))
+                if actual == expected:
+                    cursor = j + 1
+                    matched = True
+                    break
+                if not expected.startswith(actual):
+                    break
+            if matched:
+                break
+        if not matched:
+            return "lost_anchor"
+    return None
+
+
+def truncated_before_overlap(original, candidate, spans, before, after):
+    """A weak, very short prefix may fail to transcribe the entire overlap."""
+    if (before >= -1 or after < before or len(tokens(original["text"])) > 2
+            or len(tokens(candidate["text"])) < 5):
+        return False
+    end = max(w["end"] for w in original["words"])
+    left, right = spans[0]
+    if right - left < 1 or end + 0.75 > left:
+        return False
+    return sum(w["probability"] >= 0.75 and w["end"] > left and w["start"] < right
+               for w in candidate["words"]) >= 2
+
+
+def valid_times(words, duration):
+    last = 0
+    for word in words:
+        a, b = word.get("start"), word.get("end")
+        if not (isinstance(a, (int, float)) and isinstance(b, (int, float))
+                and last <= a <= b <= duration + 0.05):
+            return False
+        last = a
+    return True
+
+
+def choose(original, spans, duration, start, alternate, *, boundaries=False):
     """Evaluate at most one alternative, deferring all separation work to the callback."""
     spans = windows_of_overlap(spans, start, duration)
     if sum(b - a for a, b in spans) + 1e-9 < 0.20:
@@ -90,6 +167,8 @@ def choose(original, spans, duration, start, alternate):
     repeated = loop(old)
     if old and before is None:
         return "original", "missing_confidence"
+    if boundaries and not valid_times(original["words"], duration):
+        return "original", "invalid_timing"
     if old and not repeated:
         local = [w["probability"] for w in original["words"] if near(w, spans)]
         if before >= -0.20 or (before >= -0.90 and local and sum(local) >= 0.72 * len(local)):
@@ -100,6 +179,8 @@ def choose(original, spans, duration, start, alternate):
         return "original", "extraction_unavailable"
     new = tokens(candidate["text"])
     after = quality(candidate)
+    if boundaries and not valid_times(candidate["words"], duration):
+        return "original", "invalid_timing"
     if (after is None or candidate["compression"] > 2.4 or candidate["no_speech"] >= 0.60
             or after < -1.25 or loop(new)):
         return "original", "unreliable_extraction"
@@ -109,7 +190,10 @@ def choose(original, spans, duration, start, alternate):
         return "extracted", "recover_empty"
     if new == old:
         return "original", "same_words"
-    risk = retention(original, new, spans, repeated)
+    if boundaries and truncated_before_overlap(original, candidate, spans, before, after):
+        return "extracted", "prefix_recovery"
+    risk = (anchored_retention(original, candidate, spans, repeated) if boundaries
+            else retention(original, new, spans, repeated))
     if risk:
         return "original", risk
     gain = after - before

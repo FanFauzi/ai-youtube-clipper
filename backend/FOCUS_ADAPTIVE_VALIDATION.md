@@ -1,5 +1,7 @@
 # Pemilihan transkrip adaptif dan integrasi Fokus Streamer
 
+Lihat juga [uji lanjutan dengan batas kata dan satu kali dekode](SINGLE_PASS_FOCUS.md). Pengujian itu memakai kasus di halaman ini sebagai data pengembangan.
+
 **14 Desember 2026** — mode evaluasi tersedia di worker aplikasi dan dinonaktifkan secara default. Belum layak mengganti teks pengguna secara otomatis. Versi kedua menghemat 14,6% waktu CPU dibandingkan versi pertama pada sepuluh rekaman baru, dengan satu kesalahan tambahan. Empat campuran gameplay tidak menunjukkan manfaat terhadap audio asli.
 
 ## Validasi independen

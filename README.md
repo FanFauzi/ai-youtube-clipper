@@ -67,6 +67,8 @@ Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpis
 
 [Integrasi evaluasi Fokus Streamer](backend/FOCUS_ADAPTIVE_VALIDATION.md) menguji versi kedua pada sepuluh rekaman tambahan dan membandingkan dialog gameplay dengan transkripsi bilingual. Pengamatan opsional di worker tidak mengubah teks atau waktu tampil. Penggantian transkrip secara otomatis belum diaktifkan.
 
+[Uji satu kali dekode pada gameplay asli](backend/SINGLE_PASS_FOCUS.md) membandingkan konteks pendek dan panjang, perlindungan kata di batas dua suara, serta waktu CPU pada audio yang sama. Pemisahan otomatis masih berada di tahap evaluasi.
+
 ## Batasan dan keamanan
 - URL YouTube hanya disimpan sebagai metadata/referensi proyek; aplikasi tidak mengunduh atau mengakali pembatasan unduhan YouTube.
 - Gunakan file video yang Anda miliki atau yang secara eksplisit Anda berhak proses.

@@ -4,6 +4,8 @@ Mode uji coba ini menargetkan satu streamer berbahasa Indonesia. Pilih transkrip
 
 ## Penggunaan
 
+Saat mode pengamatan aktif, [pemeriksaan kata di batas tumpang tindih](SINGLE_PASS_FOCUS.md) memperhitungkan urutan dan waktu kata. Percobaan satu kali dekode berjalan terpisah dari transkrip yang diterima pengguna.
+
 Mode standar tetap berjalan seperti biasa. [Mode evaluasi adaptif](FOCUS_ADAPTIVE_VALIDATION.md#integrasi-tahap-evaluasi) dapat diaktifkan oleh pengelola backend untuk mengukur biaya ekstraksi tambahan tanpa mengubah teks. Gunakan contoh solo utuh 3–10 detik untuk evaluasi tersebut.
 
 1. Siapkan model lokal sekali saja. Unggah video yang Anda berhak proses.

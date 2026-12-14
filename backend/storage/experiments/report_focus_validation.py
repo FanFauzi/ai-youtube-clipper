@@ -17,7 +17,7 @@ from focus_policy import choose
 METHODS = ("original", "extracted", "adaptive", "relative")
 
 
-def replay(folder, item):
+def replay(folder, item, *, boundaries=False):
     row = check(folder, item)
     decision = load(folder / "decision.json")
     h = decision["hypotheses"]
@@ -28,7 +28,8 @@ def replay(folder, item):
         retry = True
         return h["extracted"]
 
-    chosen, reason = choose(h["original"], decision["spans"], row["duration"], item["start"], alternate)
+    chosen, reason = choose(h["original"], decision["spans"], row["duration"], item["start"], alternate,
+                            boundaries=boundaries)
     row["relative_choice"] = chosen
     row["relative_reason"] = reason
     row["retry"] = retry
@@ -63,12 +64,12 @@ def metrics(rows, answers=None):
     return result
 
 
-def report(base):
+def report(base, *, boundaries=False):
     cases = load(base / "cases.json")
     validate_cases(cases)
     if base.resolve() == BASE.resolve() and [c["name"] for c in cases] != [f"trial{t[0]}" for t in TRIALS]:
         raise ValueError("Incomplete holdout")
-    rows = [replay(base / item["name"], item) for item in cases]
+    rows = [replay(base / item["name"], item, boundaries=boundaries) for item in cases]
     # Only after all choices are fixed may the evaluation load the references.
     file = base / "answers.json"
     answers = load(file) if file.is_file() else None
@@ -91,11 +92,14 @@ def report(base):
     print("wall", result["all"]["seconds"], "cpu", result["all"]["cpu"])
     print("split", [v["errors"] for v in result["all"].get("split_hyphens", {}).values()])
     result["rows"] = rows
-    (base / "relative_report.json").write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf8")
+    output = "boundary_report.json" if boundaries else "relative_report.json"
+    (base / output).write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf8")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", type=Path, nargs="+", default=[BASE])
-    for base in parser.parse_args().base:
-        report(base)
+    parser.add_argument("--boundaries", action="store_true")
+    args = parser.parse_args()
+    for base in args.base:
+        report(base, boundaries=args.boundaries)

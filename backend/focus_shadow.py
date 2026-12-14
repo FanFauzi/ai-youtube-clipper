@@ -148,7 +148,7 @@ class FocusShadow:
                 self.decodes += 1
                 return hypothesis(list(decode(signal2)))
 
-            choice, reason = choose(original, spans, duration, 0, alternate)
+            choice, reason = choose(original, spans, duration, 0, alternate, boundaries=True)
             self.reasons[reason] += 1
             self.swaps += int(choice == "extracted")
         except Exception:
