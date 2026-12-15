@@ -28,11 +28,15 @@ def vocabulary(extra=""):
     return ", ".join(terms.values())
 
 
-def decode_id(model, signal, hints="", *, beam_size=1):
+def decode_id(model, signal, hints="", *, beam_size=1, repair=False):
     options = dict(language="id", temperature=0.0, beam_size=beam_size, best_of=1,
                    vad_filter=False, condition_on_previous_text=False, word_timestamps=True)
     if hints:
         options["hotwords"] = hints
+    if repair:
+        # Local retries only. Bound generation even if the decoder starts looping.
+        options.update(repetition_penalty=1.2, no_repeat_ngram_size=3,
+                       max_new_tokens=12 + len(signal) // 1600)
     segments, _ = model.transcribe(signal, **options)
     return segments
 

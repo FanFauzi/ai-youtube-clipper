@@ -4,6 +4,8 @@
 
 ## Membaca hasil
 
+Untuk mencoba [koreksi otomatis pada rentang yang dicurigai](LOCAL_REPAIR.md), gunakan opsi terpisah `FOCUS_LOCAL_REPAIR=1`. Opsi tersebut dinonaktifkan secara bawaan.
+
 Aktifkan [pemeriksaan fokus](SMART_RETRY.md#penggunaan) dengan `FOCUS_SMART_RETRY=1`. Buka hasil transkripsi fokus baru, lalu periksa `transcription_checks.alerts[].suspects`. Waktu mulai dan akhir dalam detik mengacu pada video sumber. Peringatan menandai bagian yang perlu didengarkan ulang. Detektor tidak memotong ucapan dan tidak menjalankan Whisper sendiri. Jalur bilingual standar tetap sama.
 
 - `repetition` mencatat adanya pengulangan. Tanda ini saja tidak menaikkan prioritas atau memicu dekode ulang.

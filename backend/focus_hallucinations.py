@@ -86,6 +86,7 @@ def inspect_output(original, signal, mapping, boundaries, speech):
     """Report times and evidence, keeping ordinary emphatic repetition advisory."""
     events = []
     repeated = False
+    indices = {id(word): i for i, word in enumerate(original["words"])}
     for words, piece in groups(original["words"], mapping, boundaries):
         for run, width, copies in repetitions(words):
             repeated = True
@@ -108,6 +109,10 @@ def inspect_output(original, signal, mapping, boundaries, speech):
                     times["prefix_words"] = tail
                     reasons.append("unstable_tail")
             if reasons:
+                first = times.get("prefix_words", 0)
+                # Preserve exact membership even when many words share a timestamp.
+                times.update(first_word=indices[id(run[first])],
+                             stop_word=indices[id(run[-1])] + 1)
                 events.append(dict(times, kind="abnormal_repetition", evidence=reasons,
                                    unit_tokens=width, copies=copies, zero_duration=collapsed))
 

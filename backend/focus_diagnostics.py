@@ -51,7 +51,7 @@ def specific_term(word, known):
     )
 
 
-def inspect_window(original, signal, mapping, hints, *, boundaries=(), events=None):
+def inspect_window(original, signal, mapping, hints, *, boundaries=(), events=None, speech=None):
     duration = len(signal) / RATE
     words = original["words"]
     score = quality(original)
@@ -65,9 +65,8 @@ def inspect_window(original, signal, mapping, hints, *, boundaries=(), events=No
     if any(b == a + 2 for a, b in zip(weak, weak[2:])):
         flags.append("weak_cluster")
 
-    @cache
-    def speech():
-        return speech_regions(signal)
+    if speech is None:
+        speech = cache(lambda: speech_regions(signal))
 
     repeated, suspects = inspect_output(original, signal, mapping, boundaries, speech)
     if repeated:
@@ -134,8 +133,10 @@ def source_times(intervals, mapping):
 
 
 class SmartRetry:
-    def __init__(self, speech_seconds, *, boundaries=()):
+    def __init__(self, speech_seconds, *, boundaries=(), local_repair=False, general=True):
         self.boundaries = boundaries
+        self.local_repair = local_repair
+        self.general = general
         self.limit = min(3, max(1, ceil(speech_seconds / 60)))
         self.attempts = self.accepted = self.windows = 0
         self.counts = Counter()
@@ -147,8 +148,10 @@ class SmartRetry:
         try:
             original = hypothesis(segments)
             suspects = []
+            speech = cache(lambda: speech_regions(signal))
             flags, weak, missing, action = inspect_window(
-                original, signal, mapping, hints, boundaries=self.boundaries, events=suspects
+                original, signal, mapping, hints, boundaries=self.boundaries, events=suspects,
+                speech=speech,
             )
             self.counts.update(flags)
             if flags:
@@ -157,14 +160,36 @@ class SmartRetry:
                                  suspects=suspects, weak=source_times(spans, mapping),
                                  gaps=source_times(missing, mapping), start=mapping[0][2] / RATE)
                 self.alerts.append(self.last)
+            if self.local_repair and suspects:
+                from focus_repair import plan_repair, repair
+
+                plan = plan_repair(original, suspects, mapping, self.boundaries)
+                if plan is None or "unsupported_speech" in flags:
+                    self.last["result"] = "no_safe_span"
+                    return segments, {}, False
+                action = "local"
+            elif not self.general and action != "terms":
+                action = None
             if not action:
                 return segments, {}, False
             if self.attempts + used >= self.limit:
                 self.last["result"] = "budget"
                 return segments, {}, False
+            if action == "local":
+                active = speech()
+                if not any(min(b, plan.right / RATE) - max(a, plan.left / RATE) >= 0.4
+                           for a, b in active):
+                    self.last["result"] = "no_speech_support"
+                    return segments, {}, False
+                self.last["retry_seconds"] = round((plan.end - plan.begin) / RATE, 3)
             self.attempts += 1
             self.last["retry"] = action
             duration = len(signal) / RATE
+            if action == "local":
+                chosen, reason = repair(model, signal, segments, original, plan, active, self.last)
+                self.last["result"] = reason
+                self.accepted += int(reason == "local_repair")
+                return chosen, {}, True
             if action == "terms":
                 other = list(decode_id(model, signal, hints))
                 edits, reason = word_edits(original, hypothesis(other), hints, duration)
@@ -174,8 +199,7 @@ class SmartRetry:
             other = list(decode_id(model, signal, beam_size=3))
             candidate = hypothesis(other)
             if improves(original, candidate, duration, missing):
-                _, issues = inspect_output(candidate, signal, mapping, self.boundaries,
-                                           lambda: speech_regions(signal))
+                _, issues = inspect_output(candidate, signal, mapping, self.boundaries, speech)
                 if issues:
                     self.last["result"] = "suspect_candidate"
                     return segments, {}, True

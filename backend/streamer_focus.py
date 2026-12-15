@@ -125,7 +125,7 @@ def restore_words(segments, mapping, edits=None):
 
 
 def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shadow=False,
-                     natural=False, hints="", smart_retry=False):
+                     natural=False, hints="", smart_retry=False, local_repair=False):
     """Use output_start to exclude an optional voice example prepended for diarization."""
     import torch
 
@@ -152,11 +152,12 @@ def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shad
     reasons = Counter()
     attempts = accepted = 0
     checks = None
-    if smart_retry:
+    if smart_retry or local_repair:
         from focus_diagnostics import SmartRetry
         from focus_hallucinations import speaker_boundaries
 
         checks = SmartRetry(sum(right - left for left, right in spans) / RATE,
+                            local_repair=local_repair, general=smart_retry,
                             boundaries=speaker_boundaries(turns, best))
     for signal, mapping in windows(audio, spans, natural=natural):
         segments = decode(signal)
@@ -244,6 +245,7 @@ def main():
             hints = (vocabulary(os.getenv("FOCUS_GAMING_TERMS", ""))
                      if os.getenv("FOCUS_GAMING_HINTS") == "1" else "")
             result = transcribe_focus(audio, model, pipeline, start, end, hints=hints,
+                                      local_repair=os.getenv("FOCUS_LOCAL_REPAIR") == "1",
                                       smart_retry=os.getenv("FOCUS_SMART_RETRY") == "1",
                                       natural=os.getenv("FOCUS_LONG_CONTEXT") == "1",
                                       shadow=os.getenv("FOCUS_ADAPTIVE_SHADOW") == "1")
