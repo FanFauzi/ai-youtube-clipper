@@ -44,21 +44,26 @@ def inject_loop(row):
     return [segment]
 
 
-def evaluate(model, audio, rows, boundaries=(), *, inject=False):
+def evaluate(model, audio, rows, boundaries=(), *, inject=False, cross_turn=False, perturb=None):
     import hashlib
 
     policy = SmartRetry(sum(row["frames"] for row in rows) / RATE,
-                        boundaries=boundaries, local_repair=True, general=False)
+                        boundaries=boundaries, local_repair=True, general=False,
+                        cross_turn="pilot" if cross_turn else "off", source_audio=audio)
     start, stop = rows[0]["start"], rows[-1]["start"] + rows[-1]["frames"]
     records = []
     for row, (signal, mapping) in zip(rows, windows(audio, [(start, stop)], natural=True), strict=True):
-        if mapping[0][2] != row["start"] or row["sha256"] != hashlib.sha256(signal).hexdigest():
+        if (mapping[0][2] != row["start"] or row["frames"] != len(signal)
+                or row["sha256"] != hashlib.sha256(signal).hexdigest()):
             raise ValueError("First pass and audio differ")
         first = restore_input(row)
         if render(first, mapping) != row["original"]:
             raise ValueError("Word reconstruction differs from original")
         if inject and row is rows[0]:
             first = inject_loop(row)
+        if perturb:
+            perturb(first[0], row["start"])
+        snapshot = [(id(w), w.word, w.start, w.end) for w in first[0].words]
         cpu = process_time()
         chosen, edits, _ = policy.review(model, signal, mapping, first, "")
         seconds = process_time() - cpu
@@ -66,10 +71,10 @@ def evaluate(model, audio, rows, boundaries=(), *, inject=False):
             raise ValueError("Local retry failed")
         if chosen is not first:
             left, right = policy.last["changed_start"], policy.last["changed_end"]
-            outside = [w for w in first[0].words if w.end + row["start"] / RATE <= left
-                       or w.start + row["start"] / RATE >= right]
-            retained = {id(w) for segment in chosen for w in segment.words}
-            if any(id(w) not in retained for w in outside if w.end > w.start):
+            outside = [w for w in snapshot if w[3] > w[2] and
+                       (w[3] + row["start"] / RATE <= left or w[2] + row["start"] / RATE >= right)]
+            retained = {(id(w), w.word, w.start, w.end) for segment in chosen for w in segment.words}
+            if any(w not in retained for w in outside):
                 raise ValueError("Outside word was replaced")
         records.append(dict(cpu=seconds, original=render(first, mapping), repaired=render(chosen, mapping, edits),
                             decision=policy.last))

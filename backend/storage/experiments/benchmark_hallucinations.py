@@ -24,7 +24,7 @@ def capture(model, audio, start, end, output):
     output.write_text(json.dumps(rows, allow_nan=False), encoding="utf8")
 
 
-def dialogue_boundaries(audio, start, end):
+def dialogue_boundaries(audio, start, end, *, save_turns=None):
     """Keep all dialogue audio fixed and project other-speaker changes only."""
     from collections import Counter
     from focus_hallucinations import speaker_boundaries
@@ -41,6 +41,8 @@ def dialogue_boundaries(audio, start, end):
         totals[label] += b - a
     if not totals:
         raise ValueError("No speaker turns")
+    if save_turns is not None:
+        save_turns.write_text(json.dumps(turns, allow_nan=False), encoding="utf8")
     boundaries = speaker_boundaries(turns, totals.most_common(1)[0][0])
     print(json.dumps(dict(speakers=len(totals), boundaries=len(boundaries))))
     return boundaries
@@ -75,7 +77,10 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--capture", action="store_true")
     mode.add_argument("--diarize", action="store_true")
+    parser.add_argument("--save-turns", type=Path, help="Save diarization for paired cross-turn replay")
     args = parser.parse_args()
+    if args.save_turns and not args.diarize:
+        parser.error("--save-turns requires --diarize")
     os.environ["HF_HUB_OFFLINE"] = "1"
     if args.audio.suffix == ".npy":
         audio = np.load(args.audio, allow_pickle=False)
@@ -95,7 +100,7 @@ def main():
                              num_workers=1, local_files_only=True)
         capture(model, audio, start, end, args.cache)
     else:
-        boundaries = dialogue_boundaries(audio, start, end) if args.diarize else ()
+        boundaries = dialogue_boundaries(audio, start, end, save_turns=args.save_turns) if args.diarize else ()
         replay(audio, start, end, args.cache, boundaries)
 
 

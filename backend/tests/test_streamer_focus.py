@@ -75,6 +75,7 @@ class FocusWorkerTests(unittest.TestCase):
         audio = np.zeros(32000, dtype=np.float32)
         response = {"segments": [dict(id=0, start=0, end=1, language="id", text="halo")]}
         with (
+            patch.dict("os.environ", FOCUS_CROSS_TURN="off"),
             patch.dict("sys.modules", {"main": main}),
             patch("faster_whisper.WhisperModel") as model,
             patch("faster_whisper.audio.decode_audio", return_value=audio),
@@ -84,7 +85,7 @@ class FocusWorkerTests(unittest.TestCase):
         ):
             service.transcribe_project("test", (0, 1))
         model.assert_not_called()
-        focus.assert_called_once_with(audio, (0, 1))
+        focus.assert_called_once_with(audio, (0, 1), cross_turn="off")
         self.assertEqual(project.status, "transcribed")
         self.assertEqual(project.transcript_path, "transcript_streamer.json")
         self.assertEqual(project.transcription_language, "id")

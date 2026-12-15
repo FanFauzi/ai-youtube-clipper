@@ -133,10 +133,15 @@ def source_times(intervals, mapping):
 
 
 class SmartRetry:
-    def __init__(self, speech_seconds, *, boundaries=(), local_repair=False, general=True):
+    def __init__(self, speech_seconds, *, boundaries=(), local_repair=False, general=True,
+                 cross_turn="off", source_audio=None, source_floor=0):
         self.boundaries = boundaries
         self.local_repair = local_repair
         self.general = general
+        self.cross_turn = cross_turn
+        self.source_audio = source_audio
+        self.source_floor = source_floor
+        self.suggestions = 0
         self.limit = min(3, max(1, ceil(speech_seconds / 60)))
         self.attempts = self.accepted = self.windows = 0
         self.counts = Counter()
@@ -160,13 +165,24 @@ class SmartRetry:
                                  suspects=suspects, weak=source_times(spans, mapping),
                                  gaps=source_times(missing, mapping), start=mapping[0][2] / RATE)
                 self.alerts.append(self.last)
-            if self.local_repair and suspects:
-                from focus_repair import plan_repair, repair
+            context = None
+            shadow = self.cross_turn == "shadow"
+            # Observation must not displace a configured caption-changing retry.
+            observe = shadow and not self.local_repair and not (
+                action and (self.general or action == "terms"))
+            if suspects and (self.local_repair or observe or self.cross_turn == "pilot"):
+                from focus_repair import plan_repair, repair, turn_context
 
                 plan = plan_repair(original, suspects, mapping, self.boundaries)
                 if plan is None or "unsupported_speech" in flags:
                     self.last["result"] = "no_safe_span"
                     return segments, {}, False
+                if observe or self.cross_turn == "pilot":
+                    context = turn_context(plan, signal, self.source_audio, self.boundaries,
+                                           speech(), self.source_floor)
+                    if context is None and not self.local_repair:
+                        self.last["result"] = "no_turn_context"
+                        return segments, {}, False
                 action = "local"
             elif not self.general and action != "terms":
                 action = None
@@ -182,11 +198,20 @@ class SmartRetry:
                     self.last["result"] = "no_speech_support"
                     return segments, {}, False
                 self.last["retry_seconds"] = round((plan.end - plan.begin) / RATE, 3)
+                if context is not None:
+                    clip, offset = context
+                    self.last.update(retry_seconds=round(len(clip) / RATE, 3),
+                                     context_start=round((plan.source - plan.left + offset) / RATE, 3))
             self.attempts += 1
-            self.last["retry"] = action
+            self.last["retry"] = "cross_turn" if context is not None else action
             duration = len(signal) / RATE
             if action == "local":
-                chosen, reason = repair(model, signal, segments, original, plan, active, self.last)
+                chosen, reason = repair(model, signal, segments, original, plan, active, self.last,
+                                        context=context)
+                if observe and reason == "local_repair":
+                    self.suggestions += 1
+                    self.last["result"] = "would_repair"
+                    return segments, {}, True
                 self.last["result"] = reason
                 self.accepted += int(reason == "local_repair")
                 return chosen, {}, True
@@ -214,5 +239,8 @@ class SmartRetry:
         return segments, {}, self.last["retry"] is not None
 
     def summary(self):
-        return dict(windows=self.windows, limit=self.limit, attempts=self.attempts,
-                    accepted=self.accepted, counts=dict(self.counts), alerts=self.alerts)
+        result = dict(windows=self.windows, limit=self.limit, attempts=self.attempts,
+                      accepted=self.accepted, counts=dict(self.counts), alerts=self.alerts)
+        if self.cross_turn != "off":
+            result.update(cross_turn=self.cross_turn, suggestions=self.suggestions)
+        return result

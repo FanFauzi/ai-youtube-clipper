@@ -136,12 +136,22 @@ def focus_interpreter() -> Path:
     return venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
-def _run_focus(audio, anchor: tuple[float, float]) -> dict:
+def _turn_mode(project_id: str) -> str:
+    mode = os.getenv("FOCUS_CROSS_TURN", "off").strip()
+    if mode == "shadow":
+        return mode
+    allowed = {s.strip() for s in os.getenv("FOCUS_CROSS_TURN_PROJECTS", "").split(",")}
+    if mode == "pilot" and project_id and project_id in allowed:
+        return mode
+    return "off"
+
+
+def _run_focus(audio, anchor: tuple[float, float], *, cross_turn="off") -> dict:
     """Keep Pyannote out of the web server and use the app's compatible audio decoder."""
     worker = Path(__file__).resolve().with_name("streamer_focus.py")
     try:
         result = subprocess.run(
-            [str(focus_interpreter()), str(worker), str(anchor[0]), str(anchor[1])],
+            [str(focus_interpreter()), str(worker), str(anchor[0]), str(anchor[1]), cross_turn],
             input=audio.tobytes(), capture_output=True, check=False,
         )
     except FileNotFoundError as exc:
@@ -191,7 +201,7 @@ def transcribe_project(project_id: str, anchor: tuple[float, float] | None = Non
 
             audio = decode_audio(project.video_path, sampling_rate=SAMPLE_RATE)
             if anchor is not None:
-                data = _run_focus(audio, anchor)
+                data = _run_focus(audio, anchor, cross_turn=_turn_mode(project_id))
                 data["anchor"] = {"start": anchor[0], "end": anchor[1]}
                 filename = "transcript_streamer.json"
             else:

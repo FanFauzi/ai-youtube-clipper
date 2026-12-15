@@ -2,6 +2,8 @@
 
 15 Desember 2026 • Fokus Streamer Indonesia • Eksperimen
 
+Lihat [evaluasi konteks lintas pergantian pembicara](CROSS_TURN.md) untuk opsi pengamatan dan uji terbatas per proyek.
+
 ## Aktivasi dan pemeriksaan
 
 Atur `FOCUS_LOCAL_REPAIR=1` di `backend/.env`, mulai ulang backend dan jalankan transkripsi fokus baru. Opsi ini mengaktifkan [detektor pengulangan](WHISPER_HALLUCINATIONS.md) dan koreksi secara otomatis dalam satu proses. Untuk mengisolasi koreksi lokal, biarkan `FOCUS_SMART_RETRY`, `FOCUS_GAMING_HINTS` dan `FOCUS_ADAPTIVE_SHADOW` bernilai 0. Nilai bawaan `FOCUS_LOCAL_REPAIR=0` mempertahankan perilaku sebelumnya. Jalur bilingual standar tidak berubah.

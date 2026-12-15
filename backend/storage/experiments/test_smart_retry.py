@@ -7,10 +7,27 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from benchmark_smart_retry import RATE, bilingual, run
+from benchmark_cross_turn import stress_span
 from report_smart_retry import reference, report, window_scores
 
 
 class ReportTests(unittest.TestCase):
+    def test_stress_injection_stays_on_one_side_of_a_turn(self):
+        words = [NS(start=i, end=i + 1, word=" asli") for i in range(8)]
+        row = dict(start=10 * RATE, frames=8 * RATE)
+        with patch("benchmark_cross_turn.restore_input", return_value=[NS(words=words)]):
+            self.assertIsNone(stress_span([row], []))
+            perturb = stress_span([row], [13 * RATE])
+        group = NS(words=words.copy())
+        perturb(group, 0)
+        self.assertEqual(group.words, words)
+        perturb(group, row["start"])
+        self.assertEqual(group.words[:3], words[:3])
+        self.assertEqual(len(group.words[3:]), 24)
+        self.assertEqual(group.words[3].start, 3)
+        self.assertEqual(group.words[-1].end, 8)
+        self.assertEqual(group.compression_ratio, 3)
+
     def test_same_audio_enforced_for_app_comparison(self):
         def app(model, signal):
             for language in ("id", "en"):
