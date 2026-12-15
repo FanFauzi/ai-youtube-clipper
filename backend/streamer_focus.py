@@ -154,7 +154,10 @@ def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shad
     checks = None
     if smart_retry:
         from focus_diagnostics import SmartRetry
-        checks = SmartRetry(sum(right - left for left, right in spans) / RATE)
+        from focus_hallucinations import speaker_boundaries
+
+        checks = SmartRetry(sum(right - left for left, right in spans) / RATE,
+                            boundaries=speaker_boundaries(turns, best))
     for signal, mapping in windows(audio, spans, natural=natural):
         segments = decode(signal)
         if observer is not None or hints or checks:

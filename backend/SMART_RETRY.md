@@ -21,7 +21,11 @@ Kosongkan `FOCUS_GAMING_TERMS` untuk memakai kamus bawaan. Saat petunjuk kosakat
 
 `transcript_streamer.json` memuat `transcription_checks` saat pemeriksaan aktif. Lihat `alerts` untuk nomor jendela, waktu mulai di video, alasan, waktu kata dengan keyakinan rendah (`weak`), rentang dugaan ucapan yang terlewat (`gaps`), tindakan (`retry`) dan hasil (`result`). Waktu dalam detik, dikembalikan ke posisi sumber tanpa jeda sintetis. `high_risk` memprioritaskan peninjauan manual. Jumlah jendela per alasan bisa saling tumpang tindih. `attempts` dan `accepted` mencakup percobaan pemeriksa. Penggunaan mode pengamatan dilaporkan terpisah di `adaptive_evaluation`.
 
-## Keputusan per jendela
+## Pembaruan pemeriksaan dialog
+
+[Deteksi halusinasi dan pengulangan](WHISPER_HALLUCINATIONS.md) menambahkan rentang `suspects` pada peringatan. Pengulangan biasa saja tidak lagi membuat jendela berisiko tinggi. Pemeriksa juga dapat meminta VAD saat beberapa kata lemah muncul bersama indikasi hening atau skor pengenalan yang buruk. Hasil uji di bawah mendokumentasikan aturan sebelumnya.
+
+## Keputusan per jendela pada uji awal
 
 1. Transkripsikan audio asli dengan beam 1 dan waktu per kata. Tandai kata dengan probabilitas di bawah 0,5. Prioritas tinggi diberikan untuk tiga kata lemah berurutan, pengulangan ekstrem, rasio kompresi di atas 2,4, ucapan yang mungkin hilang, hasil kosong atau metrik tidak valid. Pengulangan spontan saat bermain tetap mungkin benar.
 2. Jalankan Silero VAD hanya jika ada jeda tanpa kata minimal 1,5 detik dalam satu potongan audio asli. Minta bukti ucapan selama minimal satu detik di dalam jeda itu. Gunakan batas hening 200 ms dan tanpa penambahan waktu di sisi ucapan. Pada kontrol pengembangan FLEURS `trial181` yang sudah benar, batas awal dua detik membuat keheningan di akhir tampak sebagai ucapan. Perbaikan tersebut menghapus peringatan palsu itu.

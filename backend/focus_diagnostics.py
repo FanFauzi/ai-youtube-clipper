@@ -2,13 +2,16 @@
 
 from collections import Counter
 from difflib import SequenceMatcher
+from functools import cache
 from math import ceil
 
+from focus_hallucinations import inspect_output
 from focus_policy import anchored_retention, loop, quality, tokens, valid_times
 from focus_shadow import RATE, hypothesis
 from gaming_context import decode_id, needs_terms, word_edits
 
-HIGH_RISK = frozenset({"weak_cluster", "speech_gap", "repetition", "compression",
+HIGH_RISK = frozenset({"weak_cluster", "speech_gap", "abnormal_repetition",
+                       "unsupported_speech", "compression",
                        "empty", "invalid_metrics"})
 
 
@@ -48,7 +51,7 @@ def specific_term(word, known):
     )
 
 
-def inspect_window(original, signal, mapping, hints):
+def inspect_window(original, signal, mapping, hints, *, boundaries=(), events=None):
     duration = len(signal) / RATE
     words = original["words"]
     score = quality(original)
@@ -61,8 +64,17 @@ def inspect_window(original, signal, mapping, hints):
         flags.append("low_confidence")
     if any(b == a + 2 for a, b in zip(weak, weak[2:])):
         flags.append("weak_cluster")
-    if loop(tokens(original["text"])):
+
+    @cache
+    def speech():
+        return speech_regions(signal)
+
+    repeated, suspects = inspect_output(original, signal, mapping, boundaries, speech)
+    if repeated:
         flags.append("repetition")
+    flags.extend(dict.fromkeys(event["kind"] for event in suspects))
+    if events is not None:
+        events.extend(suspects)
     if original["compression"] > 2.4:
         flags.append("compression")
     if not words:
@@ -70,14 +82,15 @@ def inspect_window(original, signal, mapping, hints):
     gaps = list(uncovered(words, [(a / RATE, b / RATE) for a, b, _ in mapping]))
     missing = []
     if gaps:
-        speech = speech_regions(signal)
-        missing = [(max(a, c), min(b, d)) for a, b in gaps for c, d in speech
+        missing = [(max(a, c), min(b, d)) for a, b in gaps for c, d in speech()
                    if min(b, d) - max(a, c) >= 1.0]
     if missing:
         flags.append("speech_gap")
         return flags, weak, missing, "beam"
+    if "unsupported_speech" in flags:
+        return flags, weak, [], None
     if words and original["no_speech"] < 0.6:
-        if (("compression" in flags or "repetition" in flags) and "weak_cluster" in flags
+        if (("compression" in flags or "abnormal_repetition" in flags) and "weak_cluster" in flags
                 and score < -0.9):
             return flags, weak, [], "beam"
         if hints and score >= -1.2 and needs_terms(original, duration, hints):
@@ -121,7 +134,8 @@ def source_times(intervals, mapping):
 
 
 class SmartRetry:
-    def __init__(self, speech_seconds):
+    def __init__(self, speech_seconds, *, boundaries=()):
+        self.boundaries = boundaries
         self.limit = min(3, max(1, ceil(speech_seconds / 60)))
         self.attempts = self.accepted = self.windows = 0
         self.counts = Counter()
@@ -132,12 +146,15 @@ class SmartRetry:
         self.last = dict(window=self.windows, flags=[], high_risk=False, retry=None, result="skipped")
         try:
             original = hypothesis(segments)
-            flags, weak, missing, action = inspect_window(original, signal, mapping, hints)
+            suspects = []
+            flags, weak, missing, action = inspect_window(
+                original, signal, mapping, hints, boundaries=self.boundaries, events=suspects
+            )
             self.counts.update(flags)
             if flags:
                 spans = [(original["words"][i]["start"], original["words"][i]["end"]) for i in weak]
                 self.last.update(flags=flags, high_risk=bool(HIGH_RISK.intersection(flags)),
-                                 weak=source_times(spans, mapping),
+                                 suspects=suspects, weak=source_times(spans, mapping),
                                  gaps=source_times(missing, mapping), start=mapping[0][2] / RATE)
                 self.alerts.append(self.last)
             if not action:
@@ -155,7 +172,13 @@ class SmartRetry:
                 self.accepted += bool(edits)
                 return segments, edits, True
             other = list(decode_id(model, signal, beam_size=3))
-            if improves(original, hypothesis(other), duration, missing):
+            candidate = hypothesis(other)
+            if improves(original, candidate, duration, missing):
+                _, issues = inspect_output(candidate, signal, mapping, self.boundaries,
+                                           lambda: speech_regions(signal))
+                if issues:
+                    self.last["result"] = "suspect_candidate"
+                    return segments, {}, True
                 self.accepted += 1
                 self.last["result"] = "recovered"
                 return other, {}, True
