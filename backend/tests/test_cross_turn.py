@@ -7,7 +7,8 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from focus_diagnostics import SmartRetry
-from focus_repair import Repair, turn_context
+from focus_repair import Repair, select_context
+from focus_shadow import hypothesis
 from streamer_focus import RATE, restore_words, transcribe_focus
 from test_focus_repair import first_pass, alternate
 from transcription_service import _turn_mode
@@ -35,62 +36,72 @@ class RolloutTests(unittest.TestCase):
         self.assertNotIn("cross_turn", data["transcription_checks"])
         self.assertEqual(data["transcription_checks"]["accepted"], 1)
 
-    def test_worker_recovers_original_neighbors_after_packing(self):
+    def test_worker_never_borrows_other_speakers_after_packing(self):
         audio = np.arange(12 * RATE, dtype=np.float32)
         pipeline = Mock(return_value=NS(speaker_diarization=[
             (NS(start=0, end=4), "other"),
             (NS(start=4.15, end=7.85), "target"),
             (NS(start=8, end=12), "other")]))
-        candidate = alternate()
-        for w in candidate[0].words:
-            w.start += 2
-            w.end += 2
+        original = first_pass()
+        original[0].words[0].start = 0.2
+        original[0].words[-1].end = 3.8
+        candidate = trimmed_candidate()
         model = Mock()
-        model.transcribe.side_effect = [(iter(first_pass()), None), (iter(candidate), None)]
+        model.transcribe.side_effect = [(iter(original), None), (iter(candidate), None)]
         with (patch("focus_diagnostics.speech_regions", return_value=[(0, 4)]),
               patch.dict("sys.modules", torch=Mock())):
             data = transcribe_focus(audio, model, pipeline, 5, 6, cross_turn="pilot")
         self.assertEqual(model.transcribe.call_count, 2)
-        np.testing.assert_array_equal(model.transcribe.call_args_list[0].args[0], audio[4*RATE:8*RATE])
-        np.testing.assert_array_equal(model.transcribe.call_args_list[1].args[0], audio[2*RATE:10*RATE])
+        np.testing.assert_array_equal(model.transcribe.call_args_list[0].args[0], audio[4 * RATE:8 * RATE])
+        np.testing.assert_array_equal(model.transcribe.call_args_list[1].args[0], audio[67200:124800])
         self.assertEqual([s["text"] for s in data["segments"]], ["sebelum", "lihat sekarang", "setelah"])
         self.assertEqual(data["transcription_checks"]["accepted"], 1)
+
+
+def trimmed_candidate():
+    result = alternate()
+    first, left, right, last = result[0].words
+    first.end = 0.6
+    left.start, left.end = 0.8, 1.8
+    right.start, right.end = 1.8, 2.8
+    last.start, last.end = 3.0, 3.5
+    return result
 
 
 @patch("focus_diagnostics.speech_regions", return_value=[(0, 4)])
 class CrossTurnTests(unittest.TestCase):
     def setUp(self):
-        self.audio = np.arange(12 * RATE, dtype=np.float32)
-        self.signal = self.audio[4 * RATE:8 * RATE].copy()
+        self.signal = np.arange(4 * RATE, dtype=np.float32)
         self.mapping = [(0, 4 * RATE, 4 * RATE)]
         self.cuts = [round(t * RATE) for t in (4.1, 7.9)]
+        self.turns = [(0, 4.1, "a"), (4.1, 7.9, "b"), (7.9, 11, "a")]
         self.first = first_pass()
-        self.other = alternate()
-        for word in self.other[0].words:
-            word.start += 1.9
-            word.end += 1.9
+        self.first[0].words[0].start = 0.2
+        self.first[0].words[-1].end = 3.8
+        self.other = trimmed_candidate()
         self.model = Mock()
 
     def review(self, mode="pilot", used=0, **kwargs):
         self.model.transcribe.return_value = iter(self.other), None
-        self.policy = SmartRetry(4, general=False, boundaries=self.cuts,
-                                 source_audio=self.audio, cross_turn=mode, **kwargs)
+        self.policy = SmartRetry(4, general=False, boundaries=self.cuts, turns=self.turns,
+                                 target="b", cross_turn=mode, **kwargs)
         return self.policy.review(self.model, self.signal, self.mapping, self.first, "", used=used)
 
-    def test_both_neighbors_and_negative_packed_offset(self, vad):
+    def test_trusted_original_words_and_exclusive_target(self, vad):
         chosen, edits, attempted = self.review()
         self.assertTrue(attempted)
         self.assertFalse(edits)
         self.model.transcribe.assert_called_once()
         np.testing.assert_array_equal(self.model.transcribe.call_args.args[0],
-                                      self.audio[33600:158400])
-        self.assertEqual(self.policy.last["context_start"], 2.1)
-        self.assertEqual(self.policy.last["retry_seconds"], 7.8)
-        self.assertEqual(self.policy.last["retry"], "cross_turn")
+                                      self.signal[3200:60800])
+        self.assertEqual(self.policy.last["context_start"], 4.2)
+        self.assertEqual(self.policy.last["retry_seconds"], 3.6)
+        self.assertEqual(self.policy.last["local_seconds"], 4)
+        self.assertEqual(self.policy.last["retry"], "speaker_context")
         self.assertIs(chosen[0].words[0], self.first[0].words[0])
         self.assertIs(chosen[-1].words[0], self.first[0].words[-1])
         self.assertEqual([(c["text"], c["start"], c["end"]) for c in restore_words(chosen, self.mapping)],
-                         [("sebelum", 4, 5), ("lihat sekarang", 5, 7), ("setelah", 7, 8)])
+                         [("sebelum", 4.2, 5), ("lihat sekarang", 5, 7), ("setelah", 7, 7.8)])
 
     def test_shadow_keeps_original_and_reports_suggestion(self, vad):
         chosen, edits, attempted = self.review("shadow")
@@ -102,50 +113,74 @@ class CrossTurnTests(unittest.TestCase):
         self.assertEqual(self.policy.last["result"], "would_repair")
         self.assertNotIn("lihat", str(self.policy.summary()))
 
-    def test_no_extra_call_when_disabled_exhausted_or_no_turn(self, vad):
+    def test_no_extra_call_when_disabled_exhausted_or_shadow_prefers_local(self, vad):
         self.review("off")
         self.review(used=1)
         self.assertEqual(self.policy.last["result"], "budget")
-        self.cuts = []
-        self.review()
-        self.assertEqual(self.policy.last["result"], "no_turn_context")
+        self.turns = []
+        self.review("shadow")
+        self.assertEqual(self.policy.last["result"], "local_preferred")
         self.model.transcribe.assert_not_called()
+
+    def test_pilot_defaults_to_local_without_confident_words(self, vad):
+        self.first[0].words[0].probability = 0.79
         self.other = alternate()
-        self.review(local_repair=True)
+        self.review()
+        self.model.transcribe.assert_called_once()
+        np.testing.assert_array_equal(self.model.transcribe.call_args.args[0], self.signal)
+        self.assertEqual(self.policy.last["context_reason"], "no_left_anchor")
         self.assertEqual(self.policy.last["retry"], "local")
         self.assertEqual(self.policy.accepted, 1)
 
-    def test_mismatched_source_cannot_supply_context(self, vad):
-        self.signal[2 * RATE] = -1
-        self.review()
+    def test_wrong_speaker_missing_turn_and_overlap_retain_local(self, vad):
+        for turns, reason in [
+            ([], "missing_speaker"),
+            ([(4, 8, "a")], "overlap_in_repair"),
+            ([(4, 8, "b"), (6, 6.5, "a")], "overlap_in_repair"),
+            ([(4, 5.1, "b"), (6, 8, "b")], "unconfirmed_target"),
+            ([(4, 8, "b")], "local_sufficient"),
+        ]:
+            with self.subTest(reason=reason):
+                self.turns = turns
+                self.other = alternate()
+                self.review(local_repair=True)
+                self.assertEqual(self.policy.last["retry"], "local")
+                self.assertEqual(self.policy.last["context_reason"], reason)
+
+    def test_cannot_use_word_straddling_change_or_part_of_loop(self, vad):
+        self.first[0].words[-1].end = 4
+        self.review("shadow")
+        self.assertEqual(self.policy.last["context_reason"], "no_right_anchor")
+        self.first[0].words[0].word = " lo"
+        plan = Repair(1, 13, RATE, 3 * RATE, 0, 4 * RATE, 5 * RATE)
+        self.assertEqual(select_context(plan, hypothesis(self.first), self.turns, "b"),
+                         (plan, "no_left_anchor"))
         self.model.transcribe.assert_not_called()
 
-    def test_do_not_extend_across_silence_or_existing_context(self, vad):
-        vad.return_value = [(1.5, 2.5)]
-        self.review()
-        self.assertEqual(self.policy.last["result"], "no_turn_context")
-        vad.return_value = [(0, 4)]
-        self.cuts = [round(4.8 * RATE), round(7.2 * RATE)]
-        self.review()
+    def test_no_context_can_escape_a_packed_piece(self, vad):
+        plan = Repair(1, 13, RATE, 3 * RATE, RATE // 2, 4 * RATE, 5 * RATE)
+        result, reason = select_context(plan, hypothesis(self.first), self.turns, "b")
+        self.assertEqual(reason, "trusted_target")
+        self.assertEqual(result.begin, plan.begin)
+        self.assertLess(result.end, plan.end)
+        self.assertEqual((result.left, result.right, result.source),
+                         (plan.left, plan.right, plan.source))
+
+    def test_never_jump_over_a_pause_to_reach_a_trusted_word(self, vad):
+        self.first[0].words[0].end = 0.55
+        self.review("shadow")
+        self.assertEqual(self.policy.last["context_reason"], "no_left_anchor")
         self.model.transcribe.assert_not_called()
 
-    def test_protect_prepended_example(self, vad):
-        self.review(source_floor=4 * RATE)
-        np.testing.assert_array_equal(self.model.transcribe.call_args.args[0],
-                                      self.audio[4 * RATE:158400])
+    def test_same_speaker_label_alone_does_not_override_simultaneous_speech(self, vad):
+        self.turns = [(4, 8, "b"), (4, 4.2, "a"), (7.8, 8, "a")]
+        self.first[0].words[0].probability = 0.8
+        self.review()
+        self.assertEqual(self.policy.last["context_reason"], "trusted_target")
+        self.assertEqual(self.policy.last["retry_seconds"], 3.6)
 
-    def test_echo_and_weak_words_are_rejected(self, vad):
-        self.other[0].words[1].word = " sebelum"
-        self.assertIs(self.review()[0], self.first)
-        self.assertEqual(self.policy.last["result"], "boundary_echo")
+    def test_weak_redecode_is_rejected_without_third_pass(self, vad):
         self.other[0].words[1].probability = 0.1
         self.assertIs(self.review()[0], self.first)
         self.assertEqual(self.policy.last["result"], "weak_words")
-
-    def test_context_cap_and_internal_change(self, vad):
-        audio = np.ones(22 * RATE, dtype=np.float32)
-        signal = audio[4 * RATE:18 * RATE]
-        plan = Repair(0, 24, 0, len(signal), 0, len(signal), 4 * RATE)
-        clip, offset = turn_context(plan, signal, audio, [4 * RATE, 18 * RATE], [(0, 14)])
-        self.assertEqual((len(clip), offset), (15 * RATE, -RATE // 2))
-        self.assertIsNone(turn_context(plan, signal, audio, [4 * RATE, 8 * RATE], [(0, 14)]))
+        self.model.transcribe.assert_called_once()

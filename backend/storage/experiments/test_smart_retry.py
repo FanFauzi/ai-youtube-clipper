@@ -7,11 +7,24 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from benchmark_smart_retry import RATE, bilingual, run
-from benchmark_cross_turn import stress_span
+from benchmark_cross_turn import edge_loop, stress_span
 from report_smart_retry import reference, report, window_scores
 
 
 class ReportTests(unittest.TestCase):
+    def test_joined_stress_keeps_one_real_word_on_each_side_of_cut(self):
+        for left, right, anchor in [(0, 5, 4), (5, 10, 5)]:
+            with self.subTest(anchor=anchor):
+                words = [NS(word=" asli", start=i, end=i + 1, probability=0.01) for i in range(10)]
+                with patch("benchmark_cross_turn.restore_input", return_value=[NS(words=words)]):
+                    perturb = edge_loop({}, left, right)
+                segment = NS(words=words.copy())
+                perturb(segment, 0)
+                self.assertEqual(len(segment.words), 30)
+                self.assertIn(words[anchor], segment.words)
+                self.assertEqual([w for w in segment.words if w.word != " ulang"],
+                                 [w for i, w in enumerate(words) if i == anchor or not left <= i < right])
+
     def test_stress_injection_stays_on_one_side_of_a_turn(self):
         words = [NS(start=i, end=i + 1, word=" asli") for i in range(8)]
         row = dict(start=10 * RATE, frames=8 * RATE)

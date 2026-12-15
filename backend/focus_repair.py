@@ -5,16 +5,14 @@ from bisect import bisect_right
 from copy import copy
 from dataclasses import dataclass, replace
 
-import numpy as np
-
 from focus_policy import loop, quality, tokens, valid_times
 from focus_shadow import RATE, hypothesis
 from gaming_context import decode_id
 
 PAD = round(1.4 * RATE)
 MAX_AUDIO = 15 * RATE
-TURN_RADIUS = 2 * RATE
-EDGE = round(0.4 * RATE)
+MIN_CONTEXT_PROB = 0.8
+MAX_WORD_GAP = round(0.4 * RATE)
 
 
 @dataclass(frozen=True)
@@ -28,50 +26,61 @@ class Repair:
     source: int
 
 
-def turn_context(plan, signal, audio, boundaries, speech, floor=0):
-    """Borrow up to two seconds past a nearby change, in original source time.
+def select_context(plan, original, turns, target):
+    """Only narrow a local crop. Times in turns are absolute source seconds."""
+    if target is None or not turns:
+        return plan, "missing_speaker"
+    offset = plan.source - plan.left
+    begin, end = plan.begin, plan.end
+    covered = False
+    for start, stop, label in turns:
+        a, b = round(start * RATE) - offset, round(stop * RATE) - offset
+        if b <= plan.begin or a >= plan.end or b <= a:
+            continue
+        if label == target:
+            if a <= plan.left and plan.right <= b:
+                covered = True
+                begin, end = max(begin, a), min(end, b)
+            continue
+        if a < plan.right and b > plan.left:
+            return plan, "overlap_in_repair"
+        if b <= plan.left:
+            begin = max(begin, b)
+        if a >= plan.right:
+            end = min(end, a)
+    if not covered:
+        return plan, "unconfirmed_target"
+    if (begin, end) == (plan.begin, plan.end):
+        return plan, "local_sufficient"
 
-    The second return value maps decoded sample zero to packed time. It may
-    be negative. The editable interval in the plan is never expanded.
-    """
-    left = plan.source
-    right = left + plan.right - plan.left
-    if (audio is None or not floor <= left < right <= len(audio)
-            or not np.array_equal(audio[left:right], signal[plan.left:plan.right])):
-        return None
-    i = bisect_right(boundaries, left)
-    if i < len(boundaries) and boundaries[i] < right:
-        return None
-    previous = boundaries[i - 1] if i else None
-    following = boundaries[i] if i < len(boundaries) else None
-    near_left = previous is not None and floor < previous and left - previous <= PAD
-    near_right = following is not None and following < len(audio) and following - right <= PAD
-    if not (near_left or near_right):
-        return None
+    words = original["words"]
+    repeated = set(tokens(" ".join(w["text"] for w in words[plan.first:plan.stop])))
 
-    # Keep at least the old margins and share remaining space between turns.
-    begin = left - (plan.left - plan.begin)
-    end = right + (plan.end - plan.right)
-    # Silence near the loop isolates it from the next utterance. Also avoid
-    # extending a margin that already contains enough of the adjacent turn.
-    def voiced(a, b):
-        return any(start * RATE < b and stop * RATE > a for start, stop in speech)
+    def trusted_edge(indices, cursor, direction):
+        # Walk out from the edit. Never jump over a weak word, pause or cut.
+        edge = cursor
+        for i in indices:
+            word = words[i]
+            left, right = round(word["start"] * RATE), round(word["end"] * RATE)
+            gap = edge - right if direction < 0 else left - edge
+            if not (begin <= left < right <= end and 0 <= gap <= MAX_WORD_GAP
+                    and word["probability"] >= MIN_CONTEXT_PROB
+                    and set(tokens(word["text"])) - repeated):
+                break
+            edge = left if direction < 0 else right
+        return edge
 
-    near_left = (near_left and previous - begin < EDGE
-                 and voiced(plan.left, plan.left + EDGE))
-    near_right = (near_right and end - following < EDGE
-                  and voiced(plan.right - EDGE, plan.right))
-    extra_left = max(0, begin - max(floor, previous - TURN_RADIUS)) if near_left else 0
-    extra_right = max(0, min(len(audio), following + TURN_RADIUS) - end) if near_right else 0
-    spare = MAX_AUDIO - (end - begin)
-    if spare <= 0 or not (extra_left or extra_right):
-        return None
-    add_left = min(extra_left, max(spare // 2, spare - extra_right))
-    begin -= add_left
-    end += min(extra_right, spare - add_left)
-    if begin < floor or end > len(audio):
-        return None
-    return audio[begin:end], plan.left - (left - begin)
+    # Both changed margins need evidence. A word on the opposite side cannot
+    # vouch for the identity of a speaker at this edge.
+    if begin != plan.begin:
+        begin = trusted_edge(range(plan.first - 1, -1, -1), plan.left, -1)
+        if begin == plan.left:
+            return plan, "no_left_anchor"
+    if end != plan.end:
+        end = trusted_edge(range(plan.stop, len(words)), plan.right, 1)
+        if end == plan.right:
+            return plan, "no_right_anchor"
+    return replace(plan, begin=begin, end=end), "trusted_target"
 
 
 def plan_repair(original, suspects, mapping, boundaries):
@@ -157,9 +166,9 @@ def damaged(text):
     return any(re.search(r"([^\W\d_]{1,3})\1{2,}", t) for t in tokens(text))
 
 
-def repair(model, signal, segments, original, plan, speech, log, *, context=None):
+def repair(model, signal, segments, original, plan, speech, log):
     """Decode a crop once and return the original groups on any failed guard."""
-    clip, offset = context if context is not None else (signal[plan.begin:plan.end], plan.begin)
+    clip = signal[plan.begin:plan.end]
     other = list(decode_id(model, clip, beam_size=3, repair=True))
     result = hypothesis(other)
     words = result["words"]
@@ -173,8 +182,8 @@ def repair(model, signal, segments, original, plan, speech, log, *, context=None
     floor = plan.left
     for segment in other:
         for word in segment.words or []:
-            a = offset + round(word.start * RATE)
-            b = offset + round(word.end * RATE)
+            a = plan.begin + round(word.start * RATE)
+            b = plan.begin + round(word.end * RATE)
             if not word.word.strip() or a < plan.left or b > plan.right:
                 continue
             if damaged(word.word):

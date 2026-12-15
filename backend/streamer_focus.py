@@ -163,7 +163,7 @@ def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shad
 
         checks = SmartRetry(sum(right - left for left, right in spans) / RATE,
                             local_repair=local_repair, general=smart_retry,
-                            cross_turn=cross_turn, source_audio=audio, source_floor=output_start,
+                            cross_turn=cross_turn, turns=turns, target=best,
                             boundaries=speaker_boundaries(turns, best))
     for signal, mapping in windows(audio, spans, natural=natural):
         segments = decode(signal)

@@ -44,12 +44,13 @@ def inject_loop(row):
     return [segment]
 
 
-def evaluate(model, audio, rows, boundaries=(), *, inject=False, cross_turn=False, perturb=None):
+def evaluate(model, audio, rows, boundaries=(), *, inject=False, cross_turn=False, perturb=None,
+             turns=(), target=None):
     import hashlib
 
     policy = SmartRetry(sum(row["frames"] for row in rows) / RATE,
                         boundaries=boundaries, local_repair=True, general=False,
-                        cross_turn="pilot" if cross_turn else "off", source_audio=audio)
+                        cross_turn="pilot" if cross_turn else "off", turns=turns, target=target)
     start, stop = rows[0]["start"], rows[-1]["start"] + rows[-1]["frames"]
     records = []
     for row, (signal, mapping) in zip(rows, windows(audio, [(start, stop)], natural=True), strict=True):
