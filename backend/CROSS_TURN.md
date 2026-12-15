@@ -2,6 +2,8 @@
 
 15 Desember 2026 • Fokus Streamer Indonesia • Eksperimen
 
+Lihat [validasi dialog alami dengan acuan per pembicara dan pengukuran CPU berulang](NATURAL_DIALOGUE.md).
+
 **Koreksi lokal menjadi pilihan utama dalam pilot.** Pemilih baru hanya dapat memperpendek konteks. [Eksperimen sebelumnya](https://github.com/FanFauzi/ai-youtube-clipper/blob/ff8e72eb0db1282c79f485087d12c187b9d230da/backend/CROSS_TURN.md) yang menambah suara dari giliran tetangga menghasilkan lebih banyak kesalahan. Kode untuk memperluas jendela itu sudah dilepas. Mode standar tetap `off` dan transkripsi bilingual tetap sama.
 
 ## Aturan pemilihan
