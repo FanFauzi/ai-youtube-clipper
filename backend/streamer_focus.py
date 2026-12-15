@@ -125,7 +125,7 @@ def restore_words(segments, mapping, edits=None):
 
 
 def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shadow=False,
-                     natural=False, hints=""):
+                     natural=False, hints="", smart_retry=False):
     """Use output_start to exclude an optional voice example prepended for diarization."""
     import torch
 
@@ -151,13 +151,26 @@ def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shad
     transcript = []
     reasons = Counter()
     attempts = accepted = 0
+    checks = None
+    if smart_retry:
+        from focus_diagnostics import SmartRetry
+        checks = SmartRetry(sum(right - left for left, right in spans) / RATE)
     for signal, mapping in windows(audio, spans, natural=natural):
         segments = decode(signal)
-        if observer is not None or hints:
+        if observer is not None or hints or checks:
             segments = list(segments)
         attempted = False
         edits = {}
-        if hints:
+        if checks:
+            segments, edits, attempted = checks.review(
+                model, signal, mapping, segments, hints,
+                used=observer.decodes if observer else 0,
+            )
+            if checks.last["retry"] == "terms":
+                attempts += 1
+                accepted += bool(edits)
+                reasons[checks.last["result"]] += 1
+        elif hints:
             from focus_shadow import hypothesis
 
             original = hypothesis(segments)
@@ -176,10 +189,13 @@ def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shad
                     reasons["hint_error"] += 1
             else:
                 reasons["original_sufficient"] += 1
-        if observer is not None and not attempted:
-            observer.observe(signal, mapping, segments, decode)
-        elif observer is not None:
-            observer.reasons["vocabulary_retry"] += 1
+        if observer is not None:
+            if attempted:
+                observer.reasons["smart_retry" if checks else "vocabulary_retry"] += 1
+            elif checks and checks.attempts + observer.decodes >= checks.limit:
+                observer.reasons["retry_limit"] += 1
+            else:
+                observer.observe(signal, mapping, segments, decode)
         for caption in restore_words(segments, mapping, edits):
             caption["id"] = len(transcript)
             transcript.append(caption)
@@ -190,6 +206,8 @@ def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shad
         "transcription_method": "Indonesian streamer - non-exclusive speaker turns",
         "segments": transcript,
     }
+    if checks:
+        data["transcription_checks"] = checks.summary()
     if shadow:
         data["adaptive_evaluation"] = (observer.summary() if observer is not None
                                        else {"mode": "shadow", "error": "initialization_failed"})
@@ -223,6 +241,7 @@ def main():
             hints = (vocabulary(os.getenv("FOCUS_GAMING_TERMS", ""))
                      if os.getenv("FOCUS_GAMING_HINTS") == "1" else "")
             result = transcribe_focus(audio, model, pipeline, start, end, hints=hints,
+                                      smart_retry=os.getenv("FOCUS_SMART_RETRY") == "1",
                                       natural=os.getenv("FOCUS_LONG_CONTEXT") == "1",
                                       shadow=os.getenv("FOCUS_ADAPTIVE_SHADOW") == "1")
         except ValueError as error:
