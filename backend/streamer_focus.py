@@ -126,7 +126,7 @@ def restore_words(segments, mapping, edits=None):
 
 def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shadow=False,
                      natural=False, hints="", smart_retry=False, local_repair=False,
-                     cross_turn="off"):
+                     cross_turn="off", gap_recovery=False):
     """Use output_start to exclude an optional voice example prepended for diarization."""
     import torch
 
@@ -155,14 +155,14 @@ def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shad
     checks = None
     # A diagnostic decode must never consume a later caption retry or change
     # the vocabulary-only path. Observe on projects without other retries.
-    if cross_turn == "shadow" and (smart_retry or local_repair or hints or shadow):
+    if cross_turn == "shadow" and (smart_retry or local_repair or hints or shadow or gap_recovery):
         cross_turn = "off"
-    if smart_retry or local_repair or cross_turn in ("shadow", "pilot"):
+    if smart_retry or local_repair or gap_recovery or cross_turn in ("shadow", "pilot"):
         from focus_diagnostics import SmartRetry
         from focus_hallucinations import speaker_boundaries
 
         checks = SmartRetry(sum(right - left for left, right in spans) / RATE,
-                            local_repair=local_repair, general=smart_retry,
+                            local_repair=local_repair, general=smart_retry, gap_recovery=gap_recovery,
                             cross_turn=cross_turn, turns=turns, target=best,
                             boundaries=speaker_boundaries(turns, best))
     for signal, mapping in windows(audio, spans, natural=natural):
@@ -254,6 +254,7 @@ def main():
                                       cross_turn=sys.argv[3] if len(sys.argv) > 3 else "off",
                                       local_repair=os.getenv("FOCUS_LOCAL_REPAIR") == "1",
                                       smart_retry=os.getenv("FOCUS_SMART_RETRY") == "1",
+                                      gap_recovery=os.getenv("FOCUS_GAP_RECOVERY") == "1",
                                       natural=os.getenv("FOCUS_LONG_CONTEXT") == "1",
                                       shadow=os.getenv("FOCUS_ADAPTIVE_SHADOW") == "1")
         except ValueError as error:

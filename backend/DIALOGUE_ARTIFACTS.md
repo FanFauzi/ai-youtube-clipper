@@ -67,4 +67,4 @@ foreach ($n in 3,4,6,9) {
 & $asr ../test_dialogue_artifacts.py
 ```
 
-Langkah berikutnya adalah membandingkan dekode hanya pada rentang ucapan yang hilang dengan pemotongan seluruh jendela. Nilai jumlah penghapusan dan frasa yang sudah benar pada rekaman lain dengan acuan yang dibuat sebelum melihat ASR.
+[Uji lanjutan pemulihan ucapan yang hilang](GAP_RECOVERY.md) membandingkan dekode selektif dengan pengulangan seluruh jendela dan memeriksa penghapusan kata pada rekaman tambahan.

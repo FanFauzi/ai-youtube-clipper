@@ -37,6 +37,16 @@ def uncovered(words, spans):
             yield cursor, right
 
 
+def speech_gaps(words, mapping, speech):
+    """Intersect uncovered time with VAD once, only if there are actual gaps."""
+    gaps = list(uncovered(words, [(a / RATE, b / RATE) for a, b, _ in mapping]))
+    if not gaps:
+        return []
+    active = speech()
+    return [(max(a, c), min(b, d)) for a, b in gaps for c, d in active
+            if min(b, d) - max(a, c) >= 1.0]
+
+
 def specific_term(word, known):
     # Short colloquial words have many unrelated neighbours at edit distance one.
     parts = tokens(word["text"])
@@ -78,11 +88,7 @@ def inspect_window(original, signal, mapping, hints, *, boundaries=(), events=No
         flags.append("compression")
     if not words:
         flags.append("empty")
-    gaps = list(uncovered(words, [(a / RATE, b / RATE) for a, b, _ in mapping]))
-    missing = []
-    if gaps:
-        missing = [(max(a, c), min(b, d)) for a, b in gaps for c, d in speech()
-                   if min(b, d) - max(a, c) >= 1.0]
+    missing = speech_gaps(words, mapping, speech)
     if missing:
         flags.append("speech_gap")
         return flags, weak, missing, "beam"
@@ -134,13 +140,16 @@ def source_times(intervals, mapping):
 
 class SmartRetry:
     def __init__(self, speech_seconds, *, boundaries=(), local_repair=False, general=True,
-                 cross_turn="off", turns=(), target=None):
+                 cross_turn="off", turns=(), target=None, gap_recovery=False):
         self.boundaries = boundaries
         self.local_repair = local_repair
         self.general = general
         self.cross_turn = cross_turn
         self.turns = turns
         self.target = target
+        self.gap_recovery = gap_recovery
+        self.gap_model = None
+        self.gap_model_failed = False
         self.suggestions = 0
         self.limit = min(3, max(1, ceil(speech_seconds / 60)))
         self.attempts = self.accepted = self.windows = 0
@@ -178,6 +187,14 @@ class SmartRetry:
                     self.last["result"] = "no_safe_span"
                     return segments, {}, False
                 action = "local"
+            elif missing and self.gap_recovery:
+                from focus_gaps import plan_gaps, recover
+
+                plan = plan_gaps(missing, original["words"], mapping)
+                if not plan:
+                    self.last["result"] = "no_eligible_gap"
+                    return segments, {}, False
+                action = "gaps"
             elif not self.general and action != "terms":
                 action = None
             if not action:
@@ -185,6 +202,19 @@ class SmartRetry:
             if self.attempts + used >= self.limit:
                 self.last["result"] = "budget"
                 return segments, {}, False
+            if action == "gaps" and self.gap_model is None:
+                from focus_gaps import load_gap_model
+
+                if self.gap_model_failed:
+                    self.last["result"] = "gap_model_unavailable"
+                    return segments, {}, False
+                try:
+                    self.gap_model = load_gap_model()
+                except Exception:
+                    # Avoid repeating failed model initialization on later windows.
+                    self.gap_model_failed = True
+                    self.last["result"] = "gap_model_unavailable"
+                    return segments, {}, False
             if action == "local":
                 active = speech()
                 if not any(min(b, plan.right / RATE) - max(a, plan.left / RATE) >= 0.4
@@ -205,6 +235,13 @@ class SmartRetry:
             self.attempts += 1
             self.last["retry"] = "speaker_context" if trimmed else action
             duration = len(signal) / RATE
+            if action == "gaps":
+                chosen, reason = recover(self.gap_model, signal, segments, plan, self.last)
+                if reason == "gap_recovered":
+                    self.last["insertions"] = source_times(self.last["insertions"], mapping)
+                    self.accepted += 1
+                self.last["result"] = reason
+                return chosen, {}, True
             if action == "local":
                 chosen, reason = repair(model, signal, segments, original, plan, active, self.last)
                 if observe and reason == "local_repair":

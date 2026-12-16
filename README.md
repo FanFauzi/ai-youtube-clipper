@@ -75,6 +75,8 @@ Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpis
 
 [Audit dialog dan uji pemotongan audio](backend/DIALOGUE_ARTIFACTS.md) membahas pengulangan lintas pembicara, kata yang sangat panjang dan hasil transkripsi kosong. Alat eksperimen berjalan offline dan tidak mengubah transkrip aplikasi.
 
+[Pemulihan ucapan yang hilang](backend/GAP_RECOVERY.md) tersedia sebagai opsi uji coba Fokus Streamer. `FOCUS_GAP_RECOVERY=1` memakai Whisper `base` lokal untuk mengisi celah ucapan tanpa mengganti kata lama. Fitur ini nonaktif secara bawaan.
+
 ## Batasan dan keamanan
 - URL YouTube hanya disimpan sebagai metadata/referensi proyek; aplikasi tidak mengunduh atau mengakali pembatasan unduhan YouTube.
 - Gunakan file video yang Anda miliki atau yang secara eksplisit Anda berhak proses.

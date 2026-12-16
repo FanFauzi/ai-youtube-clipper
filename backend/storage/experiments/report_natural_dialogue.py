@@ -20,14 +20,9 @@ def matched(expected, actual):
     return previous[-1]
 
 
-def validate(reference, recordings):
+def validate_reference(reference, recordings):
     if not recordings or reference["sha256"] != [r["sha256"] for r in recordings]:
         raise ValueError("Reference and audio fingerprints differ")
-    counts = {len(r["runs"]) for r in recordings}
-    if len(counts) != 1 or min(counts) < 3:
-        raise ValueError("Require equally many complete trials, at least three")
-    if len({r["packed"] for r in recordings}) != 1:
-        raise ValueError("Do not combine packed and full-dialogue runs")
     duration = sum(r["seconds"] for r in recordings)
     spans = reference["utterances"]
     if not spans:
@@ -40,6 +35,15 @@ def validate(reference, recordings):
             if item["start"] < earlier["end"] and earlier["start"] < item["end"]:
                 if "solo" in (item["kind"], earlier["kind"]) or item["speaker"] == earlier["speaker"]:
                     raise ValueError("Conflicting reference intervals")
+
+
+def validate(reference, recordings):
+    validate_reference(reference, recordings)
+    counts = {len(r["runs"]) for r in recordings}
+    if len(counts) != 1 or min(counts) < 3:
+        raise ValueError("Require equally many complete trials, at least three")
+    if len({r["packed"] for r in recordings}) != 1:
+        raise ValueError("Do not combine packed and full-dialogue runs")
 
 
 def measure(reference, words):
