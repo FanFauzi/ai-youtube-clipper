@@ -1,6 +1,6 @@
 # AI YouTube Video Clipper
 
-Aplikasi lokal untuk meninjau video milik sendiri atau video yang pengguna berhak proses. Unggah video, buat transkrip, koreksi dialog dan simpan pilihan highlight. Ekspor video vertikal dan subtitle masih dalam rencana pengembangan.
+Aplikasi lokal untuk meninjau video milik sendiri atau video yang pengguna berhak proses. Unggah video, buat transkrip, koreksi dialog, simpan pilihan highlight dan unduh subtitle. Ekspor video vertikal masih dalam rencana pengembangan.
 
 ## Prasyarat
 - Python 3.11 atau lebih baru
@@ -51,6 +51,9 @@ Dua kali inferensi per rentang dapat memperlambat video dengan banyak jeda. Mode
 ## Cari highlight
 Setelah transkripsi selesai, pilih **Cari highlight** untuk meninjau hingga lima cuplikan berdurasi 20–60 detik. Putar video asli melalui **Pratinjau**, centang cuplikan lalu klik **Simpan pilihan**. Anda dapat meminta Qwen mengurutkan beberapa cuplikan dengan Ollama lokal. Lihat [panduan dan batasan seleksi highlight](backend/HIGHLIGHTS.md).
 
+## Subtitle otomatis
+Di **Cari highlight**, centang cuplikan dan klik **Simpan pilihan**. Buka **Pratinjau** untuk memutar video dengan subtitle. Tombol **SRT** dan **VTT** mengunduh subtitle dengan waktu relatif terhadap awal cuplikan. Simak [cara sinkronisasi dan batas akurasinya](backend/SUBTITLES.md).
+
 ## Kamus adaptif
 Saat menyunting draf di **Pulihkan dialog**, centang kata yang perlu diingat. Whisper akan memakai hingga enam istilah sebagai petunjuk pada transkripsi berikutnya. Secara bawaan, istilah hanya berlaku di proyek yang sama. Buka **Kamus adaptif** untuk melihat, melupakan, atau menonaktifkan istilah. Lihat [cara kerja dan hasil uji](backend/ADAPTIVE_VOCABULARY.md).
 
@@ -96,6 +99,7 @@ Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpis
 2. Impor file video berizin dan validasi FFprobe.
 3. Transkripsi lokal dengan Faster-Whisper CPU.
 4. Seleksi highlight dari transkrip menggunakan model lokal.
-5. Subtitle, crop vertikal 9:16, preview, dan ekspor FFmpeg.
+5. Pratinjau subtitle dan unduhan SRT atau WebVTT.
+6. Crop vertikal 9:16 dan ekspor MP4 dengan FFmpeg.
 
 Inferensi berjalan berurutan pada CPU agar sesuai untuk perangkat dengan RAM terbatas.

@@ -109,8 +109,10 @@ class ContextTests(unittest.TestCase):
         with patch.dict("sys.modules", {"torch": NS(from_numpy=lambda x: x)}):
             result = transcribe_focus(np.ones(RATE * 5), model, pipe, 0, 3, hints=vocabulary())
         self.assertEqual(result["context"]["accepted"], 1)
-        self.assertEqual(result["segments"][0], dict(id=0, text="gua bisa main sama dia",
-                                                     start=0.0, end=4.75, language="id"))
+        self.assertEqual(result["segments"][0], dict(
+            id=0, text="gua bisa main sama dia", start=0.0, end=4.75, language="id",
+            words=[dict(word=" " + text, start=i, end=i + .75)
+                   for i, text in enumerate("gua bisa main sama dia".split())]))
         self.assertIs(model.transcribe.call_args_list[0].args[0], model.transcribe.call_args_list[1].args[0])
 
 

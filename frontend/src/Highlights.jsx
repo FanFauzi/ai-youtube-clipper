@@ -8,8 +8,46 @@ function time(seconds) {
   return `${minutes}:${rest},${tenths % 10}`
 }
 
-function Preview({ clip, src }) {
+function SubtitleDownloads({ url, revision, clip }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function download(extension) {
+    setBusy(true)
+    setError('')
+    try {
+      const { data } = await axios.get(`${url}.${extension}`, {
+        params: { revision }, responseType: 'blob',
+      })
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(data)
+      link.download = `highlight-${clip.id}.${extension}`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    } catch {
+      setError('Subtitle tidak dapat diunduh. Buka ulang highlight dan periksa pilihan tersimpan.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <>
+    <div className="subtitle-tools">
+      <strong>Subtitle otomatis</strong>
+      {['srt', 'vtt'].map(ext => (
+        <button key={ext} disabled={busy} onClick={() => download(ext)}
+          aria-label={`Unduh ${ext.toUpperCase()} untuk cuplikan ${time(clip.start)}`}>
+          ↓ {ext.toUpperCase()}
+        </button>
+      ))}
+    </div>
+    {error && <p role="alert">{error}</p>}
+  </>
+}
+
+function Preview({ clip, src, trackSrc }) {
   const [failed, setFailed] = useState(false)
+  const [trackError, setTrackError] = useState('')
   if (failed) return <p role="alert">Video tidak dapat diputar. Periksa format video atau buka ulang daftar.</p>
   function checkPosition({ currentTarget: player }) {
     if (player.currentTime >= clip.end) {
@@ -19,10 +57,17 @@ function Preview({ clip, src }) {
       player.currentTime = clip.start
     }
   }
-  return <video className="clip-preview" controls playsInline autoPlay
-    src={src} aria-label={`Pratinjau mulai ${time(clip.start)}`}
-    onLoadedMetadata={e => { e.currentTarget.currentTime = clip.start }}
-    onTimeUpdate={checkPosition} onPlay={checkPosition} onError={() => setFailed(true)} />
+  return <>
+    <video className="clip-preview" controls playsInline autoPlay crossOrigin="anonymous"
+      src={src} aria-label={`Pratinjau mulai ${time(clip.start)}`}
+      onLoadedMetadata={e => { e.currentTarget.currentTime = clip.start }}
+      onTimeUpdate={checkPosition} onPlay={checkPosition}
+      onError={e => { if (e.target === e.currentTarget) setFailed(true) }}>
+      {trackSrc && <track default kind="subtitles" srcLang="mul" label="Percakapan asli" src={trackSrc}
+        onLoad={() => setTrackError('')} onError={() => setTrackError(trackSrc)} />}
+    </video>
+    {trackSrc && trackError === trackSrc && <p role="alert">Gagal memuat subtitle. Buka ulang daftar highlight.</p>}
+  </>
 }
 
 export default function Highlights({ url }) {
@@ -92,27 +137,32 @@ export default function Highlights({ url }) {
           </div>
           {busy === 'rank' && <p role="status">Qwen sedang membaca cuplikan di perangkat ini. Bisa memakan waktu hingga dua menit.</p>}
           {data.method === 'fallback' && <p role="status">Ollama belum siap atau jawabannya tidak valid. Urutan awal tetap tersedia.</p>}
-          <p>Tinjau video asli, lalu centang cuplikan yang ingin disimpan. Pilihan mengikuti versi video dan transkrip saat ini.</p>
-          {data.clips.map(clip => (
-            <div className="highlight-item" key={clip.id}>
-              <div className="highlight-row">
-                <label>
-                  <input type="checkbox" checked={selected.includes(clip.id)} disabled={busy === 'save'}
-                    onChange={e => {
-                      setSaved(false)
-                      setSelected(e.target.checked ? [...selected, clip.id] : selected.filter(id => id !== clip.id))
-                    }} />
-                  {time(clip.start)} – {time(clip.end)} · {Math.round(clip.end - clip.start)} dtk
-                </label>
-                <button aria-expanded={active === clip.id} onClick={() => setActive(active === clip.id ? '' : clip.id)}>
-                  {active === clip.id ? 'Tutup video' : '▶ Pratinjau'}
-                </button>
+          <p>Centang cuplikan lalu klik Simpan pilihan untuk mengaktifkan subtitle. Gunakan kontrol CC di pemutar untuk menyembunyikannya. Waktu frasa diperkirakan jika waktu kata tidak tersedia.</p>
+          {data.clips.map(clip => {
+            const subtitles = data.selected.includes(clip.id) ? `${url}/${clip.id}/subtitles` : null
+            return (
+              <div className="highlight-item" key={clip.id}>
+                <div className="highlight-row">
+                  <label>
+                    <input type="checkbox" checked={selected.includes(clip.id)} disabled={busy === 'save'}
+                      onChange={e => {
+                        setSaved(false)
+                        setSelected(e.target.checked ? [...selected, clip.id] : selected.filter(id => id !== clip.id))
+                      }} />
+                    {time(clip.start)} – {time(clip.end)} · {Math.round(clip.end - clip.start)} dtk
+                  </label>
+                  <button aria-expanded={active === clip.id} onClick={() => setActive(active === clip.id ? '' : clip.id)}>
+                    {active === clip.id ? 'Tutup video' : '▶ Pratinjau'}
+                  </button>
+                </div>
+                <span>{clip.reasons.join(' · ')}{clip.reviewed && ' · Memuat koreksi'}</span>
+                {active === clip.id && <Preview clip={clip} src={`${url}/video?revision=${data.revision}`}
+                  trackSrc={subtitles && `${subtitles}.vtt?revision=${data.revision}&timeline=source`} />}
+                <p>{clip.text}</p>
+                {subtitles && <SubtitleDownloads url={subtitles} revision={data.revision} clip={clip} />}
               </div>
-              <span>{clip.reasons.join(' · ')}{clip.reviewed && ' · Memuat koreksi'}</span>
-              {active === clip.id && <Preview clip={clip} src={`${url}/video?revision=${data.revision}`} />}
-              <p>{clip.text}</p>
-            </div>
-          ))}
+            )
+          })}
           <div className="highlight-row">
             <span role="status">{selected.length} dipilih{saved ? ' · Tersimpan' : changed ? ' · Belum disimpan' : ''}</span>
             <button className="highlight-save" disabled={!!busy || !changed} onClick={() => run('save')}>

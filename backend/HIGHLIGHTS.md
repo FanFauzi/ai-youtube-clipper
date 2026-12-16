@@ -10,7 +10,7 @@
 4. Tekan **Pratinjau** untuk memutar rentang terkait pada video asli. Pemutar berhenti di sekitar batas akhir sesuai pembaruan waktu browser. Jika format video tidak didukung browser, gunakan MP4 dengan H.264 dan AAC. Pemutar ini memakai video sumber tanpa pemotongan permanen.
 5. Centang cuplikan yang menarik dan klik **Simpan pilihan** sebelum menutup panel. Untuk mengosongkannya, lepaskan semua centang lalu simpan lagi.
 
-Tabel SQLite `highlight_selections` menyimpan ID proyek, versi sumber dan ID rentang yang dipilih. Buka ulang panel untuk melihat centang tersimpan. Pengurutan Qwen hanya berlaku selama panel terbuka. Perubahan video atau isi transkrip membuat pilihan lama tidak berlaku lagi. Perubahan pengaturan kamus saja tidak memengaruhi pilihan. Aplikasi belum menghasilkan video baru atau subtitle dalam tahap ini.
+Tabel SQLite `highlight_selections` menyimpan ID proyek, versi sumber dan ID rentang yang dipilih. Buka ulang panel untuk melihat centang tersimpan. Pengurutan Qwen hanya berlaku selama panel terbuka. Perubahan video atau isi transkrip membuat pilihan lama tidak berlaku lagi. Perubahan pengaturan kamus saja tidak memengaruhi pilihan. Setelah menyimpan, [subtitle otomatis](SUBTITLES.md) tersedia di pratinjau dan dapat diunduh untuk setiap cuplikan.
 
 ## Cara memilih cuplikan
 

@@ -72,6 +72,40 @@ class HighlightTests(ProjectTestCase):
             project.transcript_path = str(self.file)
             project.status = "transcribed"
 
+    def test_subtitles_are_bound_to_saved_highlights_and_media_revision(self):
+        listing = self.client.get(self.url).json()
+        first, second = [c["id"] for c in listing["clips"]]
+        params = dict(revision=listing["revision"])
+        path = f"{self.url}/{second}/subtitles."
+        self.assertEqual(self.client.get(path + "vtt", params=params).status_code, 409)
+        choice = dict(**params, clip_ids=[second])
+        self.assertEqual(self.client.put(self.url, json=choice).status_code, 200)
+        preview = self.client.get(path + "vtt", params=dict(**params, timeline="source"))
+        self.assertEqual(preview.status_code, 200)
+        self.assertIn("text/vtt", preview.headers["content-type"])
+        self.assertNotIn("content-disposition", preview.headers)
+        self.assertTrue(preview.text.startswith("WEBVTT\n\n00:00:40.000 --> "))
+        self.assertIn("00:01:05.000", preview.text)
+        for extension, start, end in [("vtt", "00:00:00.000", "00:00:25.000"),
+                                      ("srt", "00:00:00,000", "00:00:25,000")]:
+            download = self.client.get(path + extension, params=params)
+            self.assertEqual(download.status_code, 200)
+            self.assertIn(f"highlight-{second}.{extension}", download.headers["content-disposition"])
+            self.assertIn(start + " --> ", download.text)
+            self.assertIn(" --> " + end, download.text)
+            self.assertIn("Kumaha", download.text)
+            self.assertNotIn("Gimana", download.text)
+        self.assertEqual(self.client.get(path + "ass", params=params).status_code, 422)
+        self.assertEqual(self.client.get(f"{self.url}/{first}/subtitles.srt", params=params).status_code, 409)
+        self.client.put(self.url, json=dict(**params, clip_ids=[]))
+        self.assertEqual(self.client.get(path + "srt", params=params).status_code, 409)
+        self.client.put(self.url, json=choice)
+        self.data["segments"][1]["text"] += " Hasil tinjauan."
+        self.file.write_text(json.dumps(self.data))
+        self.assertEqual(self.client.get(path + "srt", params=params).status_code, 409)
+        updated = self.client.get(self.url).json()["revision"]
+        self.assertEqual(self.client.get(path + "srt", params={"revision": updated}).status_code, 409)
+
     def test_save_reopen_clear_and_reject_duplicates_or_invented_ranges(self):
         response = self.client.get(self.url).json()
         first, second = response["clips"]

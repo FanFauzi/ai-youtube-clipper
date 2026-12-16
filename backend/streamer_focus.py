@@ -91,7 +91,7 @@ def windows(audio, spans, *, natural=False):
         yield np.concatenate(pieces), mapping
 
 
-def restore_words(segments, mapping, edits=None):
+def restore_words(segments, mapping, edits=None, *, include_words=False):
     """Split captions at cuts and map words to the source with the most overlap."""
     word_index = -1
     for segment in segments:
@@ -118,6 +118,8 @@ def restore_words(segments, mapping, edits=None):
             value = word.word
             if edits and word_index in edits:
                 value = value.replace(value.strip(), edits[word_index], 1)
+            if include_words:
+                caption.setdefault("words", []).append(dict(word=value, start=start_time, end=end_time))
             caption["text"] = (caption["text"] + value).strip()
             caption["end"] = max(caption["end"], end_time)
         if current is not None:
@@ -206,7 +208,7 @@ def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shad
                 observer.reasons["retry_limit"] += 1
             else:
                 observer.observe(signal, mapping, segments, decode)
-        for caption in restore_words(segments, mapping, edits):
+        for caption in restore_words(segments, mapping, edits, include_words=True):
             caption["id"] = len(transcript)
             transcript.append(caption)
     data = {

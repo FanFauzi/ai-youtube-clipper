@@ -4,11 +4,12 @@ import json
 import os
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 from sqlalchemy import create_engine, delete, inspect, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -16,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 import adaptive_vocabulary as dictionary
 import dialogue_review as review
 import highlights
+import subtitles
 from database_models import Base, HighlightSelection, Project
 from video_service import save_upload
 
@@ -277,6 +279,29 @@ def highlight_video(project_id: str, revision: str, db: Session = Depends(get_db
     highlight_source(project, revision)
     return FileResponse(project.video_path, headers={"Cache-Control": "private, no-store",
                                                      "X-Content-Type-Options": "nosniff"})
+
+
+@app.get("/api/v1/projects/{project_id}/highlights/{clip_id}/subtitles.{extension}")
+def highlight_subtitles(project_id: str, clip_id: str, extension: Literal["srt", "vtt"],
+                        revision: str, timeline: Literal["clip", "source"] = "clip",
+                        db: Session = Depends(get_db)):
+    data, current = highlight_source(db.get(Project, project_id), revision)
+    selection = db.get(HighlightSelection, project_id)
+    if not selection or selection.revision != current or clip_id not in selection.clip_ids:
+        raise HTTPException(409, "Simpan pilihan highlight ini terlebih dahulu.")
+    clip = next((c for c in highlights.candidates(data) if c["id"] == clip_id), None)
+    if clip is None:
+        raise HTTPException(409, "Highlight berubah. Pilih ulang cuplikan.")
+    items = subtitles.cues(data["segments"], clip)
+    if not items:
+        raise HTTPException(409, "Tidak ada teks dalam rentang ini.")
+    headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+    if timeline == "clip":
+        headers["Content-Disposition"] = f'attachment; filename="highlight-{clip_id}.{extension}"'
+    content = subtitles.render(items, extension,
+                               offset_ms=round(clip["start"] * 1000) if timeline == "clip" else 0)
+    media = "text/vtt" if extension == "vtt" else "application/x-subrip; charset=utf-8"
+    return Response(content=content, media_type=media, headers=headers)
 
 
 @app.get("/api/v1/projects/{project_id}/dialogue/ranges")

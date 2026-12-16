@@ -58,3 +58,7 @@
 .highlight-item input { accent-color: #d7f36a; }
 .highlight-item span { color: #bad477; font-size: 11px; }
 .clip-preview { display: block; width: 100%; max-height: 360px; background: black; margin-top: 12px; border-radius: 6px; }
+.clip-preview::cue { background-color: rgb(8 12 8 / 87%); color: white; font-weight: 600; }
+.subtitle-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; border-top: 1px solid #2c372a; padding-top: 10px; margin-top: 12px; }
+.subtitle-tools strong { font-size: 11px; color: #ccdbc4; margin-right: auto; }
+.subtitle-tools button { color: #e0f69a; background: #293326; padding: 7px 10px; }

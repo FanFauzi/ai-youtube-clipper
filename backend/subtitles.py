@@ -1,0 +1,154 @@
+"""Build sidecar subtitles from the active transcript using integer milliseconds."""
+
+from collections import defaultdict
+from html import escape
+from typing import NamedTuple
+
+
+class Cue(NamedTuple):
+    start: int
+    end: int
+    text: str
+
+
+def _ms(seconds):
+    return round(float(seconds) * 1000)
+
+
+def _words(segment, start, end, text):
+    """Use mapped Whisper words only when they still describe the displayed text."""
+    timed = []
+    try:
+        previous = start
+        for word in segment.get("words") or []:
+            a, b = _ms(word["start"]), _ms(word["end"])
+            if not previous <= a < b <= end:
+                break
+            timed.append(Cue(a, b, word["word"]))
+            previous = b
+        else:
+            tokens = text.split()
+            if [c.text.strip() for c in timed] == tokens:
+                return [c._replace(text=c.text.strip()) for c in timed]
+            # Whisper can separate suffixes and punctuation without a space.
+            joined = []
+            for part in timed:
+                if not part.text.strip():
+                    continue
+                if joined and not part.text[0].isspace():
+                    prior = joined[-1]
+                    joined[-1] = Cue(prior.start, part.end, prior.text + part.text.strip())
+                else:
+                    joined.append(part._replace(text=part.text.strip()))
+            if [c.text for c in joined] == tokens:
+                return joined
+    except (KeyError, TypeError, AttributeError, ValueError, OverflowError):
+        pass
+
+    # Older, bilingual and manually edited captions only have segment boundaries.
+    tokens = text.split()
+    if len(tokens) > end - start:
+        return [Cue(start, end, text)]
+    total = sum(map(len, tokens))
+    used, previous = 0, start
+    estimated = []
+    for i, token in enumerate(tokens):
+        used += len(token)
+        boundary = start + round((end - start) * used / total)
+        boundary = max(previous + 1, min(boundary, end - (len(tokens) - i - 1)))
+        estimated.append(Cue(previous, boundary, token))
+        previous = boundary
+    return estimated
+
+
+def _wrap(text):
+    if len(text) <= 32:
+        return text
+    spaces = [i for i, char in enumerate(text) if char == " "]
+    if not spaces:
+        return text
+    middle = min(spaces, key=lambda i: abs(2 * i + 1 - len(text)))
+    return text[:middle] + "\n" + text[middle + 1:]
+
+
+def _phrases(words):
+    """Choose breaks across the entire sentence to avoid stranding its last word."""
+    n = len(words)
+    cost = [float("inf")] * n + [0]
+    following = [0] * n
+    for i in range(n - 1, -1, -1):
+        text = ""
+        for j in range(i, n):
+            word = words[j]
+            duration = word.end - words[i].start
+            text = (text + " " + word.text).strip()
+            if j > i and (word.start - words[j - 1].end >= 500 or duration > 5500
+                          or max(map(len, _wrap(text).splitlines())) > 32):
+                break
+            # Aim for readable phrases around three seconds, with breaks at punctuation.
+            score = cost[j + 1] + 1 + ((duration - 3200) / 2400) ** 2
+            if i == j or duration < 900:
+                score += 2
+            if j + 1 < n and not word.text.endswith((".", "!", "?", "…", ",", ";")):
+                score += .6
+            if score < cost[i]:
+                cost[i], following[i] = score, j + 1
+            if duration >= 1200 and word.text.endswith((".", "!", "?", "…")):
+                break
+    i = 0
+    while i < n:
+        j = following[i]
+        text = _wrap(" ".join(w.text for w in words[i:j]))
+        yield Cue(words[i].start, words[j - 1].end, text)
+        i = j
+
+
+def cues(segments, clip):
+    """Overlay simultaneous dialogue on a single timeline without filling real gaps."""
+    left, right = _ms(clip["start"]), _ms(clip["end"])
+    events = defaultdict(list)
+    for index, segment in enumerate(segments):
+        start, end = _ms(segment["start"]), _ms(segment["end"])
+        text = " ".join(segment["text"].replace("\x00", "").split())
+        if not text or start >= end or start >= right or end <= left:
+            continue
+        for phrase in _phrases(_words(segment, start, end, text)):
+            a, b = max(left, phrase.start), min(right, phrase.end)
+            if a < b:
+                events[a].append((index, phrase.text))
+                events[b].append((index, None))
+
+    active, result = {}, []
+    previous = left
+    for moment in sorted(events):
+        if active and moment > previous:
+            text = "\n".join(dict.fromkeys(active.values()))
+            result.append(Cue(previous, moment, text))
+        for index, text in events[moment]:
+            if text is None:
+                active.pop(index, None)
+            else:
+                active[index] = text
+        previous = moment
+    return result
+
+
+def _timestamp(ms, separator):
+    seconds, fraction = divmod(ms, 1000)
+    minutes, seconds = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours:02}:{minutes:02}:{seconds:02}{separator}{fraction:03}"
+
+
+def render(items, extension, *, offset_ms=0):
+    """Browser tracks use source time. Downloads use the saved clip's origin."""
+    vtt = extension == "vtt"
+    separator = "." if vtt else ","
+    lines = ["WEBVTT", ""] if vtt else []
+    for number, item in enumerate(items, 1):
+        start = _timestamp(item.start - offset_ms, separator)
+        end = _timestamp(item.end - offset_ms, separator)
+        if not vtt:
+            lines.append(str(number))
+        lines.extend([f"{start} --> {end}", escape(item.text, quote=False), ""])
+    return "\n".join(lines) + "\n"
