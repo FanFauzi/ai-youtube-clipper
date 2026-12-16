@@ -13,7 +13,7 @@ Progres dihitung dari posisi audio yang selesai diproses terhadap durasi video. 
 
 ## Penyimpanan dan pemulihan
 
-- Saat startup, backend membuat tabel tambahan `transcription_jobs` dan `transcription_parts` di database proyek. Gunakan satu proses server per database karena startup menganggap tugas berstatus berjalan sebagai tugas yang terputus.
+- Saat startup, backend membuat tabel tambahan `transcription_jobs` dan `transcription_parts` di database proyek. Gunakan satu proses server per database. Pekerjaan yang masih menunggu di [antrean](JOB_QUEUE.md) tetap terjadwal. Transkripsi standar yang terputus saat berjalan dapat dilanjutkan secara manual.
 - Setiap rentang menyimpan hanya segmen baru beserta posisi dan statistik kumulatif dalam satu transaksi. Rentang dengan keluaran kosong turut dihitung agar dapat dilewati. Isi checkpoint bersifat lokal dan memuat teks percakapan. Daftar proyek hanya mengirim ringkasan progres.
 - Pada sumber hingga 10 menit, pembacaan audio dan deteksi aktivitas suara (VAD) tetap seperti pada [jalur adaptif](ADAPTIVE_LANGUAGE.md). Untuk sumber lebih panjang, FFmpeg membaca audio mono 16 kHz per 5 menit dengan tambahan konteks hingga 25 detik. Jika ucapan melintasi batas 5 menit, jendela berikutnya dimulai setelah ucapan itu selesai.
 - Saat dilanjutkan, model dimuat ulang. Pembacaan audio dan VAD dijalankan ulang pada jendela aktif, lalu Whisper melewati rentang yang sudah tersimpan. Aplikasi memeriksa identitas proyek, nama, ukuran, waktu modifikasi dan durasi video, konfigurasi model, mode bahasa serta petunjuk kamus. Hash sampel audio dan batas VAD diperiksa untuk jendela yang sedang dipulihkan. Perubahan yang tidak cocok memerlukan **Mulai ulang**.

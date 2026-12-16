@@ -164,3 +164,12 @@ class CheckpointTests(ProjectTestCase):
         self.assertEqual(result["status"], "transcription_failed")
         self.assertIsNone(result["transcription_progress"])
         self.decode.assert_not_called()
+
+    def test_memory_pressure_pauses_after_committing_current_region(self):
+        with patch.object(cp, "available_mb", side_effect=[900, 230]):
+            state = self.begin()
+        self.assertEqual(state["status"], "transcription_paused")
+        self.assertIn("RAM", state["transcription_error"])
+        self.assertEqual(state["transcription_progress"]["completed"], 1)
+        self.assertEqual(self.begin(True)["status"], "transcribed")
+        self.assertEqual(self.decode.call_count, 2)

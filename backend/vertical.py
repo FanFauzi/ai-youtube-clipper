@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 import subtitles
+from worker_limits import threads
 
 
 class Settings(BaseModel):
@@ -46,8 +47,8 @@ def _run(args, *, cwd=None, timeout=90):
         raise HTTPException(503, "FFmpeg belum tersedia.")
     try:
         result = subprocess.run(
-            [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "2",
-             "-filter_complex_threads", "2", "-filter_threads", "2", *args],
+            [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-threads", str(threads.get()),
+             "-filter_complex_threads", str(threads.get()), "-filter_threads", str(threads.get()), *args],
             cwd=cwd, capture_output=True, timeout=timeout, check=False,
         )
     except subprocess.TimeoutExpired as exc:
@@ -123,7 +124,7 @@ def analyze(path, revision, start, duration):
         import cv2
     except ImportError as exc:
         raise HTTPException(503, "Pasang opencv-python-headless atau gunakan posisi manual.") from exc
-    cv2.setNumThreads(2)
+    cv2.setNumThreads(threads.get())
     detector = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
     if detector.empty():
         raise HTTPException(503, "Detektor wajah tidak tersedia. Gunakan posisi manual.")
@@ -216,8 +217,8 @@ def _graph(settings, camera, offset):
     return filters + "[out]"
 
 
-def produce(path, revision, clip, segments, settings, preview_at=None):
-    """Render one approved interval. Return bytes only after FFmpeg exits successfully."""
+def produce(path, revision, clip, segments, settings, preview_at=None, *, destination=None):
+    """Render to disk for queued jobs, or return bytes for synchronous callers."""
     path = str(Path(path).resolve())
     duration = round(clip["end"] - clip["start"], 3)
     preview = preview_at is not None
@@ -239,11 +240,17 @@ def produce(path, revision, clip, segments, settings, preview_at=None):
                      "-q:v", "3", "-f", "image2pipe", "pipe:1"]
             output = _run(args, cwd=directory)
         else:
-            args += ["-map", "0:a:0?", "-map_metadata", "-1", "-c:v", "libx264", "-threads", "2",
+            args += ["-map", "0:a:0?", "-map_metadata", "-1", "-c:v", "libx264", "-threads", str(threads.get()),
                      "-preset", "veryfast" if settings.compact else "superfast", "-crf", "21",
                      "-maxrate", "4M", "-bufsize", "8M",
                      "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ac", "2",
-                     "-movflags", "+faststart", "-t", str(duration), "result.mp4"]
+                     "-movflags", "+faststart", "-t", str(duration)]
+            if destination is not None:
+                _run([*args, "-y", str(destination.resolve())], cwd=directory, timeout=420)
+                if not destination.stat().st_size:
+                    raise HTTPException(422, "Hasil render kosong.")
+                return camera, destination
+            args.append("result.mp4")
             _run(args, cwd=directory, timeout=420)
             output = Path(directory, "result.mp4").read_bytes()
     if not output:

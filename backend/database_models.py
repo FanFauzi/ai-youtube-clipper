@@ -34,6 +34,31 @@ class Project(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
 
+class QueueLimits(Base):
+    __tablename__ = "queue_limits"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    threads: Mapped[int] = mapped_column(default=2)
+    reserve_mb: Mapped[int] = mapped_column(default=768)
+
+
+class WorkItem(Base):
+    __tablename__ = "work_items"
+    __table_args__ = {"sqlite_autoincrement": True}
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    state: Mapped[str] = mapped_column(String(16), index=True, default="waiting")
+    options: Mapped[dict] = mapped_column(JSON)
+    seconds: Mapped[float]
+    start_fraction: Mapped[float] = mapped_column(default=0.0)
+    threads: Mapped[int | None]
+    started: Mapped[float | None]
+    finished: Mapped[float | None]
+    error: Mapped[str | None] = mapped_column(String(500))
+
+
 class TranscriptionJob(Base):
     __tablename__ = "transcription_jobs"
 

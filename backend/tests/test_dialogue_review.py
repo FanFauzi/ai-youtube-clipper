@@ -36,6 +36,10 @@ class ProjectTestCase(unittest.TestCase):
         self.addCleanup(engine.dispose)
         main.Base.metadata.create_all(engine)
         self.session = sessionmaker(bind=engine)
+        # Exercise dispatch deterministically without starting a server thread.
+        self.enterContext(patch.object(main.queue, "wake", side_effect=lambda: main.queue.drain(self.session)))
+        self.enterContext(patch.object(main.queue, "available_mb", return_value=4096))
+        self.enterContext(patch.object(main.checkpoints, "available_mb", return_value=4096))
         with self.session.begin() as db:
             db.add(main.Project(id="demo", title="Local", video_path=str(self.video),
                                 status="transcription_failed", transcription_error="kosong"))

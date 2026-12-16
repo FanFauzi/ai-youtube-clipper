@@ -71,7 +71,7 @@ function Preview({ clip, src, trackSrc }) {
   </>
 }
 
-export default function Highlights({ url }) {
+export default function Highlights({ url, jobs, queueUrl, reload }) {
   const [open, setOpen] = useState(false)
   const [data, setData] = useState(null)
   const [selected, setSelected] = useState([])
@@ -162,6 +162,7 @@ export default function Highlights({ url }) {
                 <p>{clip.text}</p>
                 {subtitles && <SubtitleDownloads url={subtitles} revision={data.revision} clip={clip} />}
                 {subtitles && <VerticalEditor url={`${url}/${clip.id}/vertical`} revision={data.revision} clip={clip}
+                  jobs={jobs} queueUrl={queueUrl} reload={reload}
                   blocked={!!busy} onProcessing={setBusy} />}
               </div>
             )

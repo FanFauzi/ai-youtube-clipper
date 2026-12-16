@@ -39,8 +39,13 @@ Buka URL Vite, biasanya http://localhost:5173.
 ## Upload video
 Format MP4, MOV, MKV, WEBM, dan M4V. Batas ukuran 500 MB dan durasi maksimal 2 jam. Backend memeriksa stream dan durasi menggunakan FFprobe. File disimpan lokal di `backend/storage/projects/`.
 
+## Antrean pekerjaan
+Klik **Antrekan … video baru · Adaptif** untuk memproses semua video yang baru diunggah, atau mulai dari tiap kartu proyek. Transkripsi, Fokus streamer dan render MP4 berjalan bergantian sesuai urutan masuk. Di **Pengaturan CPU dan RAM**, pilih 1–4 thread per tahap dan batas minimum RAM tersedia sebelum pekerjaan berikutnya dimulai. Pengguna versi sebelumnya perlu memperbarui dependensi dari `backend/requirements.txt` untuk memasang `psutil`.
+
+Panel menampilkan estimasi waktu selesai, RAM backend dan RAM tersedia. Buka **Riwayat dan hasil MP4** untuk mengunduh hasil setelah memuat ulang halaman. Baca [panduan antrean, pemulihan dan pengujian](backend/JOB_QUEUE.md).
+
 ## Transkripsi lokal
-Aplikasi memakai Faster-Whisper `small` pada CPU dengan `int8`, dua thread dan satu worker. Deteksi aktivitas suara (VAD) membagi audio di jeda sekitar 800 ms dengan batas sekitar 20 detik per rentang.
+Aplikasi memakai Faster-Whisper `small` pada CPU dengan `int8`, dua thread secara bawaan dan satu worker. Deteksi aktivitas suara (VAD) membagi audio di jeda sekitar 800 ms dengan batas sekitar 20 detik per rentang.
 
 Mode bawaan **Adaptif · hemat CPU** memilih bahasa Indonesia atau Inggris per rentang. Jika deteksi bahasa atau transkrip awal meragukan, aplikasi memeriksa kedua bahasa. Hasil encoder yang sama bisa dipakai kembali di dalam rentang tersebut. Pilih **Selalu cek ID + EN** untuk menjalankan cara lama, misalnya saat meninjau percakapan yang sering berganti bahasa. Kolom `language_routing` dalam JSON mencatat jumlah rentang, dekode dan penggunaan ulang encoder. Lihat [pengukuran CPU dan WER](backend/ADAPTIVE_LANGUAGE.md).
 
@@ -59,7 +64,7 @@ Setelah transkripsi selesai, pilih **Cari highlight** untuk meninjau hingga lima
 Di **Cari highlight**, centang cuplikan dan klik **Simpan pilihan**. Buka **Pratinjau** untuk memutar video dengan subtitle. Tombol **SRT** dan **VTT** mengunduh subtitle dengan waktu relatif terhadap awal cuplikan. Simak [cara sinkronisasi dan batas akurasinya](backend/SUBTITLES.md).
 
 ## Video vertikal 9:16
-Pada highlight yang sudah disimpan, klik **Atur video 9:16 dan render MP4**. Pilih **Vertikal** untuk mengikuti wajah atau gerakan, atau **Gaming** untuk menempatkan kamera di atas gameplay. Tinjau posisi, atur subtitle, klik **Render MP4**, lalu **Unduh MP4**. Hasilnya berukuran 720 × 1280 pada 30 fps. Baca [panduan crop dan render](backend/VERTICAL_RENDER.md) untuk pengaturan manual dan batasan pelacakan.
+Pada highlight yang sudah disimpan, klik **Atur video 9:16 dan render MP4**. Pilih **Vertikal** untuk mengikuti wajah atau gerakan, atau **Gaming** untuk menempatkan kamera di atas gameplay. Tinjau posisi, atur subtitle, klik **Antrekan render MP4**, lalu **Unduh MP4** setelah selesai. Hasilnya berukuran 720 × 1280 pada 30 fps. Baca [panduan crop dan render](backend/VERTICAL_RENDER.md) untuk pengaturan manual dan batasan pelacakan.
 
 Render bawaan mengutamakan kecepatan. Centang **Utamakan MP4 lebih kecil** jika ruang penyimpanan terbatas. [Uji rekaman streamer nyata](backend/STREAMER_E2E.md) memuat perbandingan waktu, RAM, kualitas gambar dan ukuran berkas.
 

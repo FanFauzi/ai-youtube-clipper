@@ -11,6 +11,7 @@ import numpy as np
 from sqlalchemy import delete, select
 
 from database_models import Project, TranscriptionJob, TranscriptionPart
+from worker_limits import available_mb, threads
 
 RATE = 16000
 WINDOW = 300 * RATE
@@ -42,8 +43,11 @@ def discard(db, project):
         db.flush()
 
 
-def recover_interrupted(db):
-    for project in db.scalars(select(Project).filter_by(status="transcribing")):
+def recover_interrupted(db, exclude=None):
+    work = select(Project).filter_by(status="transcribing")
+    if exclude is not None:
+        work = work.where(Project.id.not_in(exclude))
+    for project in db.scalars(work):
         job = project.transcription_progress
         if job:
             job.pause_requested = False
@@ -56,7 +60,8 @@ def recover_interrupted(db):
 def read_window(path, start):
     """Seek to the active window, including enough context for the last VAD region."""
     result = subprocess.run(
-        ["ffmpeg", "-v", "error", "-nostdin", "-ss", str(start / RATE), "-i", path,
+        ["ffmpeg", "-v", "error", "-nostdin", "-threads", str(threads.get()),
+         "-filter_threads", str(threads.get()), "-ss", str(start / RATE), "-i", path,
          "-map", "0:a:0", "-t", str((WINDOW + LOOKAHEAD) / RATE),
          "-af", f"aresample={RATE}:async=1:first_pts=0",
          "-ac", "1", "-ar", str(RATE), "-f", "s16le", "pipe:1"],
@@ -104,6 +109,8 @@ class Checkpoint:
         self.db.commit()
         if pause:
             raise Paused
+        if available_mb() < 256:
+            raise Paused("RAM tersedia kurang dari 256 MiB. Kosongkan RAM lalu lanjutkan transkripsi.")
 
     def window(self, audio, spans):
         digest = hashlib.sha256(audio)

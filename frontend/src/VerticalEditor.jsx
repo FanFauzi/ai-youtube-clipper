@@ -25,7 +25,7 @@ function Slider({ name, value, onChange, min = 0, max = 1, step = 0.01, unit = '
   )
 }
 
-export default function VerticalEditor({ url, revision, clip, blocked, onProcessing }) {
+export default function VerticalEditor({ url, revision, clip, blocked, onProcessing, jobs, queueUrl, reload }) {
   const [open, setOpen] = useState(false)
   const [settings, setSettings] = useState(initial)
   const [at, setAt] = useState(1)
@@ -37,9 +37,8 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
   const gaming = settings.layout === 'gaming'
   const current = preview && preview.settings === settings && at === preview.at
 
-  useEffect(() => () => {
-    if (render) URL.revokeObjectURL(render.url)
-  }, [render])
+  const job = jobs?.find(item => item.id === render?.id)
+  const downloading = job?.download && `${queueUrl}/${job.id}/video`
 
   useEffect(() => () => request.current?.abort(), [])
 
@@ -64,22 +63,19 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
     onProcessing(action)
     setError('')
     try {
-      const { data } = await axios.post(`${url}/${action}`, settings, {
+      const { data } = await axios.post(`${url}/${exporting ? 'queue' : action}`, settings, {
         signal: request.current.signal,
         params: { revision, at: exporting ? undefined : at },
-        responseType: exporting ? 'blob' : 'json',
       })
       if (exporting) {
-        setRender({ url: URL.createObjectURL(data), settings })
+        setRender({ id: data.id, settings })
+        await reload()
       } else {
         setPreview({ ...data, settings, at })
       }
     } catch (err) {
       if (axios.isCancel(err)) return
-      let response = err.response?.data
-      if (response instanceof Blob) {
-        try { response = JSON.parse(await response.text()) } catch { response = null }
-      }
+      const response = err.response?.data
       setError(typeof response?.detail === 'string' ? response.detail
         : 'Video tidak dapat diproses. Periksa backend lokal dan coba lagi.')
     } finally {
@@ -136,18 +132,20 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
               step={0.1} unit=" dtk" onChange={setAt} />
             <div className="crop-actions">
               <button onClick={() => processVideo('preview')}>Perbarui pratinjau</button>
-              <button className="highlight-save" onClick={() => processVideo('render')}>Render MP4</button>
+              <button className="highlight-save" onClick={() => processVideo('render')}>Antrekan render MP4</button>
             </div>
           </fieldset>
         </div>
-        {busy && <p role="status">{busy === 'preview' ? 'Menyiapkan pratinjau…' : 'Merender video di perangkat ini. Biarkan panel tetap terbuka…'}</p>}
+        {busy && <p role="status">{busy === 'preview' ? 'Menyiapkan pratinjau…' : 'Menambahkan ke antrean…'}</p>}
+        {['waiting', 'running'].includes(job?.state) && <p role="status">Render ada di antrean. Panel boleh ditutup.</p>}
+        {job?.error && <p role="alert">{job.error}</p>}
         {error && <p role="alert">{error}</p>}
-        {render && <div className="crop-result">
-          <video src={render.url} playsInline controls aria-label="Hasil render vertikal" />
+        {downloading && <div className="crop-result">
+          <video src={downloading} playsInline controls aria-label="Hasil render vertikal" />
           <div>
             <strong>{render.settings === settings ? 'MP4 siap diunduh' : 'Hasil pengaturan sebelumnya'}</strong>
-            <p>Unduh sebelum menutup daftar highlight.</p>
-            <a href={render.url} download={`highlight-${clip.id}-${render.settings.layout}.mp4`}>↓ Unduh MP4</a>
+            <p>Video juga tersedia di riwayat antrean.</p>
+            <a href={downloading} download={`highlight-${clip.id}-${render.settings.layout}.mp4`}>↓ Unduh MP4</a>
           </div>
         </div>}
       </>}

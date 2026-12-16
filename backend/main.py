@@ -19,10 +19,11 @@ from sqlalchemy.orm import Session, sessionmaker
 import adaptive_vocabulary as dictionary
 import dialogue_review as review
 import highlights
+import job_queue as queue
 import subtitles
 import transcription_checkpoint as checkpoints
 import vertical
-from database_models import Base, HighlightSelection, Project, TranscriptionJob
+from database_models import Base, HighlightSelection, Project, QueueLimits, TranscriptionJob, WorkItem
 from video_service import save_upload
 
 load_dotenv()
@@ -112,9 +113,8 @@ class ProjectRead(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app):
-    with SessionLocal.begin() as db:
-        checkpoints.recover_interrupted(db)
-    yield
+    with queue.worker(SessionLocal):
+        yield
 
 
 app = FastAPI(
@@ -151,6 +151,42 @@ def health():
     return {"status": "ok"}
 
 
+class ResourceSettings(BaseModel):
+    threads: int = Field(ge=1, le=4)
+    reserve_mb: int = Field(ge=256, le=16384)
+
+
+@app.get("/api/v1/queue")
+def queue_status(db: Session = Depends(get_db)):
+    return queue.snapshot(db)
+
+
+@app.put("/api/v1/queue/limits")
+def change_limits(settings: ResourceSettings, db: Session = Depends(get_db)):
+    db.merge(QueueLimits(id=1, **settings.model_dump()))
+    db.commit()
+    queue.wake()
+    return settings
+
+
+@app.delete("/api/v1/queue/{item_id}", status_code=204)
+def cancel_pending(item_id: int, db: Session = Depends(get_db)):
+    queue.cancel(db, item_id)
+
+
+@app.get("/api/v1/queue/{item_id}/video")
+def download_render(item_id: int, db: Session = Depends(get_db)):
+    item = db.get(WorkItem, item_id)
+    if not item or item.kind != "render" or item.state != "done":
+        raise HTTPException(404, "MP4 belum tersedia.")
+    project = db.get(Project, item.project_id)
+    path = queue.export_path(project.video_path, item.id)
+    if not path.is_file():
+        raise HTTPException(404, "File hasil render tidak ditemukan.")
+    return FileResponse(path, media_type="video/mp4", filename=f"highlight-{item.options['clip_id']}-{item.id}.mp4",
+                        headers={"Cache-Control": "private, no-store"})
+
+
 @app.get("/api/v1/projects", response_model=list[ProjectRead])
 def list_projects(db: Session = Depends(get_db)):
     return list(db.scalars(select(Project).order_by(Project.created_at.desc())).all())
@@ -182,8 +218,10 @@ async def upload_project_video(
 
     if project.status == "transcribing":
         raise HTTPException(status_code=409, detail="Tunggu transkripsi selesai sebelum mengganti video.")
+    queue.assert_unlocked(db, project_id)
     saved_path, original_name, duration, size = await save_upload(file, project_id)
     old_path = Path(project.video_path) if project.video_path else None
+    old_exports = queue.clear_project(db, project)
     checkpoints.discard(db, project)
     project.video_path = str(saved_path)
     project.transcript_path = None
@@ -200,6 +238,8 @@ async def upload_project_video(
     if old_path and old_path != saved_path:
         old_path.unlink(missing_ok=True)
     if old_path:
+        for export in old_exports:
+            export.unlink(missing_ok=True)
         for filename in ("transcript.json", "transcript.json.tmp", "transcript_streamer.json", *review.REVIEW_FILES):
             (old_path.parent / filename).unlink(missing_ok=True)
     return project
@@ -222,7 +262,8 @@ def start_transcription(
     if project.status == "transcribing":
         raise HTTPException(status_code=409, detail="Transkripsi proyek ini sedang berjalan.")
 
-    from transcription_service import focus_interpreter, transcribe_project
+    queue.assert_unlocked(db, project_id)
+    from transcription_service import focus_interpreter
 
     if anchor is not None:
         if anchor.start >= anchor.end or (
@@ -255,12 +296,13 @@ def start_transcription(
                 total_samples=(project.video_duration_seconds or 0) * checkpoints.RATE,
             )
     project.transcription_error = None
+    interval = (anchor.start, anchor.end) if anchor is not None else None
+    queue.enqueue(db, project, "focus" if interval else "transcribe",
+                  dict(anchor=interval, terms=learned_terms, mode="dual" if interval else language_mode),
+                  project.video_duration_seconds)
     db.commit()
     db.refresh(project)
-
-    interval = (anchor.start, anchor.end) if anchor is not None else None
-    background_tasks.add_task(transcribe_project, project_id, interval, learned_terms=learned_terms,
-                              language_mode=language_mode if interval is None else "dual")
+    background_tasks.add_task(queue.wake)
     return project
 
 
@@ -271,6 +313,10 @@ def pause_transcription(project_id: str, db: Session = Depends(get_db)):
         raise HTTPException(404, "Proyek tidak ditemukan.")
     if project.status != "transcribing" or not project.transcription_progress:
         raise HTTPException(409, "Tidak ada transkripsi standar yang sedang berjalan.")
+    pending = db.scalar(select(WorkItem.id).filter_by(project_id=project_id, state="waiting", kind="transcribe"))
+    if pending:
+        queue.cancel(db, pending)
+        return {"pause_requested": True}
     project.transcription_progress.pause_requested = True
     db.commit()
     return {"pause_requested": True}
@@ -320,6 +366,7 @@ def rank_highlights(project_id: str, revision: str, db: Session = Depends(get_db
 @app.put("/api/v1/projects/{project_id}/highlights")
 def save_highlights(project_id: str, choice: HighlightChoice, db: Session = Depends(get_db)):
     with review.exclusive():
+        queue.assert_unlocked(db, project_id)
         data, revision = highlight_source(db.get(Project, project_id), choice.revision)
         allowed = {c["id"] for c in highlights.candidates(data)}
         if len(set(choice.clip_ids)) != len(choice.clip_ids) or not set(choice.clip_ids) <= allowed:
@@ -349,15 +396,39 @@ def saved_highlight(db, project_id, clip_id, revision):
     return project.video_path, data, clip
 
 
+@app.post("/api/v1/projects/{project_id}/highlights/{clip_id}/vertical/queue", status_code=202)
+def queue_render(project_id: str, clip_id: str, revision: str, settings: vertical.Settings,
+                 background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    _, _, clip = saved_highlight(db, project_id, clip_id, revision)
+    options = dict(clip_id=clip_id, revision=revision, settings=settings.model_dump())
+    active = select(WorkItem).filter_by(project_id=project_id, kind="render").where(
+        WorkItem.state.in_(queue.ACTIVE))
+    if any(item.options == options for item in db.scalars(active)):
+        raise HTTPException(409, "Render dengan pengaturan ini sudah ada di antrean.")
+    item_id = queue.enqueue(db, db.get(Project, project_id), "render", options, clip["end"] - clip["start"])
+    db.commit()
+    background_tasks.add_task(queue.wake)
+    return {"id": item_id}
+
+
 @app.post("/api/v1/projects/{project_id}/highlights/{clip_id}/vertical/{action}")
 def vertical_highlight(project_id: str, clip_id: str, action: Literal["preview", "render"],
                        revision: str, settings: vertical.Settings, at: float = 0,
                        db: Session = Depends(get_db)):
     with review.exclusive():
+        if action == "render" and db.scalar(select(WorkItem.id).where(WorkItem.state.in_(queue.ACTIVE))):
+            raise HTTPException(409, "Gunakan antrean render selama pemrosesan berjalan.")
         path, data, clip = saved_highlight(db, project_id, clip_id, revision)
+        limits = queue.limits(db)
+        if action == "render" and queue.available_mb() < limits.reserve_mb:
+            raise HTTPException(409, "RAM belum cukup. Gunakan antrean render.")
         db.close()
-        camera, output = vertical.produce(path, revision, clip, data["segments"], settings,
-                                          preview_at=at if action == "preview" else None)
+        token = queue.threads.set(limits.threads)
+        try:
+            camera, output = vertical.produce(path, revision, clip, data["segments"], settings,
+                                              preview_at=at if action == "preview" else None)
+        finally:
+            queue.threads.reset(token)
         saved_highlight(db, project_id, clip_id, revision)
     if action == "preview":
         return dict(image=base64.b64encode(output).decode("ascii"), kind=camera.kind,
@@ -406,6 +477,7 @@ def preview_dialogue(project_id: str, selection: review.Selection, db: Session =
 @app.post("/api/v1/projects/{project_id}/dialogue/save", response_model=ProjectRead)
 def save_dialogue(project_id: str, change: review.Correction, db: Session = Depends(get_db)):
     with review.exclusive():
+        queue.assert_unlocked(db, project_id)
         project = db.get(Project, project_id)
         data = review.corrected(project, change)
         db.refresh(project)
@@ -473,6 +545,7 @@ def delete_project(project_id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Proyek tidak ditemukan.")
     if project.status == "transcribing":
         raise HTTPException(status_code=409, detail="Tunggu transkripsi selesai sebelum menghapus proyek.")
+    queue.clear_project(db, project)
     if project.video_path:
         import shutil
         shutil.rmtree(Path(project.video_path).parent, ignore_errors=True)

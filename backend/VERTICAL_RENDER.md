@@ -11,9 +11,9 @@
 5. Di mode gaming, **Tampilkan seluruh layar game** mempertahankan tepi layar, skor, peta dan elemen permainan lain. Ruang yang kosong diisi latar buram. Matikan untuk memperbesar gameplay hingga panel terisi dan geser **Posisi gameplay** agar bagian penting tetap terlihat. Kedua panel berasal dari video yang sama. Kamera yang sudah menyatu dengan gambar game dapat terlihat di kedua panel.
 6. **Tanam subtitle di video** aktif secara bawaan. Matikan bila ingin memakai [SRT atau WebVTT terpisah](SUBTITLES.md). Teks tertanam bersifat permanen dalam MP4 dan tidak mengikuti sakelar CC pada pratinjau sumber.
 7. Render bawaan memakai pengaturan x264 `superfast` pada CRF 21. Jika ukuran berkas lebih penting, centang **Utamakan MP4 lebih kecil** untuk memakai `veryfast` pada CRF yang sama. Resolusi, audio dan waktu subtitle tetap sama. Lihat [uji rekaman streamer](STREAMER_E2E.md) untuk hasil pengukurannya.
-8. Klik **Render MP4** dan tunggu selama pemrosesan. Putar hasilnya, kemudian klik **Unduh MP4** sebelum menutup daftar highlight, mengganti video, atau memuat ulang halaman. Jika mengubah pengaturan, render kembali untuk memperoleh video baru.
+8. Klik **Antrekan render MP4**. Panel boleh ditutup sambil menunggu hasil. Putar hasil di editor yang masih terbuka atau pilih **Unduh MP4** di **Riwayat dan hasil MP4**. Unduh hasil yang ingin disimpan sebelum mengganti video atau menghapus proyek.
 
-Pengaturan editor dan hasil render hanya berada di sesi halaman. Pilihan highlight tetap tersimpan di SQLite. Pratinjau dan render memeriksa versi video, transkrip, dan status pilihan. Jika sumber berubah, pilih ulang cuplikan.
+Pengaturan yang dikirim ke [antrean](JOB_QUEUE.md) dan pilihan highlight disimpan di SQLite. Perubahan yang belum dikirim hanya berada di sesi halaman. Pratinjau dan render memeriksa versi video, transkrip, dan status pilihan. Jika sumber berubah, pilih ulang cuplikan.
 
 ## Pemrosesan dan batasan
 
@@ -22,7 +22,7 @@ Pengaturan editor dan hasil render hanya berada di sesi halaman. Pilihan highlig
 - Dalam mode vertikal tanpa wajah yang cukup konsisten, posisi mengikuti pusat area kontras dan gerakan. Ini bisa membantu mengikuti objek yang menonjol. Pada latar ramai atau perpindahan cepat, fokus dapat meleset. Bila tidak ada sinyal yang cukup, crop berada di tengah. Posisi manual tetap sepanjang cuplikan.
 - Pelacak melewati frame nonreferensi saat pengambilan sampel. Analisis gerak hanya dijalankan jika deteksi wajah tidak cukup. Mode gaming memberikan sedikit ruang di atas wajah dan memproses latar buram pada 180 × 220 sebelum memperbesarnya. Panel kamera dan tampilan game tetap diproses pada resolusi keluaran masing-masing.
 - Backend menyimpan hingga delapan rencana posisi kamera di memori untuk mengurangi pengulangan analisis. Pratinjau dan render menggunakan filter FFmpeg yang sama. FFmpeg memakai waktu relatif klip untuk menanam subtitle. Keluaran H.264 menggunakan format piksel YUV420P dan menyertakan trek audio pertama dalam AAC stereo jika tersedia. Sumber tanpa audio menghasilkan MP4 tanpa audio.
-- FFmpeg menulis berkas kerja ke direktori sementara selama pemrosesan. Setelah proses selesai, backend mengirim hasil ke browser dan membersihkan direktori tersebut. Render dan inferensi model dijalankan bergantian untuk membatasi beban CPU. Batas waktu proses render FFmpeg adalah tujuh menit.
+- FFmpeg menulis MP4 antrean langsung ke berkas sementara di folder `exports` masing-masing proyek. Setelah validasi akhir, backend mengganti nama berkas dan menyediakan unduhan. Render dan inferensi model dijalankan bergantian untuk membatasi beban CPU. Batas waktu proses render FFmpeg adalah tujuh menit.
 
 ## Persiapan dan pengujian
 

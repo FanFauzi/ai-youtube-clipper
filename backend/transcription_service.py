@@ -12,6 +12,7 @@ from pathlib import Path
 
 import language_routing as routing
 import transcription_checkpoint as checkpoints
+from worker_limits import threads
 
 _TRANSCRIPTION_LOCK = threading.Lock()
 
@@ -194,7 +195,8 @@ def _run_focus(audio, anchor: tuple[float, float], *, cross_turn="off", learned_
         result = subprocess.run(
             [str(focus_interpreter()), str(worker), str(anchor[0]), str(anchor[1]), cross_turn],
             input=audio.tobytes(), capture_output=True, check=False,
-            env={**os.environ, "FOCUS_LEARNED_TERMS": learned_terms},
+            env={**os.environ, "FOCUS_LEARNED_TERMS": learned_terms,
+                 "CLIPPER_THREADS": str(threads.get())},
         )
     except FileNotFoundError as exc:
         raise RuntimeError("Environment .venv-diarization belum tersedia.") from exc
@@ -263,7 +265,7 @@ def transcribe_project(project_id: str, anchor: tuple[float, float] | None = Non
                     model_type = AdaptiveWhisperModel
                 model = model_type(
                     checkpoints.model_size(),
-                    device="cpu", compute_type="int8", cpu_threads=2, num_workers=1,
+                    device="cpu", compute_type="int8", cpu_threads=threads.get(), num_workers=1,
                 )
                 diagnostics = {}
                 while True:
@@ -316,9 +318,10 @@ def transcribe_project(project_id: str, anchor: tuple[float, float] | None = Non
 
             db.commit()
 
-        except checkpoints.Paused:
+        except checkpoints.Paused as exc:
             db.rollback()
             project.status = "transcription_paused"
+            project.transcription_error = str(exc) or None
             project.transcription_progress.pause_requested = False
             db.commit()
         except Exception as exc:

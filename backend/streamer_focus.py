@@ -11,6 +11,7 @@ from gaming_context import decode_id, needs_terms, quiet_cut, vocabulary, word_e
 RATE = 16_000
 GAP = RATE // 4
 MAX_WINDOW = 25 * RATE
+THREADS = int(os.getenv("CLIPPER_THREADS", "2"))
 PAD = int(0.15 * RATE)
 
 
@@ -20,7 +21,7 @@ def load_diarizer():
     import torch
     from pyannote.audio import Pipeline
 
-    torch.set_num_threads(2)
+    torch.set_num_threads(THREADS)
     pipeline = Pipeline.from_pretrained("pyannote/speaker-diarization-community-1")
     if pipeline is None:
         raise RuntimeError("Model Pyannote Community-1 belum tersedia di cache lokal.")
@@ -246,7 +247,7 @@ def main():
 
         pipeline = load_diarizer()
         model = WhisperModel(
-            "small", device="cpu", compute_type="int8", cpu_threads=2,
+            "small", device="cpu", compute_type="int8", cpu_threads=THREADS,
             num_workers=1, local_files_only=True,
         )
         try:

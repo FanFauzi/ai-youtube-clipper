@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import axios from 'axios'
 import DialogueReview from './DialogueReview'
 import Highlights from './Highlights'
+import JobQueue from './JobQueue'
 import './App.css'
 
 const API = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
@@ -27,8 +28,9 @@ function TranscriptionControls({ project, disabled, starting, onStart }) {
   )
 }
 
-function TranscriptionProgress({ project, onPause, pending }) {
+function TranscriptionProgress({ project, onPause, pending, waiting }) {
   const info = project.transcription_progress
+  if (waiting) return <span className="processing-tag">DALAM ANTREAN</span>
   if (!info) return <span className="processing-tag">MEMPROSES SUARA STREAMER</span>
   const running = project.status === 'transcribing'
   return (
@@ -86,6 +88,7 @@ function StreamerFocus({ duration, disabled, onStart }) {
 
 function App() {
   const [projects, setProjects] = useState([])
+  const [queue, setQueue] = useState(null)
   const [title, setTitle] = useState('')
   const [sourceUrl, setSourceUrl] = useState('')
   const [loading, setLoading] = useState(true)
@@ -95,10 +98,11 @@ function App() {
   const [error, setError] = useState('')
 
   const loadProjects = useCallback((signal) => {
-    return axios.get(`${API}/api/v1/projects`, { signal })
-      .then(({ data }) => {
+    return Promise.all(['projects', 'queue'].map(name => axios.get(`${API}/api/v1/${name}`, { signal })))
+      .then(([{ data }, work]) => {
         if (signal?.aborted) return
         setProjects(data)
+        setQueue(work.data)
         setError('')
       })
       .catch(() => {
@@ -115,7 +119,8 @@ function App() {
     return () => controller.abort()
   }, [loadProjects])
 
-  const running = projects.some(project => project.status === 'transcribing')
+  const active = queue?.jobs.filter(job => ['waiting', 'running'].includes(job.state)) || []
+  const running = !!active.length || projects.some(project => project.status === 'transcribing')
   useEffect(() => {
     if (!running) return
     const controller = new AbortController()
@@ -268,6 +273,9 @@ function App() {
 
           {error && <div className="error-banner" role="alert">{error}</div>}
 
+          <JobQueue url={`${API}/api/v1/queue`} data={queue} reload={loadProjects}
+            videos={projects.filter(project => project.status === 'video_uploaded')} />
+
           <section className="projects-section" id="projects">
             <div className="section-heading"><div><div className="eyebrow">LIBRARY</div><h2>Proyek kamu</h2></div><button className="refresh-button" onClick={refreshProjects} disabled={loading}>↻ Refresh</button></div>
             {loading ? <div className="empty-state">Memuat daftar proyek...</div> : projects.length === 0 ? (
@@ -287,7 +295,8 @@ function App() {
                         starting={transcribingId === project.id} disabled={!!transcribingId || !!uploadingId} />
                     )}
                     {(project.status === 'transcribing' || project.transcription_progress) &&
-                      <TranscriptionProgress project={project} onPause={handlePause} pending={!!transcribingId} />}
+                      <TranscriptionProgress project={project} onPause={handlePause} pending={!!transcribingId}
+                        waiting={active.some(job => job.project_id === project.id && job.state === 'waiting')} />}
                     {project.status === 'transcribed' && <a className="transcript-link" href={`${API}/api/v1/projects/${project.id}/transcript`} target="_blank" rel="noreferrer">100% · Lihat transkrip ↗</a>}
                     {project.status === 'transcription_failed' && <span className="failed-tag" title={project.transcription_error || ''}>TRANSKRIPSI GAGAL</span>}
                     {!project.video_filename && <span className="draft-tag">DRAFT</span>}
@@ -302,7 +311,8 @@ function App() {
                     )}
                     {project.transcription_error && <p className="transcript-error" role="alert">{project.transcription_error}</p>}
                     {project.status === 'transcribed' && (
-                      <Highlights key={`clips-${project.updated_at}`} url={`${API}/api/v1/projects/${project.id}/highlights`} />
+                      <Highlights key={`clips-${project.updated_at}`} url={`${API}/api/v1/projects/${project.id}/highlights`}
+                        jobs={queue?.jobs} queueUrl={`${API}/api/v1/queue`} reload={loadProjects} />
                     )}
                     {project.video_filename && project.status !== 'transcribing' && (
                       <DialogueReview

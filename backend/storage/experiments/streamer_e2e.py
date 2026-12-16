@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 from threading import Event, Thread
-from time import perf_counter
+from time import perf_counter, sleep
 
 from fastapi.testclient import TestClient
 import psutil
@@ -69,6 +69,11 @@ def prepare(client, folder, source, seconds, language_mode="dual"):
             client.post(url + "/video", files={"file": ("input.mp4", stream, "video/mp4")}).raise_for_status()
     with measure("transcribe"):
         client.post(url + "/transcribe", params={"language_mode": language_mode}).raise_for_status()
+        deadline = perf_counter() + 7200
+        while client.get(url).raise_for_status().json()["status"] == "transcribing":
+            if perf_counter() >= deadline:
+                raise RuntimeError("Timed out waiting for the transcription queue")
+            sleep(.5)
     if client.get(url).json()["status"] != "transcribed":
         raise RuntimeError("Local transcription failed")
     transcript = client.get(url + "/transcript").raise_for_status().json()
