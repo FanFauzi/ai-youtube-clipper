@@ -11,7 +11,7 @@ const modes = {
 
 const initial = {
   layout: 'portrait', auto: true, x: 0.5, y: 0.5, zoom: 1,
-  full_game: true, game_x: 0.5, burn: true,
+  full_game: true, game_x: 0.5, burn: true, compact: false,
 }
 
 function Slider({ name, value, onChange, min = 0, max = 1, step = 0.01, unit = '%' }) {
@@ -130,6 +130,8 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
             </>}
             <label><input type="checkbox" checked={settings.burn}
               onChange={e => change({ burn: e.target.checked })} />Tanam subtitle di video</label>
+            <label><input type="checkbox" checked={settings.compact}
+              onChange={e => change({ compact: e.target.checked })} />Utamakan MP4 lebih kecil (render lebih lama)</label>
             <Slider name="Waktu pratinjau" value={at} max={Math.floor((clip.end - clip.start - .1) * 10) / 10}
               step={0.1} unit=" dtk" onChange={setAt} />
             <div className="crop-actions">

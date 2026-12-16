@@ -57,6 +57,8 @@ Di **Cari highlight**, centang cuplikan dan klik **Simpan pilihan**. Buka **Prat
 ## Video vertikal 9:16
 Pada highlight yang sudah disimpan, klik **Atur video 9:16 dan render MP4**. Pilih **Vertikal** untuk mengikuti wajah atau gerakan, atau **Gaming** untuk menempatkan kamera di atas gameplay. Tinjau posisi, atur subtitle, klik **Render MP4**, lalu **Unduh MP4**. Hasilnya berukuran 720 × 1280 pada 30 fps. Baca [panduan crop dan render](backend/VERTICAL_RENDER.md) untuk pengaturan manual dan batasan pelacakan.
 
+Render bawaan mengutamakan kecepatan. Centang **Utamakan MP4 lebih kecil** jika ruang penyimpanan terbatas. [Uji rekaman streamer nyata](backend/STREAMER_E2E.md) memuat perbandingan waktu, RAM, kualitas gambar dan ukuran berkas.
+
 ## Kamus adaptif
 Saat menyunting draf di **Pulihkan dialog**, centang kata yang perlu diingat. Whisper akan memakai hingga enam istilah sebagai petunjuk pada transkripsi berikutnya. Secara bawaan, istilah hanya berlaku di proyek yang sama. Buka **Kamus adaptif** untuk melihat, melupakan, atau menonaktifkan istilah. Lihat [cara kerja dan hasil uji](backend/ADAPTIVE_VOCABULARY.md).
 

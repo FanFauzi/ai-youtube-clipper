@@ -40,7 +40,8 @@ class CameraTests(unittest.TestCase):
 
     @patch("vertical._frames")
     @patch("cv2.CascadeClassifier")
-    def test_consistent_face_wins_over_activity_and_analysis_is_cached(self, detector, frames):
+    @patch("vertical._subject", side_effect=AssertionError("Unneeded motion analysis"))
+    def test_consistent_face_wins_over_activity_and_analysis_is_cached(self, subject, detector, frames):
         self.addCleanup(video.analyze.cache_clear)
         detector.return_value.empty.return_value = False
         frames.return_value = [np.zeros((240, 420), np.uint8)] * 4
@@ -52,9 +53,22 @@ class CameraTests(unittest.TestCase):
         self.assertAlmostEqual(portrait.positions[0][0], 321 / 420)
         self.assertEqual(portrait.zoom, 1)
         self.assertGreater(gaming.zoom, 2)
+        self.assertLess(gaming.positions[0][1], portrait.positions[0][1])
+        self.assertAlmostEqual(portrait.positions[0][1], 57 / 240)
+        subject.assert_not_called()
         self.assertEqual(frames.call_count, 1)
         video.camera_for("sample", "changed", clip, video.Settings())
         self.assertEqual(frames.call_count, 2)
+
+    def test_only_blurred_background_uses_low_resolution(self):
+        camera = video.Camera("face", ((.85, .8),), 3)
+        graph = video._graph(video.Settings(layout="gaming"), camera, 0)
+        self.assertIn("scale=180:220,setsar=1,boxblur=5:2", graph)
+        self.assertIn("scale=720:400", graph)
+        self.assertIn("[fg]scale=720:880", graph)
+        self.assertIn("vstack,subtitles=", graph)
+        self.assertNotIn("boxblur", video._graph(video.Settings(layout="gaming", full_game=False), camera, 0))
+        self.assertNotIn("boxblur", video._graph(video.Settings(), camera, 0))
 
     @patch("vertical.analyze")
     def test_manual_bypasses_detection_and_gaming_uses_fallback(self, analyze):
@@ -71,6 +85,22 @@ class CameraTests(unittest.TestCase):
             with self.assertRaises(HTTPException) as caught:
                 video.produce("video", "rev", dict(start=40, end=65), [], video.Settings(), offset)
             self.assertEqual(caught.exception.status_code, 422)
+
+    def test_compact_switch_only_changes_encoder_preset(self):
+        def run(args, cwd, timeout):
+            (Path(cwd) / "result.mp4").write_bytes(b"test")
+
+        commands = []
+        for compact in (False, True):
+            with patch("vertical._run", side_effect=run) as encoder:
+                settings = video.Settings(auto=False, burn=False, compact=compact)
+                video.produce("source.mp4", "rev", dict(start=5, end=30), [], settings)
+                commands.append(encoder.call_args.args[0])
+        fast, small = commands
+        index = fast.index("-preset") + 1
+        self.assertEqual(fast[index], "superfast")
+        self.assertEqual(small[index], "veryfast")
+        self.assertEqual(fast[:index] + fast[index + 1:], small[:index] + small[index + 1:])
 
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")

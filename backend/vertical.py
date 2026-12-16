@@ -25,6 +25,7 @@ class Settings(BaseModel):
     full_game: bool = True
     game_x: float = Field(default=.5, ge=0, le=1)
     burn: bool = True
+    compact: bool = False
 
 
 class Camera(NamedTuple):
@@ -60,7 +61,8 @@ def _frames(path, start, duration):
     """FFmpeg applies display rotation. PGM carries the actual scaled dimensions."""
     import numpy as np
 
-    raw = _run(["-ss", str(start), "-t", str(duration), "-i", path, "-an", "-sn",
+    # Skip disposable frames only for the one-Hz tracker. Render every requested frame.
+    raw = _run(["-ss", str(start), "-t", str(duration), "-skip_frame", "noref", "-i", path, "-an", "-sn",
                 "-vf", "fps=1,scale='if(gte(dar,1),480,max(2,round(dar*480)))':"
                        "'if(gte(dar,1),max(2,round(480/dar)),480)',setsar=1,format=gray",
                 "-vcodec", "pgm", "-f", "image2pipe", "pipe:1"])
@@ -125,9 +127,12 @@ def analyze(path, revision, start, duration):
     detector = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
     if detector.empty():
         raise HTTPException(503, "Detektor wajah tidak tersedia. Gunakan posisi manual.")
-    faces, sizes, subjects = [], [], []
-    previous = last = None
-    for frame in _frames(path, start, duration):
+    # Each array is a view into the same PGM buffer. Defer motion and contrast
+    # analysis until face tracking has actually failed.
+    frames = list(_frames(path, start, duration))
+    faces, sizes = [], []
+    last = None
+    for frame in frames:
         h, w = frame.shape
         boxes = detector.detectMultiScale(cv2.equalizeHist(frame), scaleFactor=1.12,
                                           minNeighbors=5, minSize=(24, 24))
@@ -144,10 +149,12 @@ def analyze(path, revision, start, duration):
             faces.append(last)
         else:
             faces.append(None)
-        subject, previous = _subject(frame, previous)
-        subjects.append(subject)
     if len(sizes) >= max(2, len(faces) * .15):
         return Camera("face", _smooth(faces), max(1, min(8, 1 / median(sizes))))
+    subjects, previous = [], None
+    for frame in frames:
+        subject, previous = _subject(frame, previous)
+        subjects.append(subject)
     if any(subjects):
         return Camera("activity", _smooth(subjects), 1)
     return Camera("center", ((.5, .5),), 1)
@@ -159,7 +166,10 @@ def camera_for(path, revision, clip, settings):
     camera = analyze(path, revision, clip["start"], clip["end"] - clip["start"])
     if settings.layout == "gaming":
         if camera.kind == "face":
-            return camera
+            # A frontal face box excludes the hairline. Leave room above the eyes.
+            headroom = .09 / camera.zoom
+            return Camera("face", tuple((x, max(0, y - headroom)) for x, y in camera.positions),
+                          camera.zoom)
         return Camera("corner", ((.15, .15),), 3.5)
     return camera._replace(zoom=1)
 
@@ -173,13 +183,13 @@ def _axis(values):
     return expression
 
 
-def _crop(camera, height):
+def _crop(camera, height, *, divisor=1):
     x, y = (_axis(values) for values in zip(*camera.positions))
     ratio = 720 / height
     return (f"crop=w='max(2,trunc(min(iw,ih*{ratio})/{camera.zoom}/2)*2)':"
             f"h='max(2,trunc(min(ih,iw/{ratio})/{camera.zoom}/2)*2)':"
             f"x='clip(iw*({x})-ow/2,0,iw-ow)':y='clip(ih*({y})-oh/2,0,ih-oh)',"
-            f"scale=720:{height},setsar=1")
+            f"scale={720 // divisor}:{height // divisor},setsar=1")
 
 
 def _graph(settings, camera, offset):
@@ -192,8 +202,10 @@ def _graph(settings, camera, offset):
         filters += "split[cam][game];[cam]" + _crop(camera, 400) + "[top];"
         game = Camera("game", ((settings.game_x, .5),), 1)
         if settings.full_game:
-            filters += ("[game]split[bg][fg];[bg]" + _crop(game, 880)
-                        + ",boxblur=20:2[blur];[fg]scale=720:880:force_original_aspect_ratio=decrease:"
+            # Only the background is blurred. Scale radius and image by the same factor.
+            filters += ("[game]split[bg][fg];[bg]" + _crop(game, 880, divisor=4)
+                        + ",boxblur=5:2,scale=720:880:flags=bilinear[blur];"
+                        "[fg]scale=720:880:force_original_aspect_ratio=decrease:"
                         "force_divisible_by=2,setsar=1[full];[blur][full]overlay=(W-w)/2:(H-h)/2")
         else:
             filters += "[game]" + _crop(game, 880)
@@ -228,7 +240,8 @@ def produce(path, revision, clip, segments, settings, preview_at=None):
             output = _run(args, cwd=directory)
         else:
             args += ["-map", "0:a:0?", "-map_metadata", "-1", "-c:v", "libx264", "-threads", "2",
-                     "-preset", "veryfast", "-crf", "21", "-maxrate", "4M", "-bufsize", "8M",
+                     "-preset", "veryfast" if settings.compact else "superfast", "-crf", "21",
+                     "-maxrate", "4M", "-bufsize", "8M",
                      "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ac", "2",
                      "-movflags", "+faststart", "-t", str(duration), "result.mp4"]
             _run(args, cwd=directory, timeout=420)
