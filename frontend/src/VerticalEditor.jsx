@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
+import ClipQuality from './ClipQuality'
 
 const modes = {
   face: 'Mengikuti wajah',
@@ -34,6 +35,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const request = useRef(null)
+  const player = useRef(null)
   const gaming = settings.layout === 'gaming'
   const current = preview && preview.settings === settings && at === preview.at
 
@@ -141,13 +143,17 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
         {job?.error && <p role="alert">{job.error}</p>}
         {error && <p role="alert">{error}</p>}
         {downloading && <div className="crop-result">
-          <video src={downloading} playsInline controls aria-label="Hasil render vertikal" />
+          <video ref={player} src={downloading} playsInline controls aria-label="Hasil render vertikal" />
           <div>
             <strong>{render.settings === settings ? 'MP4 siap diunduh' : 'Hasil pengaturan sebelumnya'}</strong>
             <p>Video juga tersedia di riwayat antrean.</p>
             <a href={downloading} download={`highlight-${clip.id}-${render.settings.layout}.mp4`}>↓ Unduh MP4</a>
           </div>
         </div>}
+        {downloading && <ClipQuality job={job} onSeek={seconds => {
+          player.current.currentTime = Math.max(0, seconds - 1)
+          player.current.play().catch(() => {})
+        }} />}
       </>}
     </section>
   )

@@ -24,6 +24,8 @@ class AutomaticClipTests(ProjectTestCase):
         self.queue = "/api/v1/queue"
         self.data = sample()
         self.scan = self.enterContext(patch("moments.scan", return_value={"channels": [], "events": []}))
+        self.assess = self.enterContext(patch("clip_quality.inspect", return_value={
+            "status": "ready", "score": 85, "checks": {}, "errors": []}))
         self.model = self.enterContext(patch("transcription_service.transcribe_project",
                                              side_effect=self.finish_asr))
         self.render = self.enterContext(patch("vertical.produce", side_effect=self.produce))
@@ -74,6 +76,28 @@ class AutomaticClipTests(ProjectTestCase):
         self.assertLessEqual(outputs[0]["end"], outputs[1]["start"])
         with self.session() as db:
             self.assertEqual(db.get(HighlightSelection, "demo").clip_ids, [r["clip_id"] for r in outputs])
+
+    def test_quality_ranks_completed_exports_independently_of_viral_score(self):
+        self.assess.side_effect = [dict(status="review", score=70), dict(status="ready", score=91)]
+        self.upload(auto_clips_count=2)
+        first, second = self.jobs("render")
+        self.assertGreater(first["potential"]["score"], second["potential"]["score"])
+        self.assertEqual([first["quality_rank"], second["quality_rank"]], [2, 1])
+        self.assertTrue(second["best"])
+        self.assertFalse(first["best"])
+        self.assertEqual(self.assess.call_count, 2)
+        self.assertEqual(self.jobs("render"), [first, second])
+        self.assertEqual(self.assess.call_count, 2)
+
+    def test_evaluator_error_does_not_lose_video_or_recommend_unchecked_output(self):
+        self.assess.side_effect = ValueError()
+        with self.assertLogs("clip_quality"):
+            self.upload(auto_clips_count=1)
+        job, = self.jobs("render")
+        self.assertTrue(job["download"])
+        self.assertFalse(job["best"])
+        self.assertEqual(job["quality"]["status"], "incomplete")
+        self.assertEqual(self.client.get(f"{self.queue}/{job['id']}/video").content, b"video")
 
     def test_default_manual_upload_and_existing_transcript_reuse(self):
         self.assertEqual(self.upload().json()["status"], "video_uploaded")

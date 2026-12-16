@@ -11,6 +11,7 @@ import psutil
 from sqlalchemy import delete, select, update
 
 import auto_clips
+import clip_quality
 import subtitles
 from database_models import Project, QueueLimits, WorkItem
 from transcription_checkpoint import recover_interrupted
@@ -138,16 +139,17 @@ def render(factory, work_id, project_id, options):
         path.parent.mkdir(exist_ok=True)
         temp = path.with_suffix(".part.mp4")
         try:
-            camera, _ = vertical.produce(video, revision, clip, data["segments"],
-                                         vertical.Settings(**options["settings"]), destination=temp)
+            settings = vertical.Settings(**options["settings"])
+            camera, _ = vertical.produce(video, revision, clip, data["segments"], settings, destination=temp)
+            cues = subtitles.cues(data["segments"], clip)
+            quality = clip_quality.evaluate(temp, clip, data["segments"], cues, settings, camera.kind)
             with factory() as db:
                 main.saved_highlight(db, project_id, clip_id, revision)
             if options.get("batch"):
-                cues = subtitles.cues(data["segments"], clip)
                 text = subtitles.render(cues, "srt", offset_ms=round(clip["start"] * 1000))
                 path.with_suffix(".srt").write_text(text, encoding="utf-8")
             temp.replace(path)
-            return camera.kind
+            return camera.kind, quality
         finally:
             temp.unlink(missing_ok=True)
 
@@ -156,13 +158,13 @@ def execute(factory, work_id, project_id, kind, options, count):
     import transcription_service
 
     token = threads.set(count)
-    error = camera = None
+    error = camera = quality = None
     try:
         if kind == "select":
             auto_clips.select_clips(factory, work_id)
             return
         elif kind == "render":
-            camera = render(factory, work_id, project_id, options)
+            camera, quality = render(factory, work_id, project_id, options)
         else:
             interval = tuple(options["anchor"]) if options["anchor"] else None
             transcription_service.transcribe_project(
@@ -177,7 +179,7 @@ def execute(factory, work_id, project_id, kind, options, count):
         item.finished = time.time()
         item.state = "failed" if error else "done"
         if camera:
-            item.options = dict(options, camera=camera)
+            item.options = dict(options, camera=camera, quality=quality)
         if kind in ("transcribe", "focus"):
             project = db.get(Project, project_id)
             if error and project.status == "transcribing":
@@ -288,8 +290,10 @@ def snapshot(db):
                          batch=item.options.get("batch"), rank=item.options.get("rank"),
                          potential=item.options.get("potential"), camera=item.options.get("camera"),
                          story=item.options.get("story"),
+                         quality=item.options.get("quality"), quality_rank=None, best=False,
                          start=item.options.get("start"), end=item.options.get("end"),
                          download=item.state == "done" and item.kind == "render"))
+    clip_quality.rank_batches(rows)
     process = psutil.Process()
     rss = process.memory_info().rss
     for child in process.children(recursive=True):

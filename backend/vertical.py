@@ -217,7 +217,7 @@ def _graph(settings, camera, offset):
     return filters + "[out]"
 
 
-def produce(path, revision, clip, segments, settings, preview_at=None, *, destination=None):
+def produce(path, revision, clip, segments, settings, preview_at=None, *, destination=None, on_export=None):
     """Render to disk for queued jobs, or return bytes for synchronous callers."""
     path = str(Path(path).resolve())
     duration = round(clip["end"] - clip["start"], 3)
@@ -227,8 +227,9 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, destin
         raise HTTPException(422, "Waktu pratinjau di luar highlight.")
     camera = camera_for(path, revision, clip, settings)
     with TemporaryDirectory(prefix="clipforge-") as directory:
-        if settings.burn:
+        if settings.burn or on_export:
             items = subtitles.cues(segments, clip)
+        if settings.burn:
             if not items:
                 raise HTTPException(409, "Tidak ada subtitle pada highlight ini.")
             text = subtitles.render(items, "srt", offset_ms=round(clip["start"] * 1000))
@@ -252,7 +253,10 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, destin
                 return camera, destination
             args.append("result.mp4")
             _run(args, cwd=directory, timeout=420)
-            output = Path(directory, "result.mp4").read_bytes()
+            result = Path(directory, "result.mp4")
+            if on_export:
+                on_export(result, camera.kind, items)
+            output = result.read_bytes()
     if not output:
         raise HTTPException(422, "Tidak ada frame video pada posisi ini.")
     return camera, output

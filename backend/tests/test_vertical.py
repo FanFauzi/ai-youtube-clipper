@@ -115,8 +115,18 @@ class RenderTests(unittest.TestCase):
                 "[base][marker]overlay=x=100+60*t:y=140",
                 "-c:v", "libx264", "-preset", "ultrafast", str(source),
             ], check=True)
-            camera, mp4 = video.produce(source, "rev", dict(start=0, end=6), [],
-                                        video.Settings(burn=False))
+            import clip_quality
+            clip = dict(start=0, end=6)
+            settings = video.Settings(burn=False)
+            report = {}
+
+            def inspect_export(path, kind, cues):
+                report.update(clip_quality.inspect(path, clip, [], cues, settings, kind))
+
+            camera, mp4 = video.produce(source, "rev", clip, [], settings, on_export=inspect_export)
+            self.assertEqual(report["status"], "fix")
+            self.assertEqual(report["checks"]["audio"]["score"], 0)
+            self.assertIn("Audio AAC tidak tersedia.", report["errors"])
             self.assertEqual(camera.kind, "activity")
             self.assertGreater(camera.at(5.5)[0] - camera.at(.5)[0], .3)
             output = Path(directory) / "follow.mp4"

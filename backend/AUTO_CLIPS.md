@@ -8,7 +8,7 @@ Mode ini membuat MP4 vertikal dan subtitle di komputer lokal. Aplikasi tidak mem
 2. Aktifkan **Proses otomatis setelah upload** sebelum mengunggah video ke kartu proyek. Opsi ini awalnya mati agar unggahan biasa tetap tersedia. Untuk beberapa video yang sudah diunggah dan belum ditranskripsikan, aktifkan opsi tadi lalu pilih **Antrekan … video baru · Klip otomatis**. Setelan ini berlaku untuk permintaan yang dikirim dari halaman saat ini.
 3. Pada proyek yang sudah ada, tombol **Buat klip otomatis** menjalankan pengaturan yang dipilih untuk proyek itu saja. Bila transkrip sudah selesai, aplikasi menggunakan versi aktif beserta koreksinya. Jika ada kandidat, pemilihan otomatis memperbarui pilihan highlight. Ekspor lama tetap dapat diunduh melalui riwayat.
 4. Pantau [antrean](JOB_QUEUE.md). Anda boleh menutup tab selama backend masih hidup. Jika transkripsi dijeda, gunakan **Lanjutkan** untuk mempertahankan target jumlah klip dan tata letaknya.
-5. Pada kartu proyek, buka rincian **Potensi viral**, klik **Putar** lalu periksa posisi wajah, konteks, suara dan ejaan subtitle. Gunakan **MP4** dan **SRT** untuk mengunduh hasil. Bila perlu, buka highlight tersimpan dan gunakan [editor vertikal](VERTICAL_RENDER.md) untuk merender ulang dengan posisi manual.
+5. Buka **Kualitas** untuk meninjau [hasil evaluasi MP4](CLIP_QUALITY.md). Skor **Potensi viral** tetap tersedia sebagai penilaian awal. Gunakan **MP4** dan **SRT** untuk mengunduh hasil. Bila perlu, buka highlight tersimpan dan gunakan [editor vertikal](VERTICAL_RENDER.md) untuk merender ulang dengan posisi manual.
 
 ## Cara kerja
 
@@ -42,7 +42,7 @@ Penilaian ini memakai aturan tetap sehingga tidak memerlukan Ollama. Pemeringkat
 |---|---|
 | `POST /api/v1/projects/{id}/video?auto_clips_count=3&layout=gaming` | Unggah multipart dengan bidang `file`. Angka 0 atau tanpa parameter jumlah mempertahankan alur manual. |
 | `POST /api/v1/projects/{id}/auto-clips` | Jalankan pada video yang sudah ada dengan JSON `{"count":3,"layout":"portrait"}`. Mengembalikan 202 dan ID pekerjaan pertama. |
-| `GET /api/v1/queue` | Lihat tahap `transcribe`, `select` dan `render`. Render otomatis menyimpan ID seleksi pada `batch`, urutan pada `rank`, rincian skor pada `potential`, serta jenis kamera pada `camera`. |
+| `GET /api/v1/queue` | Lihat tahap `transcribe`, `select` dan `render`. Render otomatis menyimpan ID seleksi pada `batch`, urutan awal pada `rank`, skor potensi pada `potential` dan jenis kamera pada `camera`. Periksa `quality`, `quality_rank` dan `best` setelah render. |
 | `GET /api/v1/queue/{id}/video` | Unduh MP4 memakai ID render yang sudah selesai. |
 | `GET /api/v1/queue/{id}/subtitles.srt` | Unduh SRT untuk render otomatis yang sama. |
 

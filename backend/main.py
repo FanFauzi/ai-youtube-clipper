@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 import adaptive_vocabulary as dictionary
 import auto_clips
+import clip_quality
 import dialogue_review as review
 import highlights
 import job_queue as queue
@@ -131,6 +132,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Clip-Quality"],
 )
 
 
@@ -498,10 +500,16 @@ def vertical_highlight(project_id: str, clip_id: str, action: Literal["preview",
         if action == "render" and queue.available_mb() < limits.reserve_mb:
             raise HTTPException(409, "RAM belum cukup. Gunakan antrean render.")
         db.close()
+        report = {}
+
+        def evaluate_output(file, camera, cues):
+            report.update(clip_quality.evaluate(file, clip, data["segments"], cues, settings, camera))
+
         token = queue.threads.set(limits.threads)
         try:
             camera, output = vertical.produce(path, revision, clip, data["segments"], settings,
-                                              preview_at=at if action == "preview" else None)
+                                              preview_at=at if action == "preview" else None,
+                                              on_export=evaluate_output if action == "render" else None)
         finally:
             queue.threads.reset(token)
         saved_highlight(db, project_id, clip_id, revision)
@@ -509,6 +517,7 @@ def vertical_highlight(project_id: str, clip_id: str, action: Literal["preview",
         return dict(image=base64.b64encode(output).decode("ascii"), kind=camera.kind,
                     position=camera.at(at), zoom=round(camera.zoom, 2))
     return Response(content=output, media_type="video/mp4", headers={
+        "X-Clip-Quality": json.dumps(report, separators=(",", ":")),
         "Content-Disposition": f'attachment; filename="highlight-{clip_id}-{settings.layout}.mp4"',
         "Cache-Control": "private, no-store",
     })

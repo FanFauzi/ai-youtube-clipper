@@ -44,6 +44,11 @@ Pada panel **Klip otomatis**, pilih hingga lima klip dan tata letak **Vertikal**
 
 Untuk video yang sudah ada, klik **Buat klip otomatis**. Transkrip aktif dan koreksi yang telah disimpan dapat dipakai kembali. Target awal tiga klip bisa menghasilkan lebih sedikit jika kandidat terbatas. Lihat [panduan klip otomatis](backend/AUTO_CLIPS.md).
 
+## Evaluasi kualitas klip
+Setiap MP4 baru diperiksa otomatis setelah render. Buka **Kualitas** pada kartu hasil atau riwayat antrean untuk melihat keutuhan cerita, pembukaan, keterbacaan subtitle, posisi wajah dan audio. Klik waktu pada kartu untuk memeriksa bagian terkait di MP4.
+
+Setelah seluruh render satu video selesai, aplikasi mengurutkan klip berdasarkan kelayakan publikasi dan skor kualitas. **Prioritas tinjauan** berarti masih ada bagian yang perlu diperiksa. Aplikasi tidak mengunggah klip ke platform mana pun. Lihat [cara penilaian dan hasil pengujian](backend/CLIP_QUALITY.md).
+
 ## Analisis multimodal
 Seleksi otomatis memadukan transkrip, intensitas suara dan pergantian adegan. Untuk mengaktifkan juga indikasi tawa, teriakan dan perubahan ekspresi wajah, jalankan `python media_models.py` sekali dari folder `backend` dengan lingkungan Python proyek aktif. Unduhan sekitar 21 MB. Setelah itu pemrosesan berjalan lokal.
 

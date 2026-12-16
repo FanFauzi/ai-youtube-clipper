@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import MomentEvidence, { Channels } from './MomentEvidence'
+import ClipQuality from './ClipQuality'
 import './AutoClips.css'
 
 const cameraNames = {
@@ -50,12 +51,15 @@ function ClipCard({ job, url }) {
     player.current.play().catch(() => {})
   }
   const src = `${url}/${job.id}`
-  return <article className="auto-clip">
+  return <article className={job.best ? 'auto-clip quality-first' : 'auto-clip'}>
+    {job.best && <span className="quality-best">{job.quality.status === 'ready'
+      ? 'Rekomendasi terbaik' : 'Prioritas tinjauan'}</span>}
     <div className="auto-clip-top">
       <strong>Klip {job.rank}</strong>
       <span>{timestamp(job.start)} – {timestamp(job.end)}</span>
       <span>{Math.round(job.end - job.start)} dtk</span>
     </div>
+    <ClipQuality job={job} onSeek={seconds => seek(job.start + seconds)} />
     <MomentEvidence potential={job.potential} story={job.story} onSeek={job.download ? seek : null} />
     {job.download ? <>
       <p>Fokus · {cameraNames[job.camera] || 'Otomatis'}</p>
@@ -78,11 +82,14 @@ export function ClipResults({ jobs, url }) {
   const renders = jobs.filter(job => job.batch && job.potential)
   const batch = Math.max(selection?.id || 0, ...renders.map(job => job.batch))
   if (!batch) return null
-  const clips = renders.filter(job => job.batch === batch).sort((a, b) => a.rank - b.rank)
+  const clips = renders.filter(job => job.batch === batch)
+    .sort((a, b) => (a.quality_rank ?? Infinity) - (b.quality_rank ?? Infinity) || a.rank - b.rank)
+  const pending = clips.some(job => ['waiting', 'running'].includes(job.state))
+  const evaluated = clips.some(job => job.quality)
   const plan = selection?.id === batch ? selection : null
   if (!clips.length && !plan) return null
   return <section className="auto-results" aria-label="Hasil klip otomatis">
-    <h4>Klip otomatis {clips.length > 0 && <span>· {clips.filter(job => job.download).length} dari {plan?.found || clips.length} siap</span>}</h4>
+    <h4>Klip otomatis {clips.length > 0 && <span>· {clips.filter(job => job.download).length} dari {plan?.found || clips.length} selesai</span>}</h4>
     {plan?.state === 'waiting' && <p>Menunggu pemilihan highlight…</p>}
     {plan?.state === 'running' && <p>Meninjau suara, gambar, dan alur cerita…</p>}
     {plan?.state === 'failed' && <p role="alert">{plan.error}</p>}
@@ -91,7 +98,10 @@ export function ClipResults({ jobs, url }) {
     {plan?.found > 0 && plan.found < plan.automatic.count &&
       <p>Ditemukan {plan.found} momen berbeda yang memenuhi kriteria dari target {plan.automatic.count} klip.</p>}
     {!!clips.length && <>
-      <p>Urutan mempertimbangkan keutuhan cerita dan skor potensi. Klik waktu sumber untuk memeriksa setiap bagian.</p>
+      {pending ? <p role="status">Peringkat kualitas muncul setelah seluruh render selesai.</p> :
+        evaluated && <p>Urutan mengikuti kelayakan publikasi, lalu skor kualitas. Nomor klip mengikuti urutan awal.</p>}
+      {!pending && evaluated && !clips.some(job => job.best) &&
+        <p>Belum ada rekomendasi. Periksa hasil evaluasi tiap klip.</p>}
       {!clips[0].potential.channels && <p>Skor hanya menggunakan transkrip.</p>}
       <Channels channels={clips[0].potential.channels} />
       <div className="auto-grid">{clips.map(job => <ClipCard key={job.id} job={job} url={url} />)}</div>

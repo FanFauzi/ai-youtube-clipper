@@ -61,7 +61,14 @@ def run(source, folder):
         outputs = sorted([j for j in jobs if j["download"]], key=lambda j: j["rank"])
         assert len(outputs) == min(len(listing["clips"]), 3) and outputs
         assert set(listing["selected"]) == {j["clip_id"] for j in outputs}
+        assert sorted(j["quality_rank"] for j in outputs) == list(range(1, len(outputs)+1))
+        assert sum(j["best"] for j in outputs) == int(any(j["quality"]["status"] != "fix" for j in outputs))
         for row in outputs:
+            quality = row["quality"]
+            assert set(quality["checks"]) == {"story", "opening", "captions", "face", "audio"}
+            assert 0 <= quality["score"] <= 100
+            print("Quality", row["quality_rank"], quality["score"], quality["status"],
+                  {k: v["score"] for k, v in quality["checks"].items()})
             result = f"{queue}/{row['id']}"
             captions = client.get(result + "/subtitles.srt").raise_for_status().text
             assert " --> " in captions
@@ -87,6 +94,10 @@ def run(source, folder):
         assert listing["method"] == "multimodal", listing["channels"]
     with TestClient(main.app) as client:
         assert client.get(url + "/highlights").raise_for_status().json() == listing
+        restored = {j["id"]: j for j in client.get(queue).raise_for_status().json()["jobs"]}
+        for row in outputs:
+            for key in ("quality", "quality_rank", "best"):
+                assert restored[row["id"]][key] == row[key]
     main.engine.dispose()
 
 

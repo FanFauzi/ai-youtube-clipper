@@ -94,7 +94,17 @@ class HighlightTests(ProjectTestCase):
         self.assertEqual(produce.call_args.kwargs["preview_at"], 1.5)
         self.assertEqual(produce.call_args.args[2], clip)
         self.assertEqual(produce.call_args.args[3], self.data["segments"])
-        response = self.client.post(url + "render", params=params, json={"layout": "gaming"})
+        self.assertIsNone(produce.call_args.kwargs["on_export"])
+
+        def direct(*args, on_export, **kwargs):
+            on_export(self.video, "manual", [])
+            return produce.return_value
+
+        produce.side_effect = direct
+        report = {"score": 88, "status": "ready"}
+        with patch("clip_quality.evaluate", return_value=report):
+            response = self.client.post(url + "render", params=params, json={"layout": "gaming"})
+        self.assertEqual(json.loads(response.headers["X-Clip-Quality"]), report)
         self.assertEqual(response.headers["content-type"], "video/mp4")
         self.assertIn("gaming.mp4", response.headers["content-disposition"])
         self.assertIsNone(produce.call_args.kwargs["preview_at"])

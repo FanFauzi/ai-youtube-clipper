@@ -116,6 +116,7 @@ class QueueTests(ProjectTestCase):
             destination.write_bytes(b"mp4-data")
             return main.vertical.Camera("manual", ((.5, .5),), 1), destination
         with (patch.object(main, "saved_highlight", return_value=(str(self.video), {"segments": []}, clip)),
+              patch("clip_quality.inspect", return_value=dict(status="review", score=68)),
               patch("vertical.produce", side_effect=output) as render):
             response = self.client.post(url, json={})
             self.assertEqual(response.status_code, 202)
@@ -129,6 +130,8 @@ class QueueTests(ProjectTestCase):
             result = self.client.get(download)
             self.assertEqual(result.content, b"mp4-data")
             self.assertTrue(self.rows()[0]["download"])
+            self.assertEqual(self.rows()[0]["quality"]["score"], 68)
+            self.assertIsNone(self.rows()[0]["quality_rank"])
             self.assertFalse(list(Path(self.video.parent, "exports").glob("*.part.mp4")))
 
     def test_invalidated_selection_blocks_render(self):
