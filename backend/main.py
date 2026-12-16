@@ -239,6 +239,7 @@ async def upload_project_video(
     saved_path, original_name, duration, size = await save_upload(file, project_id)
     old_path = Path(project.video_path) if project.video_path else None
     old_exports = queue.clear_project(db, project)
+    project.moment_analysis = None
     checkpoints.discard(db, project)
     project.video_path = str(saved_path)
     project.transcript_path = None
@@ -345,8 +346,9 @@ def create_automatic_clips(project_id: str, config: auto_clips.Settings, backgro
     if not project.video_path or not Path(project.video_path).is_file():
         raise HTTPException(409, "Upload video terlebih dahulu.")
     if project.status == "transcribed":
-        _, revision = highlight_source(project)
-        item_id = queue.enqueue(db, project, "select", dict(automatic=config.model_dump(), revision=revision), 1)
+        data, revision = highlight_source(project)
+        item_id = queue.enqueue(db, project, "select", dict(automatic=config.model_dump(), revision=revision),
+                                data["duration"])
     elif project.status == "video_uploaded":
         item_id = schedule_transcription(db, project, automatic=config.model_dump())
     else:
@@ -388,6 +390,12 @@ def highlight_source(project, expected=None):
         raise HTTPException(409, "Selesaikan transkripsi terlebih dahulu.")
     if expected is not None and expected != revision:
         raise HTTPException(409, "Video atau transkrip berubah. Buka ulang daftar highlight.")
+    data.pop("_ranked", None)
+    data.pop("_channels", None)
+    analysis = project.moment_analysis
+    if analysis and analysis.revision == revision:
+        data["_ranked"] = analysis.clips
+        data["_channels"] = analysis.channels
     return data, revision
 
 
@@ -398,8 +406,22 @@ def get_highlights(project_id: str, db: Session = Depends(get_db)):
     selection = db.get(HighlightSelection, project_id)
     saved = set(selection.clip_ids) if selection and selection.revision == revision else set()
     return dict(revision=revision, clips=clips, duration=data["duration"],
-                partial=data.get("partial", False), method="rules",
+                partial=data.get("partial", False), channels=data.get("_channels"),
+                method="multimodal" if any(c["potential"].get("channels") for c in clips) else "rules",
                 selected=[c["id"] for c in clips if c["id"] in saved])
+
+
+@app.post("/api/v1/projects/{project_id}/highlights/analyze", status_code=202)
+def analyze_highlights(project_id: str, revision: str, background_tasks: BackgroundTasks,
+                       db: Session = Depends(get_db)):
+    project = db.get(Project, project_id)
+    data, _ = highlight_source(project, revision)
+    queue.assert_unlocked(db, project_id)
+    item_id = queue.enqueue(db, project, "select", dict(analysis_only=True, revision=revision),
+                            data["duration"])
+    db.commit()
+    background_tasks.add_task(queue.wake)
+    return {"id": item_id}
 
 
 @app.post("/api/v1/projects/{project_id}/highlights/rank")

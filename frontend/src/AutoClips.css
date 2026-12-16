@@ -13,10 +13,6 @@
 .auto-clip { padding: 14px; min-width: 0; background: #111711; border: 1px solid #3b4a36; border-radius: 10px; overflow-wrap: anywhere; }
 .auto-clip-top, .auto-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .auto-clip-top span { font-size: 11px; color: #acbaa8; }
-.auto-clip details { margin-top: 10px; }
-.auto-clip summary { cursor: pointer; }
-.auto-clip dl div { display: flex; justify-content: space-between; gap: 8px; margin: 4px 0; }
-.auto-clip dd { margin: 0; }
 .auto-clip video { display: block; margin: 10px auto; width: min(100%, 270px); background: #000; border-radius: 8px; aspect-ratio: 9/16; }
 .auto-actions a { font-size: 12px; font-weight: 650; }
 .auto-actions { margin-top: 10px; }

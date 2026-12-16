@@ -3,6 +3,7 @@
 import json
 import math
 import re
+from itertools import chain
 from http.client import HTTPException
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
@@ -35,7 +36,7 @@ def _groups(segments, duration):
     return groups
 
 
-def _windows(groups):
+def _windows(groups, timeline=None):
     for i, first in enumerate(groups):
         start = end = first["start"]
         lines, tokens, seen = [], [], set()
@@ -54,7 +55,7 @@ def _windows(groups):
                 tokens.extend(words)
                 seen.update(words)
             length = end - start
-            if length < 20000 or speech < length * .5 or len(tokens) < 18 or len(seen) < 12:
+            if length < 20000 or speech < length * .25 or len(tokens) < 8 or len(seen) < 6:
                 continue
             if len(seen) < .25 * len(tokens):
                 continue
@@ -67,33 +68,49 @@ def _windows(groups):
             if "!" in text or seen & REACTIONS:
                 reasons.append("Reaksi")
             closed = text.endswith((".", "!", "?", "…"))
-            if not reasons and not (closed and len(seen) >= 22):
+            signals = timeline.peak(start / 1000, end / 1000) if timeline else {}
+            vocal = max((signals.get(k, (0,))[0] for k in ("laugh", "shout")))
+            paired = (signals.get("expression", (0,))[0] >= .55 and
+                      signals.get("volume", (0,))[0] >= .6)
+            strong = vocal >= .4 or paired
+            if not strong and (speech < length * .5 or len(tokens) < 18 or len(seen) < 12
+                               or not reasons and not (closed and len(seen) >= 22)):
                 continue
+            if strong:
+                reasons.append("Reaksi audio" if vocal >= .4 else "Suara dan ekspresi bersamaan")
             score = (len(reasons) * 2 + closed + reviewed * .25 + speech / length
                      + min(len(seen), 45) / 45 - abs(length - 35000) / 25000)
             if i == 0 or start - groups[i - 1]["end"] >= 500:
                 score += .5
             if j + 1 == len(groups) or groups[j + 1]["start"] - end >= 500:
                 score += .5
-            clip = dict(id=f"{start}-{end}", start=start / 1000, end=end / 1000, text=text,
-                        reasons=reasons or ["Uraian dengan akhir kalimat"], reviewed=reviewed)
-            yield score, clip
+            if timeline:
+                text_score = _dialogue(text, tokens, seen, length / 1000, speech / length)
+                score = timeline.combine(text_score, signals)["score"] + score / 20
+            # Keep only indices for overlapping windows on long streams.
+            yield score, i, j, reasons, reviewed
 
 
-def potential(clip, segments):
-    """Explain an editorial score. No platform metrics or external calls."""
-    text = clip["text"]
-    words = WORD.findall(text.casefold())
+def _dialogue(text, words, seen, duration, coverage):
     opening = set(words[:10])
     points = {}
     if opening & (QUESTIONS | REACTIONS) or "?" in " ".join(text.split()[:10]):
         points["Pembuka menarik"] = 25
-    if set(words) & TURNS:
+    if seen & TURNS:
         points["Perubahan cerita"] = 15
-    if set(words) & REACTIONS or "!" in text:
+    if seen & REACTIONS or "!" in text:
         points["Reaksi"] = 15
     if text.endswith((".", "!", "?", "…")):
         points["Akhir kalimat"] = 10
+    points["Kepadatan ucapan"] = round(15 * coverage)
+    points["Variasi kata"] = round(10 * min(len(seen) / 40, 1))
+    points["Durasi"] = max(0, 10 - round(abs(duration - 35) / 2.5))
+    return dict(score=sum(points.values()), factors=points)
+
+
+def potential(clip, segments):
+    """Explain an editorial score. No platform metrics or external calls."""
+    words = WORD.findall(clip["text"].casefold())
     start, end = clip["start"], clip["end"]
     duration = end - start
     # Count concurrent captions once.
@@ -102,17 +119,26 @@ def potential(clip, segments):
                        if s["end"] > start and s["start"] < end):
         covered += max(0, min(b, end) - max(a, cursor))
         cursor = max(b, cursor)
-    points["Kepadatan ucapan"] = round(15 * covered / duration)
-    points["Variasi kata"] = round(10 * min(len(set(words)) / 40, 1))
-    points["Durasi"] = max(0, 10 - round(abs(duration - 35) / 2.5))
-    return dict(score=sum(points.values()), factors=points)
+    return _dialogue(clip["text"], words, set(words), duration, covered / duration)
 
 
-def candidates(data):
+def _ranked(groups, timeline):
+    for _, i, j, reasons, reviewed in sorted(_windows(groups, timeline), key=lambda row: -row[0]):
+        start, end = groups[i]["start"], groups[j]["end"]
+        yield dict(id=f"{start}-{end}", start=start / 1000, end=end / 1000,
+                   text=" ".join(line for group in groups[i:j+1] for line in group["lines"]),
+                   reasons=reasons or ["Uraian dengan akhir kalimat"], reviewed=reviewed)
+
+
+def candidates(data, timeline=None, pinned=()):
     """Pick up to five distinct, non-overlapping moments, without padding silence."""
     groups = _groups(data["segments"], float(data["duration"]))
+    if timeline is None and "_ranked" in data:
+        return [{**clip, "text": " ".join(line for g in groups
+                    if clip["start"] <= g["start"] / 1000 and g["end"] / 1000 <= clip["end"]
+                    for line in g["lines"])} for clip in data["_ranked"]]
     picked, fingerprints = [], []
-    for _, clip in sorted(_windows(groups), key=lambda pair: -pair[0]):
+    for clip in chain(pinned, _ranked(groups, timeline)):
         if any(clip["start"] < other["end"] and other["start"] < clip["end"] for other in picked):
             continue
         words = WORD.findall(clip["text"].casefold())
@@ -120,7 +146,8 @@ def candidates(data):
         if any(len(triples & other) >= .75 * min(len(triples), len(other)) for other in fingerprints):
             continue
         fingerprints.append(triples)
-        clip["potential"] = potential(clip, data["segments"])
+        text = potential(clip, data["segments"])
+        clip["potential"] = timeline.combine(text, timeline.peak(clip["start"], clip["end"])) if timeline else text
         picked.append(clip)
         if len(picked) == MAX_CLIPS:
             break

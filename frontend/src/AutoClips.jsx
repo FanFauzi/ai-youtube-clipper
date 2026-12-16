@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import MomentEvidence, { Channels } from './MomentEvidence'
 import './AutoClips.css'
 
 const cameraNames = {
@@ -21,7 +22,7 @@ export function AutoSettings({ config, onChange }) {
         <input type="checkbox" checked={config.enabled} onChange={e => update({ enabled: e.target.checked })} />
         Proses otomatis setelah upload
       </label>
-      <p>Transkripsi adaptif, pilihan highlight, smart crop 9:16 dan subtitle tertanam.
+      <p>Transkripsi adaptif, analisis audio dan video, smart crop 9:16 dan subtitle tertanam.
         Hasil tersedia di proyek untuk ditinjau sebelum dipublikasikan.</p>
     </div>
     <label>Maksimal
@@ -40,6 +41,14 @@ export function AutoSettings({ config, onChange }) {
 
 function ClipCard({ job, url }) {
   const [show, setShow] = useState(false)
+  const player = useRef(null)
+  const target = useRef(0)
+  function seek(at) {
+    target.current = Math.max(0, at - job.start - 1)
+    if (!player.current) return setShow(true)
+    player.current.currentTime = target.current
+    player.current.play().catch(() => {})
+  }
   const src = `${url}/${job.id}`
   return <article className="auto-clip">
     <div className="auto-clip-top">
@@ -47,17 +56,15 @@ function ClipCard({ job, url }) {
       <span>{timestamp(job.start)} – {timestamp(job.end)}</span>
       <span>{Math.round(job.end - job.start)} dtk</span>
     </div>
-    <details>
-      <summary>Potensi viral <strong>{job.potential.score}/100</strong></summary>
-      <dl>{Object.entries(job.potential.factors).map(([label, value]) =>
-        <div key={label}><dt>{label}</dt><dd>+{value}</dd></div>)}</dl>
-    </details>
+    <MomentEvidence potential={job.potential} onSeek={job.download ? seek : null} />
     {job.download ? <>
       <p>Fokus · {cameraNames[job.camera] || 'Otomatis'}</p>
       {job.camera === 'corner' && <p>Wajah belum terdeteksi. Periksa posisi kamera.</p>}
-      {show && <video playsInline controls autoPlay src={`${src}/video`} aria-label={`Pratinjau klip ${job.rank}`} />}
+      {show && <video ref={player} playsInline controls autoPlay src={`${src}/video`}
+        onLoadedMetadata={e => { e.currentTarget.currentTime = target.current }}
+        aria-label={`Pratinjau klip ${job.rank}`} />}
       <div className="auto-actions">
-        <button onClick={() => setShow(!show)}>{show ? 'Tutup' : 'Putar'}</button>
+        <button onClick={() => { target.current = 0; setShow(!show) }}>{show ? 'Tutup' : 'Putar'}</button>
         <a href={`${src}/video`}>↓ MP4</a>
         <a href={`${src}/subtitles.srt`}>↓ SRT</a>
       </div>
@@ -77,14 +84,16 @@ export function ClipResults({ jobs, url }) {
   return <section className="auto-results" aria-label="Hasil klip otomatis">
     <h4>Klip otomatis {clips.length > 0 && <span>· {clips.filter(job => job.download).length} dari {plan?.found || clips.length} siap</span>}</h4>
     {plan?.state === 'waiting' && <p>Menunggu pemilihan highlight…</p>}
-    {plan?.state === 'running' && <p>Menilai percakapan dan memilih highlight…</p>}
+    {plan?.state === 'running' && <p>Menganalisis dialog, suara, dan gambar…</p>}
     {plan?.state === 'failed' && <p role="alert">{plan.error}</p>}
     {plan?.state === 'cancelled' && <p>Pemilihan dibatalkan. Hasil sebelumnya tersedia di riwayat.</p>}
     {plan?.found === 0 && <p>Belum ada percakapan utuh berdurasi 20–60 detik yang memenuhi kriteria. Tinjau transkrip atau pilih video lain.</p>}
     {plan?.found > 0 && plan.found < plan.automatic.count &&
       <p>Ditemukan {plan.found} momen berbeda yang memenuhi kriteria dari target {plan.automatic.count} klip.</p>}
     {!!clips.length && <>
-      <p>Skor berdasarkan isi dan tempo percakapan. Angka ini bukan persentase peluang viral.</p>
+      <p>Skor membantu membandingkan momen dalam video ini. Angka ini tidak memprediksi jumlah penonton.</p>
+      {!clips[0].potential.channels && <p>Skor hanya menggunakan transkrip.</p>}
+      <Channels channels={clips[0].potential.channels} />
       <div className="auto-grid">{clips.map(job => <ClipCard key={job.id} job={job} url={url} />)}</div>
     </>}
   </section>

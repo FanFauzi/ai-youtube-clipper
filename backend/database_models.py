@@ -29,6 +29,7 @@ class Project(Base):
     transcription_error: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     transcription_progress: Mapped[TranscriptionJob | None] = relationship(
         lazy="selectin", cascade="all, delete-orphan")
+    moment_analysis: Mapped[MomentAnalysis | None] = relationship(cascade="all, delete-orphan")
     dictionary_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
@@ -85,6 +86,16 @@ class TranscriptionPart(Base):
     project_id: Mapped[str] = mapped_column(ForeignKey("transcription_jobs.project_id"), primary_key=True)
     ordinal: Mapped[int] = mapped_column(primary_key=True)
     segments: Mapped[list] = mapped_column(JSON)
+
+
+class MomentAnalysis(Base):
+    """Revision-bound selections without frames, face vectors or dialogue."""
+    __tablename__ = "moment_analysis"
+
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    revision: Mapped[str] = mapped_column(String(64))
+    channels: Mapped[list] = mapped_column(JSON)
+    clips: Mapped[list] = mapped_column(JSON)
 
 
 class HighlightSelection(Base):

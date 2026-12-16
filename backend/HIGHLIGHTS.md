@@ -12,10 +12,12 @@
 
 Tabel SQLite `highlight_selections` menyimpan ID proyek, versi sumber dan ID rentang yang dipilih. Buka ulang panel untuk melihat centang tersimpan. Pengurutan Qwen hanya berlaku selama panel terbuka. Perubahan video atau isi transkrip membuat pilihan lama tidak berlaku lagi. Perubahan pengaturan kamus saja tidak memengaruhi pilihan. Setelah menyimpan, [subtitle otomatis](SUBTITLES.md) tersedia di pratinjau dan dapat diunduh untuk setiap cuplikan.
 
+Untuk mencari momen dengan reaksi kuat, pilih **Analisis audio dan video**. Analisis berjalan melalui antrean, mempertahankan pilihan tersimpan dan tidak memulai render. Klik waktu pada rincian skor untuk mendengar konteksnya. [Panduan multimodal](MULTIMODAL.md) menjelaskan pemasangan model dan ambang deteksi.
+
 ## Cara memilih cuplikan
 
 - Pemilih ringan berjalan saat panel dibuka. Ia menggabungkan segmen yang bertumpuk agar batas cuplikan tidak membelah salah satu baris. Rentang dimulai dan berakhir pada batas segmen transkrip. Durasi harus 20–60 detik dan jeda antarkelompok maksimal 4,5 detik.
-- Setidaknya separuh durasi harus tercakup segmen. Diperlukan minimal 18 kata, 12 kata berbeda dan rasio kata berbeda minimal 25%. Cakupan ini berasal dari waktu segmen Whisper. Tidak ada analisis suara tambahan.
+- Pada seleksi dari dialog, setidaknya separuh durasi harus tercakup segmen. Diperlukan minimal 18 kata, 12 kata berbeda dan rasio kata berbeda minimal 25%. Analisis multimodal dapat melonggarkan syarat ini untuk reaksi kuat.
 - Pertanyaan, perubahan cerita, reaksi, penutup kalimat, jeda di tepi dan keberadaan koreksi memberi bobot tambahan. Tanpa penanda percakapan, uraian harus memiliki akhir kalimat dan sedikitnya 22 kata berbeda. Kata kunci bisa salah menafsirkan konteks. Selalu periksa sendiri keutuhan cerita.
 - Urutan awal mengutamakan cuplikan sekitar 35 detik. Kandidat yang bertumpuk dengan pilihan sebelumnya atau memiliki setidaknya 75% kemiripan rangkaian tiga kata terhadap himpunan yang lebih kecil disisihkan. Maksimal lima kandidat ditampilkan.
 

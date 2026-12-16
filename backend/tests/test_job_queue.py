@@ -27,6 +27,15 @@ class QueueTests(ProjectTestCase):
         result = self.client.get(self.url).raise_for_status().json()
         return result["jobs"]
 
+    def test_transition_between_active_and_history_queries_does_not_duplicate_a_job(self):
+        self.start("demo")
+        with self.session() as db:
+            project = db.get(main.Project, "demo")
+            item = db.get(WorkItem, self.rows()[0]["id"])
+            with patch.object(db, "scalars", side_effect=[[item], [item], [], [project]]):
+                rows = jobs.snapshot(db)["jobs"]
+            self.assertEqual([row["id"] for row in rows], [item.id])
+
     def test_low_memory_holds_queue_and_estimates_are_cumulative(self):
         self.start("demo")
         self.start("next")

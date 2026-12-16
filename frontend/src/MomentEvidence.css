@@ -1,0 +1,9 @@
+.moment-evidence { margin: 10px 0; font-size: 13px; color: #d7e3d0; }
+.moment-evidence summary { width: fit-content; cursor: pointer; }
+.moment-evidence strong { color: #d8f687; }
+.moment-evidence dl { max-width: 380px; margin: 10px 0; }
+.moment-evidence dl div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 5px 0; }
+.moment-evidence dd { margin: 0; font-variant-numeric: tabular-nums; }
+.moment-evidence dt button { cursor: pointer; border-radius: 6px; font-size: 12px; padding: 4px 7px; color: #d8f687; border: 1px solid #495d43; background: #222f1f; }
+.moment-evidence dt button:hover { background: #37492f; }
+.moment-evidence p, .moment-channels { font-size: 12px; line-height: 1.5; color: #b4c3b0; }

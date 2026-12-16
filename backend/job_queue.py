@@ -241,7 +241,7 @@ def unit_cost(item, history, count):
     if samples:
         return (sum(r.finished - r.started for r in samples) /
                 sum(r.seconds * (1 - r.start_fraction) for r in samples))
-    default = {"select": 1, "focus": 5, "render": 1, "transcribe": 4 if item.options.get("mode") == "dual" else 2}
+    default = {"select": .25, "focus": 5, "render": 1, "transcribe": 4 if item.options.get("mode") == "dual" else 2}
     return default[item.kind] * 2 / count
 
 
@@ -255,7 +255,8 @@ def snapshot(db):
     older_exports = db.scalars(select(WorkItem).filter_by(kind="render", state="done")
                                .where(WorkItem.id.not_in([row.id for row in recent[:10]]))
                                .order_by(WorkItem.finished.desc()))
-    visible = active + recent[:10] + list(older_exports)
+    # A job may finish between the active and history queries.
+    visible = {row.id: row for row in active + recent[:10] + list(older_exports)}.values()
     projects = {p.id: p for p in db.scalars(select(Project).where(
         Project.id.in_({r.project_id for r in visible})))}
     now = time.time()

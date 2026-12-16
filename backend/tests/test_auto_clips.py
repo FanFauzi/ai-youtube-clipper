@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import highlights
 import job_queue
-from database_models import HighlightSelection, WorkItem
+from database_models import HighlightSelection, MomentAnalysis, WorkItem
 from test_dialogue_review import ProjectTestCase, main
 
 
@@ -23,6 +23,7 @@ class AutomaticClipTests(ProjectTestCase):
         self.auto = self.base + "/auto-clips"
         self.queue = "/api/v1/queue"
         self.data = sample()
+        self.scan = self.enterContext(patch("moments.scan", return_value={"channels": [], "events": []}))
         self.model = self.enterContext(patch("transcription_service.transcribe_project",
                                              side_effect=self.finish_asr))
         self.render = self.enterContext(patch("vertical.produce", side_effect=self.produce))
@@ -83,6 +84,42 @@ class AutomaticClipTests(ProjectTestCase):
         self.assertEqual(self.model.call_count, 1)
         self.assertEqual(self.render.call_count, 4)
         self.assertEqual(self.render.call_args.args[4].layout, "portrait")
+
+    def test_manual_analysis_preserves_selection_and_respects_revision(self):
+        self.finish_asr("demo")
+        url = self.base + "/highlights"
+        before = self.client.get(url).raise_for_status().json()
+        revision = before["revision"]
+        choice = before["clips"][-1]["id"]
+        self.client.put(url, json=dict(revision=revision, clip_ids=[choice])).raise_for_status()
+        self.scan.return_value = dict(channels=["laugh"], events=[(7, "laugh", .95)])
+        self.assertEqual(self.client.post(url + "/analyze?revision=stale").status_code, 409)
+        result = self.client.post(url + "/analyze", params=dict(revision=revision))
+        self.assertEqual(result.status_code, 202)
+        job, = self.jobs("select")
+        self.assertEqual((result.json()["id"], "done"), (job["id"], job["state"]))
+        self.render.assert_not_called()
+        after = self.client.get(url).raise_for_status().json()
+        self.assertEqual(after["selected"], [choice])
+        self.assertEqual(after["method"], "multimodal")
+        clip = next(c for c in after["clips"] if c["start"] == 0)
+        self.assertEqual(clip["potential"]["events"][0]["at"], 7)
+        self.assertIn("Cerita biasa.", clip["text"])
+        with self.session() as db:
+            self.assertNotIn("text", db.get(MomentAnalysis, "demo").clips[0])
+        self.data["segments"][0]["text"] += " Koreksi."
+        self.finish_asr("demo")
+        changed = self.client.get(url).raise_for_status().json()
+        self.assertEqual(changed["method"], "rules")
+        self.assertEqual(changed["selected"], [])
+        self.scan.assert_called_once()
+
+    def test_automatic_render_carries_evidence(self):
+        self.scan.return_value = dict(channels=["laugh", "cut"], events=[(50.5, "laugh", .9), (51, "cut", 1)])
+        self.upload(auto_clips_count=1).raise_for_status()
+        job, = self.jobs("render")
+        self.assertEqual(job["clip_id"], "45000-75000")
+        self.assertEqual([e["points"] for e in job["potential"]["events"]], [10, 5])
 
     def test_invalid_requests_do_not_start_work(self):
         for config in ({"auto_clips_count": -1}, {"auto_clips_count": 6}, {"layout": "bad"}):

@@ -22,6 +22,8 @@ Mode ini membuat MP4 vertikal dan subtitle di komputer lokal. Aplikasi tidak mem
 
 Skor editorial lokal ini membantu menentukan urutan peninjauan. Aplikasi tidak mengambil statistik penonton, tren atau data performa platform. Skor 80/100 tidak berarti peluang viral 80%. Kesalahan transkripsi dapat memengaruhi penilaian.
 
+Tabel ini menjelaskan skor awal dialog. Saat ada bukti audio atau visual, [analisis multimodal](MULTIMODAL.md) menggabungkannya dengan skor dialog sebelum menyaring kandidat yang bertumpuk. Klik waktu di rincian skor untuk memeriksa momen terkait pada MP4.
+
 | Faktor | Poin maksimal | Perhitungan |
 |---|---:|---|
 | Pembuka menarik | 25 | Pertanyaan atau kata reaksi pada sepuluh kata pertama |
@@ -46,7 +48,7 @@ Penilaian ini memakai aturan tetap sehingga tidak memerlukan Ollama. Pemeringkat
 
 Estimasi waktu antrean mencakup pekerjaan yang sudah dibuat. Biaya render baru muncul setelah jumlah dan durasi highlight diketahui.
 
-## Verifikasi lokal 16 Desember 2026
+## Verifikasi awal dari dialog pada 16 Desember 2026
 
 Uji dari unggahan memakai 130 detik awal rekaman streamer RDR2 yang sama dengan [pengujian render](STREAMER_E2E.md). Model Whisper small CPU menghasilkan 33 segmen. Target tiga klip gaming menghasilkan dua kandidat berbeda. Transkripsi, seleksi dan dua render selesai dalam sekitar 251,7 detik pada satu pengujian dengan pemantauan setiap dua detik. Angka ini dapat berubah sesuai beban komputer.
 

@@ -42,7 +42,12 @@ Format MP4, MOV, MKV, WEBM, dan M4V. Batas ukuran 500 MB dan durasi maksimal 2 j
 ## Klip otomatis dari unggahan
 Pada panel **Klip otomatis**, pilih hingga lima klip dan tata letak **Vertikal** atau **Gaming**. Aktifkan **Proses otomatis setelah upload** lalu unggah video. Aplikasi akan mengantrekan transkripsi, memilih highlight yang berbeda, menghitung skor potensi viral, mengatur kamera dan merender MP4 9:16 dengan subtitle tertanam. Buka kartu hasil untuk meninjau video dan mengunduh MP4 serta SRT.
 
-Untuk video yang sudah ada, klik **Buat klip otomatis**. Transkrip aktif dan koreksi yang telah disimpan dapat dipakai kembali. Target awal tiga klip bisa menghasilkan lebih sedikit jika kandidat terbatas. Skor menggunakan ciri percakapan dan tidak memprediksi jumlah penonton. Lihat [panduan klip otomatis, rincian skor dan pengujian](backend/AUTO_CLIPS.md).
+Untuk video yang sudah ada, klik **Buat klip otomatis**. Transkrip aktif dan koreksi yang telah disimpan dapat dipakai kembali. Target awal tiga klip bisa menghasilkan lebih sedikit jika kandidat terbatas. Lihat [panduan klip otomatis](backend/AUTO_CLIPS.md).
+
+## Analisis multimodal
+Seleksi otomatis memadukan transkrip, intensitas suara dan pergantian adegan. Untuk mengaktifkan juga indikasi tawa, teriakan dan perubahan ekspresi wajah, jalankan `python media_models.py` sekali dari folder `backend` dengan lingkungan Python proyek aktif. Unduhan sekitar 21 MB. Setelah itu pemrosesan berjalan lokal.
+
+Di **Cari highlight**, pilih **Analisis audio dan video** untuk meninjau kandidat tanpa merender. Buka **Potensi viral** lalu klik waktu untuk memeriksa sinyal di video. Skor membantu membandingkan momen pada satu rekaman. Lihat [bobot, keterbatasan dan hasil uji](backend/MULTIMODAL.md).
 
 ## Antrean pekerjaan
 Klik **Antrekan … video baru · Adaptif** untuk memproses semua video yang baru diunggah, atau mulai dari tiap kartu proyek. Transkripsi, Fokus streamer dan render MP4 berjalan bergantian sesuai urutan masuk. Di **Pengaturan CPU dan RAM**, pilih 1–4 thread per tahap dan batas minimum RAM tersedia sebelum pekerjaan berikutnya dimulai. Pengguna versi sebelumnya perlu memperbarui dependensi dari `backend/requirements.txt` untuk memasang `psutil`.
@@ -117,7 +122,7 @@ Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpis
 1. Fondasi proyek, API, dan database lokal.
 2. Impor file video berizin dan validasi FFprobe.
 3. Transkripsi lokal dengan Faster-Whisper CPU.
-4. Seleksi highlight dari transkrip menggunakan model lokal.
+4. Seleksi highlight dari dialog, suara dan gambar dengan analisis lokal.
 5. Pratinjau subtitle dan unduhan SRT atau WebVTT.
 6. Crop vertikal 9:16 dan ekspor MP4 dengan FFmpeg.
 

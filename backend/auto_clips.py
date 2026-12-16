@@ -6,8 +6,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from database_models import HighlightSelection, Project, WorkItem
+from database_models import HighlightSelection, MomentAnalysis, Project, WorkItem
 import highlights
+import moments
 import subtitles
 import vertical
 
@@ -31,20 +32,45 @@ def finish_transcription(db, item, project):
     settings = item.options.get("automatic")
     item.options = {"mode": item.options["mode"], "automatic": settings}
     if settings and item.state == "done":
-        job_queue.enqueue(db, project, "select", {"automatic": settings}, 1)
+        job_queue.enqueue(db, project, "select", {"automatic": settings}, project.video_duration_seconds)
 
 
 def select_clips(factory, item_id):
     """Commit selection, all render requests and completion together, or none."""
     import job_queue
     import main
+    from transcription_service import _TRANSCRIPTION_LOCK
+
+    with factory() as db:
+        item = db.get(WorkItem, item_id)
+        project = db.get(Project, item.project_id)
+        data, revision = main.highlight_source(project, item.options.get("revision"))
+        video = project.video_path
+        manual = item.options.get("analysis_only", False)
+        saved = db.get(HighlightSelection, project.id)
+        keep = saved.clip_ids if manual and saved and saved.revision == revision else []
+    pinned = [c for c in highlights.candidates(data) if c["id"] in keep] if keep else []
+    data.pop("_ranked", None)
+    with _TRANSCRIPTION_LOCK:
+        scan = moments.scan(video, data["duration"])
+    timeline = moments.Timeline(scan) if scan["events"] else None
+    for clip in pinned:
+        clip["reasons"] = ["Pilihan tersimpan"]
+    candidates = highlights.candidates(data, timeline, pinned)
+    compact = [{k: v for k, v in clip.items() if k != "text"} for clip in candidates]
 
     with factory.begin() as db:
         item = db.get(WorkItem, item_id)
         project = db.get(Project, item.project_id)
-        data, revision = main.highlight_source(project, item.options.get("revision"))
+        main.highlight_source(project, revision)
+        db.merge(MomentAnalysis(project_id=project.id, revision=revision,
+                               channels=scan["channels"], clips=compact))
+        item.state = "done"
+        item.finished = time.time()
+        if manual:
+            return
         config = Settings(**item.options["automatic"])
-        ranked = sorted(highlights.candidates(data),
+        ranked = sorted(candidates,
                         key=lambda c: (-c["potential"]["score"], c["start"]))
         clips = [c for c in ranked if subtitles.cues(data["segments"], c)][:config.count]
         if clips:
@@ -57,5 +83,3 @@ def select_clips(factory, item_id):
                            start=clip["start"], end=clip["end"])
             job_queue.enqueue(db, project, "render", options, clip["end"] - clip["start"])
         item.options = dict(item.options, found=len(clips))
-        item.state = "done"
-        item.finished = time.time()
