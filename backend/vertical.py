@@ -217,7 +217,8 @@ def _graph(settings, camera, offset):
     return filters + "[out]"
 
 
-def produce(path, revision, clip, segments, settings, preview_at=None, *, destination=None, on_export=None):
+def produce(path, revision, clip, segments, settings, preview_at=None, *, destination=None, on_export=None,
+            render_cues=None, camera_override=None, gain_db=None):
     """Render to disk for queued jobs, or return bytes for synchronous callers."""
     path = str(Path(path).resolve())
     duration = round(clip["end"] - clip["start"], 3)
@@ -225,10 +226,10 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, destin
     offset = preview_at if preview else 0
     if not 0 <= offset < duration:
         raise HTTPException(422, "Waktu pratinjau di luar highlight.")
-    camera = camera_for(path, revision, clip, settings)
+    camera = camera_override or camera_for(path, revision, clip, settings)
     with TemporaryDirectory(prefix="clipforge-") as directory:
         if settings.burn or on_export:
-            items = subtitles.cues(segments, clip)
+            items = render_cues if render_cues is not None else subtitles.cues(segments, clip)
         if settings.burn:
             if not items:
                 raise HTTPException(409, "Tidak ada subtitle pada highlight ini.")
@@ -241,6 +242,8 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, destin
                      "-q:v", "3", "-f", "image2pipe", "pipe:1"]
             output = _run(args, cwd=directory)
         else:
+            if gain_db is not None:
+                args += ["-af", f"volume={gain_db:.1f}dB,alimiter=limit=0.90:level=false:latency=1"]
             args += ["-map", "0:a:0?", "-map_metadata", "-1", "-c:v", "libx264", "-threads", str(threads.get()),
                      "-preset", "veryfast" if settings.compact else "superfast", "-crf", "21",
                      "-maxrate", "4M", "-bufsize", "8M",

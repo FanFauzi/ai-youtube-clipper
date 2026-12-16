@@ -2,6 +2,7 @@ import { useState } from 'react'
 import axios from 'axios'
 import './JobQueue.css'
 import ClipQuality from './ClipQuality'
+import Refinement from './Refinement'
 
 const titles = { transcribe: 'Transkripsi', render: 'Render MP4', focus: 'Fokus streamer', select: 'Seleksi dan skor highlight' }
 const states = { running: 'Berjalan', waiting: 'Menunggu', failed: 'Gagal', done: 'Selesai', paused: 'Dijeda', cancelled: 'Dibatalkan' }
@@ -51,7 +52,9 @@ export default function JobQueue({ url, data, reload, videos, automation }) {
         try {
           const project = `${url.replace(/queue$/, 'projects')}/${video.id}`
           if (automation.enabled) {
-            await axios.post(`${project}/auto-clips`, { count: automation.count, layout: automation.layout })
+            await axios.post(`${project}/auto-clips`, {
+              count: automation.count, layout: automation.layout, refine: automation.refine,
+            })
           } else {
             await axios.post(`${project}/transcribe`)
           }
@@ -68,10 +71,11 @@ export default function JobQueue({ url, data, reload, videos, automation }) {
     return <li key={job.id} className={`work-row work-${job.state}`}>
       <span className="work-index">{waiting || job.state === 'running' ? index + 1 : `#${job.id}`}</span>
       <div className="work-name"><strong>{job.title}</strong>
-        <span>{titles[job.kind]} {job.clip_id && `· ${job.clip_id}`} · {states[job.state]} {job.threads && `· ${job.threads} thread`}</span>
+        <span>{titles[job.kind]} {job.clip_id && `· ${job.export_clip_id || job.clip_id}`} · {states[job.state]} {job.threads && `· ${job.threads} thread`}</span>
         {job.automatic && <span>Klip otomatis · {job.found ?? job.automatic.count} klip · {job.automatic.layout === 'gaming' ? 'Gaming' : 'Vertikal'}</span>}
         {job.potential && <span>Klip {job.rank} · Potensi viral {job.potential.score}/100</span>}
         <ClipQuality job={job} />
+        <Refinement job={job} url={url} />
         {job.error && <span className="work-error">{job.error}</span>}
       </div>
       {(waiting || job.state === 'running') && <span className="work-eta">

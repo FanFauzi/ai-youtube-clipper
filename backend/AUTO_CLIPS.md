@@ -18,6 +18,10 @@ Mode ini membuat MP4 vertikal dan subtitle di komputer lokal. Aplikasi tidak mem
 - Setiap klip dirender sebagai pekerjaan terpisah, dengan pelacakan otomatis dan [subtitle tertanam](SUBTITLES.md). Kegagalan satu render tidak membatalkan klip lain. Pilihan **Gaming** mempertahankan layar game penuh di bawah panel kamera. Jika wajah tidak terdeteksi, panel kamera memakai sudut kiri atas dan pengguna mendapat pemberitahuan untuk memeriksanya.
 - MP4 720 × 1280 pada 30 fps dan SRT dengan waktu relatif terhadap awal klip tersedia di folder `exports` proyek. SRT dibuat dari revisi yang sama dengan MP4. Unduh hasil sebelum mengganti video atau menghapus proyek.
 
+## Perbaikan setelah render
+
+Opsi **Perbaiki klip secara otomatis** menjalankan [perbandingan sebelum dan sesudah](REFINEMENT.md) di pekerjaan render yang sama. Kirim `refine=false` pada parameter unggahan atau `"refine": false` pada JSON permintaan `/auto-clips` untuk melewati percobaan tambahan. Peringkat akhir memakai hasil yang lolos evaluasi.
+
 ## Arti skor potensi viral
 
 Skor editorial lokal ini membantu menentukan urutan peninjauan. Aplikasi tidak mengambil statistik penonton, tren atau data performa platform. Skor 80/100 tidak berarti peluang viral 80%. Kesalahan transkripsi dapat memengaruhi penilaian.

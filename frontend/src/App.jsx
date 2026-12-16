@@ -90,7 +90,7 @@ function StreamerFocus({ duration, disabled, onStart }) {
 function App() {
   const [projects, setProjects] = useState([])
   const [queue, setQueue] = useState(null)
-  const [automation, setAutomation] = useState({ enabled: false, count: 3, layout: 'portrait' })
+  const [automation, setAutomation] = useState({ enabled: false, count: 3, layout: 'portrait', refine: true })
   const [title, setTitle] = useState('')
   const [sourceUrl, setSourceUrl] = useState('')
   const [loading, setLoading] = useState(true)
@@ -174,7 +174,9 @@ function App() {
     try {
       await axios.post(`${API}/api/v1/projects/${id}/video`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
-        params: automation.enabled ? { auto_clips_count: automation.count, layout: automation.layout } : {},
+        params: automation.enabled ? {
+          auto_clips_count: automation.count, layout: automation.layout, refine: automation.refine,
+        } : {},
       })
       await loadProjects()
     } catch (err) {
@@ -191,7 +193,7 @@ function App() {
     setTranscribingId(project.id)
     try {
       await axios.post(`${API}/api/v1/projects/${project.id}/auto-clips`, {
-        count: automation.count, layout: automation.layout,
+        count: automation.count, layout: automation.layout, refine: automation.refine,
       })
       await loadProjects()
     } catch (err) {

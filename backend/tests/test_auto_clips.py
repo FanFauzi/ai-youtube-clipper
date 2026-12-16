@@ -99,6 +99,85 @@ class AutomaticClipTests(ProjectTestCase):
         self.assertEqual(job["quality"]["status"], "incomplete")
         self.assertEqual(self.client.get(f"{self.queue}/{job['id']}/video").content, b"video")
 
+    def test_one_retry_and_separate_original_downloads(self):
+        from test_refinement import report
+        self.assess.side_effect = [report(75, 65, "review", -38), report(87)]
+
+        def produce(video, revision, clip, segments, settings, destination, **kwargs):
+            destination.write_bytes(b"improved" if kwargs else b"initial")
+            return main.vertical.Camera("face", ((.4, .4),), 2), destination
+
+        self.render.side_effect = produce
+        self.upload(auto_clips_count=1)
+        job, = self.jobs("render")
+        self.assertEqual(job["refinement"]["state"], "accepted")
+        self.assertEqual(job["quality"]["score"], 87)
+        self.assertEqual(self.render.call_count, 2)
+        self.assertTrue(job["best"])
+        url = f"{self.queue}/{job['id']}"
+        self.assertEqual(self.client.get(url + "/video").content, b"improved")
+        self.assertEqual(self.client.get(url + "/video?version=original").content, b"initial")
+        self.assertIn(" --> ", self.client.get(url + "/subtitles.srt?version=original").text)
+        self.assertEqual(self.client.get(url + "/video?version=unknown").status_code, 422)
+        path = job_queue.export_path(self.video, job["id"])
+        self.upload()
+        self.assertFalse(list(path.parent.glob(f"{job['id']}.*")))
+
+    def test_story_extension_changes_export_but_user_selection_remains_stable(self):
+        from test_story import source
+        from test_refinement import report
+
+        self.data = source()
+        for i, segment in enumerate(self.data["segments"]):
+            segment.update(id=i, language="id")
+        inner = dict(id="6000-30000", start=6, end=30,
+                     text=" ".join(s["text"] for s in self.data["segments"][1:5]),
+                     story=dict(beats=[dict(role="conflict", at=12), dict(role="climax", at=24)]))
+        inner["potential"] = highlights.potential(inner, self.data["segments"])
+        original = highlights.candidates
+
+        def candidates(*args, **kwargs):
+            return [inner] if kwargs.get("contextual") else original(*args, **kwargs)
+
+        def produce(video, revision, clip, segments, settings, destination, **kwargs):
+            destination.write_bytes(clip["id"].encode())
+            return main.vertical.Camera("face", ((.4, .4),), 2), destination
+
+        old = report(80)
+        old["checks"]["story"].update(score=40, flag="review")
+        self.assess.side_effect = [old, report(95)]
+        self.render.side_effect = produce
+        with patch("highlights.candidates", side_effect=candidates):
+            self.upload(auto_clips_count=1)
+        row, = self.jobs("render")
+        self.assertTrue(row["refinement"]["bounds_changed"])
+        self.assertEqual((row["start"], row["end"]), (0, 36))
+        self.assertEqual(row["clip_id"], "6000-30000")
+        self.assertEqual(row["export_clip_id"], "0-36000")
+        self.assertEqual(self.client.get(self.base + "/highlights").json()["selected"], ["6000-30000"])
+        url = f"{self.queue}/{row['id']}"
+        self.assertEqual(self.client.get(url + "/video").content, b"0-36000")
+        srt = self.client.get(url + "/subtitles.srt").text
+        self.assertIn("Awalnya", srt)
+        self.assertIn("hadiah", srt)
+        self.assertIn("00:00:36,000", srt)
+        self.assertNotIn("sarapan", srt)
+        previous = self.client.get(url + "/subtitles.srt?version=original").text
+        self.assertNotIn("Awalnya", previous)
+        self.assertNotIn("hadiah", previous)
+
+    def test_refinement_failure_isolated_and_disable_switch_skips_it(self):
+        with patch("refinement.attempt", side_effect=RuntimeError()) as attempt:
+            with self.assertLogs("job_queue", level="WARNING"):
+                self.upload(auto_clips_count=1)
+            job, = self.jobs("render")
+            self.assertEqual(job["refinement"]["state"], "failed")
+            self.assertEqual(job["state"], "done")
+            self.assertEqual(self.client.get(f"{self.queue}/{job['id']}/video").content, b"video")
+            self.client.post(self.auto, json={"count": 1, "refine": False}).raise_for_status()
+            self.assertIsNone(self.jobs("render")[-1]["refinement"])
+            attempt.assert_called_once()
+
     def test_default_manual_upload_and_existing_transcript_reuse(self):
         self.assertEqual(self.upload().json()["status"], "video_uploaded")
         self.assertEqual(self.jobs("transcribe"), [])

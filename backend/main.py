@@ -178,28 +178,33 @@ def cancel_pending(item_id: int, db: Session = Depends(get_db)):
 
 
 @app.get("/api/v1/queue/{item_id}/video")
-def download_render(item_id: int, db: Session = Depends(get_db)):
+def download_render(item_id: int, version: Literal["best", "original"] = "best", db: Session = Depends(get_db)):
     item = db.get(WorkItem, item_id)
     if not item or item.kind != "render" or item.state != "done":
         raise HTTPException(404, "MP4 belum tersedia.")
     project = db.get(Project, item.project_id)
-    path = queue.export_path(project.video_path, item.id)
+    path = queue.download_path(project.video_path, item, version)
     if not path.is_file():
         raise HTTPException(404, "File hasil render tidak ditemukan.")
-    return FileResponse(path, media_type="video/mp4", filename=f"highlight-{item.options['clip_id']}-{item.id}.mp4",
+    suffix = "-awal" if version == "original" else ""
+    name = f"highlight-{queue.export_id(item, version)}-{item.id}{suffix}.mp4"
+    return FileResponse(path, media_type="video/mp4", filename=name,
                         headers={"Cache-Control": "private, no-store"})
 
 
 @app.get("/api/v1/queue/{item_id}/subtitles.srt")
-def download_automatic_subtitles(item_id: int, db: Session = Depends(get_db)):
+def download_automatic_subtitles(item_id: int, version: Literal["best", "original"] = "best",
+                                 db: Session = Depends(get_db)):
     item = db.get(WorkItem, item_id)
     if not item or item.kind != "render" or item.state != "done" or not item.options.get("batch"):
         raise HTTPException(404, "Subtitle klip belum tersedia.")
     project = db.get(Project, item.project_id)
-    path = queue.export_path(project.video_path, item.id).with_suffix(".srt")
+    path = queue.download_path(project.video_path, item, version).with_suffix(".srt")
     if not path.is_file():
         raise HTTPException(404, "File subtitle tidak ditemukan.")
-    return FileResponse(path, media_type="application/x-subrip", filename=f"highlight-{item.options['clip_id']}-{item.id}.srt",
+    suffix = "-awal" if version == "original" else ""
+    name = f"highlight-{queue.export_id(item, version)}-{item.id}{suffix}.srt"
+    return FileResponse(path, media_type="application/x-subrip", filename=name,
                         headers={"Cache-Control": "private, no-store"})
 
 
@@ -229,6 +234,7 @@ async def upload_project_video(
     file: UploadFile = File(...),
     auto_clips_count: int = Query(0, ge=0, le=highlights.MAX_CLIPS),
     layout: Literal["portrait", "gaming"] = "portrait",
+    refine: bool = True,
     db: Session = Depends(get_db),
 ):
     project = db.get(Project, project_id)
@@ -254,7 +260,7 @@ async def upload_project_video(
     db.execute(delete(HighlightSelection).filter_by(project_id=project_id))
     if auto_clips_count:
         db.flush()
-        config = auto_clips.Settings(count=auto_clips_count, layout=layout)
+        config = auto_clips.Settings(count=auto_clips_count, layout=layout, refine=refine)
         schedule_transcription(db, project, automatic=config.model_dump())
         background_tasks.add_task(queue.wake)
     db.commit()

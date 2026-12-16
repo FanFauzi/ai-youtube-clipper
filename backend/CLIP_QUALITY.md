@@ -15,6 +15,8 @@ Hasil dalam satu kelompok otomatis baru diurutkan setelah semua pekerjaan render
 
 Klip pertama yang lolos mendapat label **Rekomendasi terbaik**. Jika hasil terbaik masih perlu ditinjau, labelnya **Prioritas tinjauan**. Tidak ada rekomendasi jika semuanya bermasalah atau belum dinilai. Aplikasi tidak menerbitkan video secara otomatis.
 
+Jika [perbaikan otomatis](REFINEMENT.md) aktif, evaluator yang sama menilai kandidat perbaikan. Kartu **Kualitas** menampilkan nilai versi yang dipilih. Rincian perbaikan menyertakan perbandingan kedua laporan.
+
 ## Faktor penilaian
 
 Nilai tiap faktor berada pada skala 0–100. Skor akhir adalah rata-rata berbobot yang dibulatkan. Faktor tanpa nilai dikeluarkan dari pembagi dan memicu pemeriksaan manual atau status tidak lengkap.

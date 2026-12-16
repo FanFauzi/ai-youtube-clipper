@@ -9,6 +9,7 @@ from sqlalchemy import select
 from database_models import HighlightSelection, MomentAnalysis, Project, WorkItem
 import highlights
 import moments
+import refinement
 import subtitles
 import vertical
 
@@ -17,6 +18,7 @@ class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid")
     count: int = Field(default=3, ge=1, le=highlights.MAX_CLIPS, strict=True)
     layout: Literal["portrait", "gaming"] = "portrait"
+    refine: bool = Field(default=True, strict=True)
 
 
 def pending_settings(db, project_id):
@@ -58,6 +60,10 @@ def select_clips(factory, item_id):
         timeline = moments.Timeline(scan) if scan["events"] else None
         candidates = highlights.candidates(data, timeline, pinned, contextual=True)
     compact = [{k: v for k, v in clip.items() if k != "text"} for clip in candidates]
+    if not manual:
+        config = Settings(**item.options["automatic"])
+        clips = [c for c in candidates if subtitles.cues(data["segments"], c)][:config.count]
+        extensions = refinement.extensions(data, clips, timeline) if config.refine else {}
 
     with factory.begin() as db:
         item = db.get(WorkItem, item_id)
@@ -69,15 +75,13 @@ def select_clips(factory, item_id):
         item.finished = time.time()
         if manual:
             return
-        config = Settings(**item.options["automatic"])
-        # Story completeness is already included in the ordering, separately from viral potential.
-        clips = [c for c in candidates if subtitles.cues(data["segments"], c)][:config.count]
         if clips:
             db.merge(HighlightSelection(project_id=project.id, revision=revision,
                                         clip_ids=[clip["id"] for clip in clips]))
         settings = vertical.Settings(layout=config.layout, auto=True, full_game=True, burn=True)
         for rank, clip in enumerate(clips, 1):
             options = dict(clip_id=clip["id"], revision=revision, settings=settings.model_dump(),
+                           refine=config.refine, extension=extensions.get(clip["id"]),
                            batch=item.id, rank=rank, potential=clip["potential"],
                            story=clip["story"], start=clip["start"], end=clip["end"])
             job_queue.enqueue(db, project, "render", options, clip["end"] - clip["start"])

@@ -44,6 +44,11 @@ Pada panel **Klip otomatis**, pilih hingga lima klip dan tata letak **Vertikal**
 
 Untuk video yang sudah ada, klik **Buat klip otomatis**. Transkrip aktif dan koreksi yang telah disimpan dapat dipakai kembali. Target awal tiga klip bisa menghasilkan lebih sedikit jika kandidat terbatas. Lihat [panduan klip otomatis](backend/AUTO_CLIPS.md).
 
+## Perbaikan otomatis
+Opsi **Perbaiki klip secara otomatis** aktif secara bawaan untuk klip otomatis. Setelah evaluasi pertama, aplikasi dapat menyesuaikan batas cerita, posisi wajah, waktu subtitle dan level audio. Jika ada perbaikan yang bisa dicoba, aplikasi membuat maksimal satu render tambahan dari video sumber.
+
+Buka rincian perbaikan untuk membandingkan skor sebelum dan sesudah. MP4 dan SRT awal tetap bisa diunduh jika versi baru terpilih. Matikan opsi ini untuk menghemat waktu CPU atau gunakan editor manual untuk menetapkan sendiri posisi dan rentang. Lihat [panduan perbaikan otomatis](backend/REFINEMENT.md).
+
 ## Evaluasi kualitas klip
 Setiap MP4 baru diperiksa otomatis setelah render. Buka **Kualitas** pada kartu hasil atau riwayat antrean untuk melihat keutuhan cerita, pembukaan, keterbacaan subtitle, posisi wajah dan audio. Klik waktu pada kartu untuk memeriksa bagian terkait di MP4.
 

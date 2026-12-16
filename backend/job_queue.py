@@ -12,6 +12,7 @@ from sqlalchemy import delete, select, update
 
 import auto_clips
 import clip_quality
+import refinement
 import subtitles
 from database_models import Project, QueueLimits, WorkItem
 from transcription_checkpoint import recover_interrupted
@@ -32,6 +33,18 @@ def export_path(video, item_id):
     return Path(video).parent / "exports" / f"{item_id}.mp4"
 
 
+def download_path(video, item, version):
+    original = export_path(video, item.id)
+    report = item.options.get("refinement") or {}
+    return refinement.variant(original) if version == "best" and report.get("state") == "accepted" else original
+
+
+def export_id(item, version="best"):
+    if version == "original":
+        return item.options.get("clip_id")
+    return item.options.get("export_clip_id", item.options.get("clip_id"))
+
+
 def assert_unlocked(db, project_id):
     if db.scalar(select(WorkItem.id).filter_by(project_id=project_id).where(WorkItem.state.in_(ACTIVE))):
         raise HTTPException(409, "Tunggu pekerjaan proyek selesai atau keluarkan dari antrean.")
@@ -45,6 +58,8 @@ def clear_project(db, project):
         exports.append(path)
         if item.options.get("batch"):
             exports.append(path.with_suffix(".srt"))
+            trial = refinement.variant(path)
+            exports.extend([trial, trial.with_suffix(".srt"), trial.with_suffix(".part.mp4")])
     db.execute(delete(WorkItem).filter_by(project_id=project.id))
     return exports
 
@@ -145,11 +160,32 @@ def render(factory, work_id, project_id, options):
             quality = clip_quality.evaluate(temp, clip, data["segments"], cues, settings, camera.kind)
             with factory() as db:
                 main.saved_highlight(db, project_id, clip_id, revision)
+                reserve = limits(db).reserve_mb
+            result = dict(options, camera=camera.kind, quality=quality)
             if options.get("batch"):
                 text = subtitles.render(cues, "srt", offset_ms=round(clip["start"] * 1000))
                 path.with_suffix(".srt").write_text(text, encoding="utf-8")
             temp.replace(path)
-            return camera.kind, quality
+            if options.get("batch") and options.get("refine"):
+                if available_mb() < reserve or _stop.is_set():
+                    report = dict(state="skipped", changes=[], reason="Pekerja berhenti atau RAM tidak cukup.")
+                else:
+                    try:
+                        report = refinement.attempt(path, video, data, clip, options, settings, camera, quality)
+                    except Exception:
+                        _log.warning("Refinement failed for job %s", work_id, exc_info=True)
+                        report = dict(state="failed", changes=[], reason="Perbaikan gagal. Versi awal dipertahankan.")
+                with factory() as db:
+                    main.saved_highlight(db, project_id, clip_id, revision)
+                result["refinement"] = report
+                if report["state"] == "accepted":
+                    result.update(quality=report["after"], camera=report["camera"])
+                    if report["bounds_changed"]:
+                        updated = options["extension"]
+                        result["export_clip_id"] = updated["id"]
+                        result.update({k: updated[k] for k in ("start", "end", "potential", "story")})
+            result.pop("extension", None)
+            return result
         finally:
             temp.unlink(missing_ok=True)
 
@@ -158,13 +194,13 @@ def execute(factory, work_id, project_id, kind, options, count):
     import transcription_service
 
     token = threads.set(count)
-    error = camera = quality = None
+    error = result = None
     try:
         if kind == "select":
             auto_clips.select_clips(factory, work_id)
             return
         elif kind == "render":
-            camera, quality = render(factory, work_id, project_id, options)
+            result = render(factory, work_id, project_id, options)
         else:
             interval = tuple(options["anchor"]) if options["anchor"] else None
             transcription_service.transcribe_project(
@@ -178,8 +214,8 @@ def execute(factory, work_id, project_id, kind, options, count):
         item = db.get(WorkItem, work_id)
         item.finished = time.time()
         item.state = "failed" if error else "done"
-        if camera:
-            item.options = dict(options, camera=camera, quality=quality)
+        if result:
+            item.options = result
         if kind in ("transcribe", "focus"):
             project = db.get(Project, project_id)
             if error and project.status == "transcribing":
@@ -286,11 +322,13 @@ def snapshot(db):
         rows.append(dict(id=item.id, project_id=item.project_id, title=project.title,
                          kind=item.kind, state=item.state, eta_seconds=eta, threads=item.threads,
                          clip_id=item.options.get("clip_id"), error=item.error,
+                         export_clip_id=export_id(item),
                          automatic=item.options.get("automatic"), found=item.options.get("found"),
                          batch=item.options.get("batch"), rank=item.options.get("rank"),
                          potential=item.options.get("potential"), camera=item.options.get("camera"),
                          story=item.options.get("story"),
                          quality=item.options.get("quality"), quality_rank=None, best=False,
+                         refinement=item.options.get("refinement"),
                          start=item.options.get("start"), end=item.options.get("end"),
                          download=item.state == "done" and item.kind == "render"))
     clip_quality.rank_batches(rows)

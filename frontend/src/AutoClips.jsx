@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import MomentEvidence, { Channels } from './MomentEvidence'
 import ClipQuality from './ClipQuality'
+import Refinement from './Refinement'
 import './AutoClips.css'
 
 const cameraNames = {
@@ -23,8 +24,12 @@ export function AutoSettings({ config, onChange }) {
         <input type="checkbox" checked={config.enabled} onChange={e => update({ enabled: e.target.checked })} />
         Proses otomatis setelah upload
       </label>
-      <p>Transkripsi adaptif, analisis alur cerita, suara dan gambar, smart crop 9:16 dan subtitle tertanam.
-        Hasil tersedia di proyek untuk ditinjau sebelum dipublikasikan.</p>
+      <label className="auto-switch">
+        <input type="checkbox" checked={config.refine} onChange={e => update({ refine: e.target.checked })} />
+        Perbaiki klip secara otomatis
+      </label>
+      <p>{config.refine ? 'Maksimal satu render ulang jika ada perbaikan yang bisa diuji. Versi awal tetap tersedia.'
+        : 'Hasil render pertama langsung dinilai tanpa perbaikan tambahan.'}</p>
     </div>
     <label>Maksimal
       <select value={config.count} onChange={e => update({ count: Number(e.target.value) })}>
@@ -60,11 +65,12 @@ function ClipCard({ job, url }) {
       <span>{Math.round(job.end - job.start)} dtk</span>
     </div>
     <ClipQuality job={job} onSeek={seconds => seek(job.start + seconds)} />
+    <Refinement job={job} url={url} />
     <MomentEvidence potential={job.potential} story={job.story} onSeek={job.download ? seek : null} />
     {job.download ? <>
       <p>Fokus · {cameraNames[job.camera] || 'Otomatis'}</p>
       {job.camera === 'corner' && <p>Wajah belum terdeteksi. Periksa posisi kamera.</p>}
-      {show && <video ref={player} playsInline controls autoPlay src={`${src}/video`}
+      {show && <video className="chosen-video" ref={player} playsInline controls autoPlay src={`${src}/video`}
         onLoadedMetadata={e => { e.currentTarget.currentTime = target.current }}
         aria-label={`Pratinjau klip ${job.rank}`} />}
       <div className="auto-actions">
@@ -72,7 +78,7 @@ function ClipCard({ job, url }) {
         <a href={`${src}/video`}>↓ MP4</a>
         <a href={`${src}/subtitles.srt`}>↓ SRT</a>
       </div>
-    </> : <p>{job.error || ({ running: 'Merender…', waiting: 'Menunggu render', cancelled: 'Dibatalkan' })[job.state]}</p>}
+    </> : <p>{job.error || ({ running: 'Merender dan menilai klip…', waiting: 'Menunggu render', cancelled: 'Dibatalkan' })[job.state]}</p>}
   </article>
 }
 

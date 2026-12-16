@@ -70,6 +70,15 @@ def run(source, folder):
             print("Quality", row["quality_rank"], quality["score"], quality["status"],
                   {k: v["score"] for k, v in quality["checks"].items()})
             result = f"{queue}/{row['id']}"
+            change = row["refinement"]
+            print("Refinement", change["state"], change["changes"], change.get("before", {}).get("score"),
+                  change.get("after", {}).get("score"), flush=True)
+            if change["state"] == "accepted":
+                assert change["after"]["score"] > change["before"]["score"]
+                assert quality == change["after"]
+                for route, ext in (("video", "mp4"), ("subtitles.srt", "srt")):
+                    original = client.get(f"{result}/{route}?version=original").raise_for_status()
+                    (folder / f"original-{row['rank']}.{ext}").write_bytes(original.content)
             captions = client.get(result + "/subtitles.srt").raise_for_status().text
             assert " --> " in captions
             file = folder / f"result-{row['rank']}.mp4"
@@ -78,7 +87,8 @@ def run(source, folder):
             story = row["story"]
             print("Story", story)
             clip = next(c for c in listing["clips"] if c["id"] == row["clip_id"])
-            assert story == clip["story"]
+            if change["state"] != "accepted" or not change["bounds_changed"]:
+                assert story == clip["story"]
             assert all(row["start"] <= beat["at"] < row["end"] for beat in story["beats"])
             file.write_bytes(client.get(result + "/video").raise_for_status().content)
             report = json.loads(subprocess.check_output([
@@ -96,7 +106,7 @@ def run(source, folder):
         assert client.get(url + "/highlights").raise_for_status().json() == listing
         restored = {j["id"]: j for j in client.get(queue).raise_for_status().json()["jobs"]}
         for row in outputs:
-            for key in ("quality", "quality_rank", "best"):
+            for key in ("quality", "quality_rank", "best", "refinement"):
                 assert restored[row["id"]][key] == row[key]
     main.engine.dispose()
 
