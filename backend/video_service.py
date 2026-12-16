@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import HTTPException, UploadFile
 
 MAX_VIDEO_BYTES = 500 * 1024 * 1024
-MAX_VIDEO_SECONDS = 600
+MAX_VIDEO_SECONDS = 7200
 ALLOWED_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".m4v"}
 STORAGE_ROOT = Path(__file__).resolve().parent / "storage" / "projects"
 
@@ -52,7 +52,7 @@ def inspect_video(path: Path) -> tuple[float, int]:
     if not has_video or duration <= 0:
         raise HTTPException(status_code=422, detail="File tidak memiliki stream video yang valid.")
     if duration > MAX_VIDEO_SECONDS:
-        raise HTTPException(status_code=422, detail="Durasi video maksimal 10 menit (600 detik).")
+        raise HTTPException(status_code=422, detail="Durasi video maksimal 2 jam.")
 
     return duration, path.stat().st_size
 

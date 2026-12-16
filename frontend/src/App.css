@@ -7,6 +7,17 @@
 .transcription-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; min-width: 0; }
 .transcription-controls select { background: #101410; color: #d7e1ce; padding: 7px; font-size: 11px; border-radius: 7px; border: 1px solid #46513f; }
 .transcription-controls .transcribe-button { margin-left: 0; }
+.transcription-controls .resume-button { background: #c9eb79; color: #17200d; }
+.transcription-controls .resume-button:hover { background: #ddff91; }
+.transcription-progress { flex: 1 0 100%; min-width: 0; display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; align-items: center; padding: 10px 0; }
+.transcription-progress div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; color: #bac2b5; font-size: 11px; }
+.transcription-progress strong { color: #dcf796; font-size: 14px; font-variant-numeric: tabular-nums; }
+.transcription-progress progress { grid-column: 1; width: 100%; height: 7px; accent-color: #c9eb79; }
+.transcription-progress .transcribe-button { grid-column: 2; grid-row: 1 / 3; margin-left: 0; }
+@media (max-width: 560px) {
+  .transcription-progress { grid-template-columns: 1fr; }
+  .transcription-progress .transcribe-button { grid-column: 1; grid-row: auto; justify-self: start; }
+}
 @media(min-width:761px) { .project-info { min-width: 166px; } }
 .streamer-focus, .transcript-error { flex: 1 0 100%; min-width: 0; }
 .streamer-focus { border-top: 1px solid #30382e; padding-top: 10px; }

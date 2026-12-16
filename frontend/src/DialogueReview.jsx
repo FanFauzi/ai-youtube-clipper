@@ -29,7 +29,7 @@ function words(text) {
   return result
 }
 
-export default function DialogueReview({ projectUrl, onSaved, dictionaryEnabled }) {
+export default function DialogueReview({ projectUrl, onSaved, dictionaryEnabled, hasCheckpoint }) {
   const url = `${projectUrl}/dialogue`
   const [open, setOpen] = useState(false)
   const [options, setOptions] = useState([])
@@ -105,6 +105,7 @@ export default function DialogueReview({ projectUrl, onSaved, dictionaryEnabled 
   }
 
   function save() {
+    if (hasCheckpoint && !window.confirm('Simpan dialog dan hapus progres transkripsi yang dijeda?')) return
     run('Menyimpan…', async () => {
       const { data } = await axios.post(`${url}/save`, {
         ...preview.selection, revision: preview.revision, text: text.trim(),

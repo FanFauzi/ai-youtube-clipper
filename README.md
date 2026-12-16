@@ -37,7 +37,7 @@ npm run dev
 Buka URL Vite, biasanya http://localhost:5173.
 
 ## Upload video
-Format: MP4, MOV, MKV, WEBM, dan M4V. Batas ukuran 500 MB dan durasi maksimal 10 menit. Backend memeriksa stream dan durasi menggunakan FFprobe. File disimpan lokal di `backend/storage/projects/`.
+Format MP4, MOV, MKV, WEBM, dan M4V. Batas ukuran 500 MB dan durasi maksimal 2 jam. Backend memeriksa stream dan durasi menggunakan FFprobe. File disimpan lokal di `backend/storage/projects/`.
 
 ## Transkripsi lokal
 Aplikasi memakai Faster-Whisper `small` pada CPU dengan `int8`, dua thread dan satu worker. Deteksi aktivitas suara (VAD) membagi audio di jeda sekitar 800 ms dengan batas sekitar 20 detik per rentang.
@@ -46,7 +46,9 @@ Mode bawaan **Adaptif · hemat CPU** memilih bahasa Indonesia atau Inggris per r
 
 Untuk segmen yang saling menutupi setidaknya separuh durasi segmen yang lebih pendek, layanan memilih kandidat dengan skor tertinggi. Skor memakai log probabilitas rata-rata dengan penalti untuk pengulangan dan kemungkinan hening. Jika kedua bahasa menghasilkan frasa sama yang panjangnya minimal dua kata dan satu rentang termuat secara unik dalam rentang lain, layanan memakai batas waktu yang lebih sempit. Ini membantu mencegah satu kandidat menghapus ujaran lain di awal atau akhir rentang.
 
-JSON menyimpan waktu asli, teks dan bahasa setiap segmen terpilih. `language_segment_counts` menghitung segmen per bahasa. Klik **Refresh** untuk memperbarui status atau **Ulangi transkripsi** untuk menerapkan perubahan pada proyek lama. Lihat [hasil pengujian seleksi per segmen](backend/BILINGUAL_COMPARISON.md#seleksi-per-segmen).
+Progres transkripsi standar diperbarui otomatis. Klik **Jeda** untuk menyimpan rentang ucapan yang sedang diproses dan berhenti sebelum rentang berikutnya. Setelah jeda atau restart backend, pilih **Lanjutkan** pada kartu proyek. **Mulai ulang** membuang checkpoint dan menjalankan transkripsi dari awal. Lihat [panduan pemulihan dan hasil uji](backend/TRANSCRIPTION_RESUME.md).
+
+JSON menyimpan waktu asli, teks dan bahasa setiap segmen terpilih. `language_segment_counts` menghitung segmen per bahasa. Klik **Ulangi transkripsi** untuk menerapkan perubahan pada proyek lama. Lihat [hasil pengujian seleksi per segmen](backend/BILINGUAL_COMPARISON.md#seleksi-per-segmen).
 
 Dua kali inferensi per rentang dapat memperlambat video dengan banyak jeda. Model diunduh saat pertama dipakai dan audio diproses lokal. Untuk perangkat terbatas, atur `WHISPER_MODEL_SIZE=base` atau `tiny` di `backend/.env` lalu restart backend. Pemilihan bahasa masih bisa keliru saat dua orang berbicara bersamaan atau bahasa berganti tanpa jeda.
 
@@ -99,7 +101,7 @@ Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpis
 ## Batasan dan keamanan
 - URL YouTube hanya disimpan sebagai metadata/referensi proyek; aplikasi tidak mengunduh atau mengakali pembatasan unduhan YouTube.
 - Gunakan file video yang Anda miliki atau yang secara eksplisit Anda berhak proses.
-- Durasi sumber maksimal 10 menit. Durasi klip target 20–60 detik; jumlah 3–5 klip hanya jika memang ada momen yang layak.
+- Durasi sumber maksimal 2 jam dengan batas ukuran 500 MB. Durasi klip target 20–60 detik. Jumlah 3–5 klip hanya jika memang ada momen yang layak.
 
 ## Roadmap
 1. Fondasi proyek, API, dan database lokal.

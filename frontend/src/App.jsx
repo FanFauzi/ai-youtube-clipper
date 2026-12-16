@@ -7,17 +7,42 @@ import './App.css'
 const API = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
 function TranscriptionControls({ project, disabled, starting, onStart }) {
-  const [mode, setMode] = useState('adaptive')
+  const saved = project.transcription_progress
+  const [mode, setMode] = useState(saved?.mode || 'adaptive')
   return (
     <div className="transcription-controls">
+      {saved && <button className="transcribe-button resume-button" disabled={disabled}
+        onClick={() => onStart(project.id, undefined, saved.mode, true)}>
+        Lanjutkan dari {saved.percent}% · {saved.mode === 'dual' ? 'ID + EN' : 'Adaptif'}
+      </button>}
       <select value={mode} disabled={disabled} aria-label={`Mode transkripsi ${project.title}`}
         onChange={e => setMode(e.target.value)}>
         <option value="adaptive">Adaptif · hemat CPU</option>
         <option value="dual">Selalu cek ID + EN</option>
       </select>
       <button className="transcribe-button" onClick={() => onStart(project.id, undefined, mode)} disabled={disabled}>
-        {starting ? 'Menyiapkan...' : project.status === 'transcribed' ? 'Ulangi transkripsi' : 'Transkripsikan'}
+        {starting ? 'Menyiapkan...' : saved ? 'Mulai ulang' : project.status === 'transcribed' ? 'Ulangi transkripsi' : 'Transkripsikan'}
       </button>
+    </div>
+  )
+}
+
+function TranscriptionProgress({ project, onPause, pending }) {
+  const info = project.transcription_progress
+  if (!info) return <span className="processing-tag">MEMPROSES SUARA STREAMER</span>
+  const running = project.status === 'transcribing'
+  return (
+    <div className="transcription-progress">
+      <div>
+        <strong>{info.percent}%</strong>
+        <span>{running ? info.pause_requested ? 'Menunggu jeda' : 'Transkripsi berjalan' : 'Progres tersimpan'}</span>
+        <span>{info.completed} rentang ucapan selesai</span>
+      </div>
+      <progress aria-label={`Progres transkripsi ${project.title}`} value={info.percent} max="100" />
+      {running && <button className="transcribe-button" disabled={pending || info.pause_requested}
+        onClick={() => onPause(project.id)}>
+        {info.pause_requested ? 'Menunggu rentang ini selesai…' : 'Jeda'}
+      </button>}
     </div>
   )
 }
@@ -90,6 +115,22 @@ function App() {
     return () => controller.abort()
   }, [loadProjects])
 
+  const running = projects.some(project => project.status === 'transcribing')
+  useEffect(() => {
+    if (!running) return
+    const controller = new AbortController()
+    let timer
+    async function poll() {
+      await loadProjects(controller.signal)
+      if (!controller.signal.aborted) timer = setTimeout(poll, 2500)
+    }
+    timer = setTimeout(poll, 2500)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [running, loadProjects])
+
   function refreshProjects() {
     setLoading(true)
     loadProjects()
@@ -117,6 +158,8 @@ function App() {
 
   async function handleUpload(id, file) {
     if (!file) return
+    if (projects.find(p => p.id === id)?.transcription_progress &&
+        !window.confirm('Ganti video dan hapus progres transkripsi yang tersimpan?')) return
     const formData = new FormData()
     formData.append('file', file)
     setUploadingId(id)
@@ -133,12 +176,26 @@ function App() {
     }
   }
 
-  async function handleTranscribe(id, anchor, languageMode) {
+  async function handlePause(id) {
+    setTranscribingId(id)
+    try {
+      await axios.post(`${API}/api/v1/projects/${id}/transcribe/pause`)
+      await loadProjects()
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Jeda belum berhasil. Periksa status proyek.')
+    } finally {
+      setTranscribingId('')
+    }
+  }
+
+  async function handleTranscribe(id, anchor, languageMode, resume = false) {
+    if (!resume && projects.find(p => p.id === id)?.transcription_progress &&
+        !window.confirm('Mulai dari awal dan hapus progres transkripsi yang tersimpan?')) return
     setTranscribingId(id)
     setError('')
     try {
       await axios.post(`${API}/api/v1/projects/${id}/transcribe`, anchor, {
-        params: { language_mode: languageMode },
+        params: { language_mode: languageMode, resume },
       })
       await loadProjects()
     } catch (err) {
@@ -203,7 +260,7 @@ function App() {
               <label htmlFor="source-url">URL YOUTUBE <span>OPSIONAL</span></label>
               <input id="source-url" type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=..." />
               <div className="form-footer">
-                <p>URL hanya referensi. Upload file video milik sendiri/berizin, maksimal 10 menit dan 500 MB.</p>
+                <p>URL hanya referensi. Upload file video milik sendiri/berizin, maksimal 2 jam dan 500 MB.</p>
                 <button type="submit" disabled={saving || !title.trim()}>{saving ? 'Menyimpan...' : '＋ Buat proyek'}</button>
               </div>
             </form>
@@ -229,8 +286,9 @@ function App() {
                       <TranscriptionControls project={project} onStart={handleTranscribe}
                         starting={transcribingId === project.id} disabled={!!transcribingId || !!uploadingId} />
                     )}
-                    {project.status === 'transcribing' && <span className="processing-tag">TRANSKRIPSI BERJALAN</span>}
-                    {project.status === 'transcribed' && <a className="transcript-link" href={`${API}/api/v1/projects/${project.id}/transcript`} target="_blank" rel="noreferrer">Lihat transkrip ↗</a>}
+                    {(project.status === 'transcribing' || project.transcription_progress) &&
+                      <TranscriptionProgress project={project} onPause={handlePause} pending={!!transcribingId} />}
+                    {project.status === 'transcribed' && <a className="transcript-link" href={`${API}/api/v1/projects/${project.id}/transcript`} target="_blank" rel="noreferrer">100% · Lihat transkrip ↗</a>}
                     {project.status === 'transcription_failed' && <span className="failed-tag" title={project.transcription_error || ''}>TRANSKRIPSI GAGAL</span>}
                     {!project.video_filename && <span className="draft-tag">DRAFT</span>}
                     <button className="delete-button" disabled={project.status === 'transcribing'} onClick={() => handleDelete(project.id)} aria-label={`Hapus ${project.title}`}>×</button>
@@ -249,6 +307,7 @@ function App() {
                     {project.video_filename && project.status !== 'transcribing' && (
                       <DialogueReview
                         key={project.updated_at}
+                        hasCheckpoint={!!project.transcription_progress}
                         dictionaryEnabled={project.dictionary_enabled}
                         projectUrl={`${API}/api/v1/projects/${project.id}`}
                         onSaved={updated => setProjects(items => items.map(p => p.id === updated.id ? updated : p))}

@@ -11,10 +11,11 @@ from collections import Counter
 from pathlib import Path
 
 import language_routing as routing
+import transcription_checkpoint as checkpoints
 
 _TRANSCRIPTION_LOCK = threading.Lock()
 
-SAMPLE_RATE = 16_000
+SAMPLE_RATE = checkpoints.RATE
 CHUNK_SECONDS = 20
 SILENCE_MS = 800
 ALLOWED_LANGUAGES = ("id", "en")
@@ -126,7 +127,8 @@ def _decode_region(model, region, learned_terms, mode, stats):
     return _merge_candidates(candidates)
 
 
-def _transcribe_audio(model, audio, learned_terms="", *, mode="dual", diagnostics=None) -> list[dict]:
+def _transcribe_audio(model, audio, learned_terms="", *, mode="dual", diagnostics=None,
+                      checkpoint=None) -> list[dict]:
     from faster_whisper.vad import get_speech_timestamps
 
     # Whisper's built-in VAD concatenates speech before decoding, which can
@@ -134,12 +136,23 @@ def _transcribe_audio(model, audio, learned_terms="", *, mode="dual", diagnostic
     spans = get_speech_timestamps(
         audio, sampling_rate=SAMPLE_RATE, min_silence_duration_ms=SILENCE_MS,
         max_speech_duration_s=CHUNK_SECONDS,
-    )
+    ) if len(audio) else []
     stats = dict(mode=mode, dual=0, single={"id": 0, "en": 0}, encoder_reuses=0)
-    transcript = []
-    for span in spans:
-        offset = span["start"] / SAMPLE_RATE
+    transcript = [] if checkpoint is None else checkpoint.rows
+    if checkpoint:
+        checkpoint.window(audio, spans)
+        stats = checkpoint.stats or stats
+        checkpoint.stats = stats
+    for index, span in enumerate(spans):
+        if checkpoint:
+            if span["start"] >= checkpoint.limit:
+                break
+            checkpoint.advance = max(checkpoint.advance, span["end"])
+            if index < checkpoint.skip:
+                continue
+        offset = ((checkpoint.start if checkpoint else 0) + span["start"]) / SAMPLE_RATE
         region = audio[span["start"]:span["end"]]
+        before = len(transcript)
         for segment in _decode_region(model, region, learned_terms, mode, stats):
             start = round(offset + segment["start"], 3)
             end = round(offset + segment["end"], 3)
@@ -151,8 +164,11 @@ def _transcribe_audio(model, audio, learned_terms="", *, mode="dual", diagnostic
                     "text": segment["text"],
                     "language": segment["language"],
                 })
+        if checkpoint:
+            checkpoint.save(span["end"], transcript[before:], stats)
     if diagnostics is not None:
-        diagnostics.update(stats, regions=len(spans), decodes=len(spans) + stats["dual"])
+        regions = checkpoint.completed if checkpoint else len(spans)
+        diagnostics.update(stats, regions=regions, decodes=regions + stats["dual"])
     return transcript
 
 
@@ -202,6 +218,7 @@ def transcribe_project(project_id: str, anchor: tuple[float, float] | None = Non
     with _TRANSCRIPTION_LOCK:
         db = SessionLocal()
         model = None
+        empty_output = False
 
         try:
             project = db.get(Project, project_id)
@@ -226,8 +243,11 @@ def transcribe_project(project_id: str, anchor: tuple[float, float] | None = Non
 
             from faster_whisper.audio import decode_audio
 
-            audio = decode_audio(project.video_path, sampling_rate=SAMPLE_RATE)
+            checkpoint = None
+            if anchor is None and getattr(project, "transcription_progress", None) is not None:
+                checkpoint = checkpoints.Checkpoint(db, project, language_mode, learned_terms)
             if anchor is not None:
+                audio = decode_audio(project.video_path, sampling_rate=SAMPLE_RATE)
                 data = _run_focus(audio, anchor, cross_turn=_turn_mode(project_id),
                                   learned_terms=learned_terms)
                 data["anchor"] = {"start": anchor[0], "end": anchor[1]}
@@ -242,14 +262,28 @@ def transcribe_project(project_id: str, anchor: tuple[float, float] | None = Non
 
                     model_type = AdaptiveWhisperModel
                 model = model_type(
-                    os.getenv("WHISPER_MODEL_SIZE", "small").strip() or "small",
+                    checkpoints.model_size(),
                     device="cpu", compute_type="int8", cpu_threads=2, num_workers=1,
                 )
                 diagnostics = {}
-                segments = _transcribe_audio(model, audio, learned_terms, mode=language_mode,
-                                             diagnostics=diagnostics)
+                while True:
+                    if checkpoint and checkpoint.long:
+                        audio = checkpoints.read_window(checkpoint.path, checkpoint.start)
+                    else:
+                        path = checkpoint.path if checkpoint else project.video_path
+                        audio = decode_audio(path, sampling_rate=SAMPLE_RATE)
+                    segments = _transcribe_audio(model, audio, learned_terms, mode=language_mode,
+                                                 diagnostics=diagnostics, checkpoint=checkpoint)
+                    if not checkpoint or checkpoint.last:
+                        break
+                    del audio
+                    checkpoint.advance_window()
+                duration = ((checkpoint.start if checkpoint else 0) + len(audio)) / SAMPLE_RATE
+                if checkpoint and checkpoint.long:
+                    # The video track can continue after the last audio packet.
+                    duration = max(duration, checkpoint.video_duration)
                 data = {
-                    "duration": round(len(audio) / SAMPLE_RATE, 3),
+                    "duration": round(duration, 3),
                     "segments": segments,
                     "language_routing": diagnostics,
                     "transcription_method": ("Adaptive Indonesian/English per speech region"
@@ -260,6 +294,7 @@ def transcribe_project(project_id: str, anchor: tuple[float, float] | None = Non
 
             language_counts = Counter(segment["language"] for segment in data["segments"])
             if not language_counts:
+                empty_output = True
                 raise RuntimeError("Tidak ada ucapan yang dikenali. Periksa audio atau rentang contoh.")
             detected_languages = sorted(language_counts)
             overall_language = detected_languages[0] if len(detected_languages) == 1 else "mixed"
@@ -268,7 +303,11 @@ def transcribe_project(project_id: str, anchor: tuple[float, float] | None = Non
                 language_segment_counts=dict(language_counts), language_probability=None,
             )
             transcript_path = Path(project.video_path).parent / filename
-            transcript_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            target = transcript_path.with_suffix(".json.tmp") if checkpoint else transcript_path
+            target.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            if checkpoint:
+                target.replace(transcript_path)
+                checkpoints.discard(db, project)
 
             project.transcript_path = str(transcript_path)
             project.transcription_language = overall_language
@@ -277,12 +316,19 @@ def transcribe_project(project_id: str, anchor: tuple[float, float] | None = Non
 
             db.commit()
 
+        except checkpoints.Paused:
+            db.rollback()
+            project.status = "transcription_paused"
+            project.transcription_progress.pause_requested = False
+            db.commit()
         except Exception as exc:
             db.rollback()
 
             failed = db.get(Project, project_id)
 
             if failed is not None:
+                if empty_output and checkpoint:
+                    checkpoints.discard(db, failed)
                 failed.status = "transcription_failed"
                 failed.transcription_error = str(exc)[:1000]
                 db.commit()

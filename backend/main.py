@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -12,15 +13,16 @@ from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Uplo
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
-from sqlalchemy import create_engine, delete, inspect, select
+from sqlalchemy import create_engine, delete, inspect, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 import adaptive_vocabulary as dictionary
 import dialogue_review as review
 import highlights
 import subtitles
+import transcription_checkpoint as checkpoints
 import vertical
-from database_models import Base, HighlightSelection, Project
+from database_models import Base, HighlightSelection, Project, TranscriptionJob
 from video_service import save_upload
 
 load_dotenv()
@@ -82,6 +84,14 @@ class HighlightChoice(BaseModel):
     clip_ids: list[str] = Field(max_length=highlights.MAX_CLIPS)
 
 
+class ProgressRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    mode: str
+    percent: int
+    completed: int
+    pause_requested: bool
+
+
 class ProjectRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -94,12 +104,21 @@ class ProjectRead(BaseModel):
     video_size_bytes: int | None
     transcription_language: str | None
     transcription_error: str | None
+    transcription_progress: ProgressRead | None
     dictionary_enabled: bool
     created_at: datetime
     updated_at: datetime
 
 
+@asynccontextmanager
+async def lifespan(app):
+    with SessionLocal.begin() as db:
+        checkpoints.recover_interrupted(db)
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title=APP_NAME,
     description="Local-first workspace for creating short clips from authorized video files.",
     version="0.3.0",
@@ -165,6 +184,7 @@ async def upload_project_video(
         raise HTTPException(status_code=409, detail="Tunggu transkripsi selesai sebelum mengganti video.")
     saved_path, original_name, duration, size = await save_upload(file, project_id)
     old_path = Path(project.video_path) if project.video_path else None
+    checkpoints.discard(db, project)
     project.video_path = str(saved_path)
     project.transcript_path = None
     project.transcription_language = None
@@ -180,7 +200,7 @@ async def upload_project_video(
     if old_path and old_path != saved_path:
         old_path.unlink(missing_ok=True)
     if old_path:
-        for filename in ("transcript.json", "transcript_streamer.json", *review.REVIEW_FILES):
+        for filename in ("transcript.json", "transcript.json.tmp", "transcript_streamer.json", *review.REVIEW_FILES):
             (old_path.parent / filename).unlink(missing_ok=True)
     return project
 
@@ -190,7 +210,8 @@ def start_transcription(
     project_id: str,
     background_tasks: BackgroundTasks,
     anchor: StreamerAnchor | None = None,
-    language_mode: Literal["adaptive", "dual"] = "adaptive",
+    language_mode: Literal["adaptive", "dual"] | None = None,
+    resume: bool = False,
     db: Session = Depends(get_db),
 ):
     project = db.get(Project, project_id)
@@ -212,8 +233,27 @@ def start_transcription(
             raise HTTPException(status_code=503, detail="Siapkan .venv-diarization untuk Fokus streamer.")
 
     learned_terms = dictionary.hints(db, project)
-    # Allow reruns so users can regenerate a transcript after changing language/model settings.
-    project.status = "transcribing"
+    job = project.transcription_progress
+    if resume:
+        if anchor or not job or project.status not in ("transcription_paused", "transcription_failed"):
+            raise HTTPException(409, "Tidak ada transkripsi yang dapat dilanjutkan.")
+        language_mode = language_mode or job.mode
+        if job.signature != checkpoints.signature(project, language_mode, learned_terms):
+            raise HTTPException(409, checkpoints.MISMATCH)
+    language_mode = language_mode or "adaptive"
+    claimed = db.execute(update(Project).where(Project.id == project_id, Project.status == project.status)
+                         .values(status="transcribing"))
+    if not claimed.rowcount:
+        raise HTTPException(409, "Status proyek berubah. Muat ulang proyek.")
+    if resume:
+        job.pause_requested = False
+    else:
+        checkpoints.discard(db, project)
+        if anchor is None:
+            project.transcription_progress = TranscriptionJob(
+                mode=language_mode, signature=checkpoints.signature(project, language_mode, learned_terms),
+                total_samples=(project.video_duration_seconds or 0) * checkpoints.RATE,
+            )
     project.transcription_error = None
     db.commit()
     db.refresh(project)
@@ -222,6 +262,18 @@ def start_transcription(
     background_tasks.add_task(transcribe_project, project_id, interval, learned_terms=learned_terms,
                               language_mode=language_mode if interval is None else "dual")
     return project
+
+
+@app.post("/api/v1/projects/{project_id}/transcribe/pause", status_code=202)
+def pause_transcription(project_id: str, db: Session = Depends(get_db)):
+    project = db.get(Project, project_id)
+    if not project:
+        raise HTTPException(404, "Proyek tidak ditemukan.")
+    if project.status != "transcribing" or not project.transcription_progress:
+        raise HTTPException(409, "Tidak ada transkripsi standar yang sedang berjalan.")
+    project.transcription_progress.pause_requested = True
+    db.commit()
+    return {"pause_requested": True}
 
 
 @app.get("/api/v1/projects/{project_id}/transcript")
@@ -362,6 +414,7 @@ def save_dialogue(project_id: str, change: review.Correction, db: Session = Depe
             raise HTTPException(409, "Proyek berubah. Muat pratinjau baru.")
         previous = next((s["text"] for s in original["segments"] if s["id"] == change.segment_id), "")
         dictionary.learn(db, project, change, previous)
+        checkpoints.discard(db, project)
         # Write the inactive copy. A failed write or commit leaves the current JSON intact.
         folder = Path(project.video_path).parent
         path = next(folder / name for name in review.REVIEW_FILES
@@ -424,6 +477,7 @@ def delete_project(project_id: str, db: Session = Depends(get_db)):
         import shutil
         shutil.rmtree(Path(project.video_path).parent, ignore_errors=True)
     dictionary.forget(db, project_id)
+    checkpoints.discard(db, project)
     db.execute(delete(HighlightSelection).filter_by(project_id=project_id))
     db.delete(project)
     db.commit()

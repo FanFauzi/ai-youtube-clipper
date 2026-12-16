@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -27,9 +27,39 @@ class Project(Base):
     transcript_path: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     transcription_language: Mapped[str | None] = mapped_column(String(20), nullable=True)
     transcription_error: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    transcription_progress: Mapped[TranscriptionJob | None] = relationship(
+        lazy="selectin", cascade="all, delete-orphan")
     dictionary_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class TranscriptionJob(Base):
+    __tablename__ = "transcription_jobs"
+
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    mode: Mapped[str] = mapped_column(String(12))
+    signature: Mapped[str] = mapped_column(String(64))
+    total_samples: Mapped[int] = mapped_column(Integer)
+    processed: Mapped[int] = mapped_column(default=0)
+    completed: Mapped[int] = mapped_column(default=0)
+    window_start: Mapped[int] = mapped_column(default=0)
+    window_done: Mapped[int] = mapped_column(default=0)
+    window_hash: Mapped[str | None] = mapped_column(String(64))
+    stats: Mapped[dict] = mapped_column(JSON, default=dict)
+    pause_requested: Mapped[bool] = mapped_column(default=False)
+
+    @property
+    def percent(self):
+        return min(99, self.processed * 100 // max(1, self.total_samples))
+
+
+class TranscriptionPart(Base):
+    __tablename__ = "transcription_parts"
+
+    project_id: Mapped[str] = mapped_column(ForeignKey("transcription_jobs.project_id"), primary_key=True)
+    ordinal: Mapped[int] = mapped_column(primary_key=True)
+    segments: Mapped[list] = mapped_column(JSON)
 
 
 class HighlightSelection(Base):
