@@ -1,11 +1,11 @@
 # AI YouTube Video Clipper
 
-Aplikasi lokal untuk meninjau video milik sendiri atau video yang pengguna berhak proses. Unggah video, buat transkrip, koreksi dialog, simpan pilihan highlight dan unduh subtitle. Ekspor video vertikal masih dalam rencana pengembangan.
+Aplikasi lokal untuk meninjau video milik sendiri atau video yang pengguna berhak proses. Unggah video, buat transkrip, koreksi dialog, simpan pilihan highlight, lalu ekspor MP4 vertikal dengan subtitle.
 
 ## Prasyarat
 - Python 3.11 atau lebih baru
 - Node.js 20.19+ atau 22.12+
-- FFmpeg + FFprobe
+- FFmpeg dengan libx264, AAC dan filter subtitles, serta FFprobe
 
 ## Instal FFmpeg di Windows
 ```powershell
@@ -53,6 +53,9 @@ Setelah transkripsi selesai, pilih **Cari highlight** untuk meninjau hingga lima
 
 ## Subtitle otomatis
 Di **Cari highlight**, centang cuplikan dan klik **Simpan pilihan**. Buka **Pratinjau** untuk memutar video dengan subtitle. Tombol **SRT** dan **VTT** mengunduh subtitle dengan waktu relatif terhadap awal cuplikan. Simak [cara sinkronisasi dan batas akurasinya](backend/SUBTITLES.md).
+
+## Video vertikal 9:16
+Pada highlight yang sudah disimpan, klik **Atur video 9:16 dan render MP4**. Pilih **Vertikal** untuk mengikuti wajah atau gerakan, atau **Gaming** untuk menempatkan kamera di atas gameplay. Tinjau posisi, atur subtitle, klik **Render MP4**, lalu **Unduh MP4**. Hasilnya berukuran 720 × 1280 pada 30 fps. Baca [panduan crop dan render](backend/VERTICAL_RENDER.md) untuk pengaturan manual dan batasan pelacakan.
 
 ## Kamus adaptif
 Saat menyunting draf di **Pulihkan dialog**, centang kata yang perlu diingat. Whisper akan memakai hingga enam istilah sebagai petunjuk pada transkripsi berikutnya. Secara bawaan, istilah hanya berlaku di proyek yang sama. Buka **Kamus adaptif** untuk melihat, melupakan, atau menonaktifkan istilah. Lihat [cara kerja dan hasil uji](backend/ADAPTIVE_VOCABULARY.md).

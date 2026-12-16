@@ -6,3 +6,4 @@ python-multipart>=0.0.9
 python-dotenv>=1.0,<2.0
 faster-whisper>=1.1,<2.0
 av>=18.1.1,<19
+opencv-python-headless>=4.13,<5

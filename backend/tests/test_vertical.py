@@ -1,0 +1,152 @@
+import json
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import cv2
+import numpy as np
+from fastapi import HTTPException
+from pydantic import ValidationError
+
+import vertical as video
+
+
+class CameraTests(unittest.TestCase):
+    def test_reject_non_finite_unknown_options_and_injected_filters(self):
+        for fields in ({"layout": "gaming;scale"}, {"zoom": .1}, {"x": 1.5}, {"game_x": -1},
+                       {"y": float("nan")}, {"filter": "untrusted"}):
+            with self.assertRaises(ValidationError):
+                video.Settings(**fields)
+
+    def test_motion_contrast_and_blank_fallback(self):
+        frame = np.zeros((240, 420), np.uint8)
+        point, prev = video._subject(frame, None)
+        self.assertIsNone(point)
+        frame[70:110, 320:360] = 255
+        point, _ = video._subject(frame, prev)
+        self.assertAlmostEqual(point[0], 340 / 420, delta=.02)
+        self.assertAlmostEqual(point[1], 90 / 240, delta=.02)
+
+    def test_hold_missing_and_suppress_spikes(self):
+        center = (.5, .5)
+        self.assertEqual(video._smooth([None, center, (.2, .4), center, None]), (center,) * 5)
+        camera = video.Camera("face", ((.2, .4), (.6, .4)), 1)
+        self.assertEqual(camera.at(0), [.2, .4])
+        self.assertEqual(camera.at(1), [.4, .4])
+        self.assertEqual(camera.at(3), [.6, .4])
+
+    @patch("vertical._frames")
+    @patch("cv2.CascadeClassifier")
+    def test_consistent_face_wins_over_activity_and_analysis_is_cached(self, detector, frames):
+        self.addCleanup(video.analyze.cache_clear)
+        detector.return_value.empty.return_value = False
+        frames.return_value = [np.zeros((240, 420), np.uint8)] * 4
+        detector.return_value.detectMultiScale.return_value = [(300, 36, 42, 42)]
+        clip = dict(start=2, end=6)
+        portrait = video.camera_for("sample", "revision", clip, video.Settings())
+        gaming = video.camera_for("sample", "revision", clip, video.Settings(layout="gaming"))
+        self.assertEqual(portrait.kind, "face")
+        self.assertAlmostEqual(portrait.positions[0][0], 321 / 420)
+        self.assertEqual(portrait.zoom, 1)
+        self.assertGreater(gaming.zoom, 2)
+        self.assertEqual(frames.call_count, 1)
+        video.camera_for("sample", "changed", clip, video.Settings())
+        self.assertEqual(frames.call_count, 2)
+
+    @patch("vertical.analyze")
+    def test_manual_bypasses_detection_and_gaming_uses_fallback(self, analyze):
+        clip = dict(start=40, end=65)
+        result = video.camera_for("video", "rev", clip, video.Settings(auto=False, x=.8, y=.1, zoom=4))
+        self.assertEqual(result, video.Camera("manual", ((.8, .1),), 4))
+        analyze.assert_not_called()
+        analyze.return_value = video.Camera("activity", ((.7, .1),), 1)
+        self.assertEqual(video.camera_for("video", "rev", clip, video.Settings(layout="gaming")).kind,
+                         "corner")
+
+    def test_preview_outside_clip_is_rejected(self):
+        for offset in (-1, 25, float("nan")):
+            with self.assertRaises(HTTPException) as caught:
+                video.produce("video", "rev", dict(start=40, end=65), [], video.Settings(), offset)
+            self.assertEqual(caught.exception.status_code, 422)
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
+class RenderTests(unittest.TestCase):
+    def test_moving_target_stays_in_view_with_no_audio(self):
+        self.addCleanup(video.analyze.cache_clear)
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "motion.mp4"
+            subprocess.run([
+                "ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
+                "color=black:s=640x360:r=10:d=6[base];color=white:s=80x80:r=10:d=6[marker];"
+                "[base][marker]overlay=x=100+60*t:y=140",
+                "-c:v", "libx264", "-preset", "ultrafast", str(source),
+            ], check=True)
+            camera, mp4 = video.produce(source, "rev", dict(start=0, end=6), [],
+                                        video.Settings(burn=False))
+            self.assertEqual(camera.kind, "activity")
+            self.assertGreater(camera.at(5.5)[0] - camera.at(.5)[0], .3)
+            output = Path(directory) / "follow.mp4"
+            output.write_bytes(mp4)
+            decoder = cv2.VideoCapture(str(output))
+            try:
+                for index in (15, 75, 135, 165):
+                    decoder.set(cv2.CAP_PROP_POS_FRAMES, index)
+                    ok, frame = decoder.read()
+                    self.assertTrue(ok)
+                    # A static center crop loses the marker at both ends.
+                    self.assertGreater(np.count_nonzero(frame[:, :, 0] > 180), 65000)
+            finally:
+                decoder.release()
+
+    def test_render_timing_audio_burn_and_camera_placement(self):
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "source test.mp4"
+            subprocess.run([
+                "ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
+                "color=c=black:s=640x360:r=30:d=4,drawbox=x=450:y=55:w=60:h=60:c=red:t=fill",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=4",
+                "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", str(source),
+            ], check=True)
+            clip = dict(start=1, end=3)
+            rows = [dict(start=2, end=3, text="Subtitle pengujian")]
+            config = video.Settings(auto=False, x=.75)
+            args = (source, "rev", clip, rows, config)
+            _, jpeg = video.produce(*args, preview_at=1.25)
+            preview = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+            self.assertEqual(preview.shape, (1280, 720, 3))
+            self.assertGreater(int(preview[300, 360, 2]), 180)
+            self.assertGreater(preview[900:, :, 0].max(), 170)
+
+            _, mp4 = video.produce(*args)
+            result = Path(directory) / "output.mp4"
+            result.write_bytes(mp4)
+            info = json.loads(subprocess.check_output([
+                "ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(result),
+            ]))
+            image, audio = info["streams"]
+            self.assertEqual((image["width"], image["height"], image["codec_name"], image["pix_fmt"]),
+                             (720, 1280, "h264", "yuv420p"))
+            self.assertEqual(audio["codec_name"], "aac")
+            self.assertAlmostEqual(float(info["format"]["duration"]), 2, delta=.06)
+            decoder = cv2.VideoCapture(str(result))
+            try:
+                for frame_index, visible in ((12, False), (42, True)):
+                    decoder.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
+                    ok, frame = decoder.read()
+                    self.assertTrue(ok)
+                    self.assertEqual(frame[900:, :, 0].max() > 170, visible)
+            finally:
+                decoder.release()
+
+            for full in (False, True):
+                gaming = video.Settings(layout="gaming", auto=False, x=.75, y=.24,
+                                        zoom=3, burn=False, full_game=full)
+                _, jpeg = video.produce(source, "rev", clip, rows, gaming, preview_at=1.25)
+                frame = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+                self.assertEqual(frame.shape, (1280, 720, 3))
+                self.assertGreater(int(frame[200, 360, 2]), 180)
+                self.assertLess(frame[900:, :, 0].max(), 100)

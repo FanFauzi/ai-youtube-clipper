@@ -72,6 +72,34 @@ class HighlightTests(ProjectTestCase):
             project.transcript_path = str(self.file)
             project.status = "transcribed"
 
+    @patch("vertical.produce")
+    def test_vertical_preview_and_export_require_current_saved_clip(self, produce):
+        from vertical import Camera
+
+        listing = self.client.get(self.url).json()
+        clip = listing["clips"][0]
+        params = dict(revision=listing["revision"])
+        url = f"{self.url}/{clip['id']}/vertical/"
+        self.assertEqual(self.client.post(url + "render", params=params, json={}).status_code, 409)
+        produce.assert_not_called()
+        self.client.put(self.url, json=dict(**params, clip_ids=[clip["id"]]))
+        produce.return_value = Camera("manual", ((.2, .8),), 2), b"picture"
+        response = self.client.post(url + "preview", params=dict(**params, at=1.5), json={"auto": False})
+        self.assertEqual(response.json()["position"], [.2, .8])
+        self.assertEqual(base64.b64decode(response.json()["image"]), b"picture")
+        self.assertEqual(produce.call_args.kwargs["preview_at"], 1.5)
+        self.assertEqual(produce.call_args.args[2], clip)
+        self.assertEqual(produce.call_args.args[3], self.data["segments"])
+        response = self.client.post(url + "render", params=params, json={"layout": "gaming"})
+        self.assertEqual(response.headers["content-type"], "video/mp4")
+        self.assertIn("gaming.mp4", response.headers["content-disposition"])
+        self.assertIsNone(produce.call_args.kwargs["preview_at"])
+        with review.exclusive():
+            self.assertEqual(self.client.post(url + "render", params=params, json={}).status_code, 409)
+        self.file.write_text(json.dumps(dict(self.data, changed=True)))
+        self.assertEqual(self.client.post(url + "render", params=params, json={}).status_code, 409)
+        self.assertEqual(produce.call_count, 2)
+
     def test_subtitles_are_bound_to_saved_highlights_and_media_revision(self):
         listing = self.client.get(self.url).json()
         first, second = [c["id"] for c in listing["clips"]]

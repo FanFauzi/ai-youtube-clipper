@@ -9,7 +9,7 @@
 3. Klik **SRT** atau **VTT** di bawah cuplikan untuk mengunduh satu berkas UTF-8. Pasangkan berkas dengan video yang dipotong tepat pada rentang highlight. Contohnya, ucapan pada detik 47 di highlight detik 40–67 muncul pada detik 7 di berkas unduhan. Jeda di awal klip tetap dipertahankan jika kata pertama dimulai setelah awal klip.
 4. Untuk membetulkan teks, gunakan [Pulihkan dialog](DIALOGUE_REVIEW.md) lalu pilih dan simpan ulang highlight. Jika transkrip atau video berubah, aplikasi menolak permintaan dari daftar versi lama. Berkas yang sudah diunduh perlu diunduh kembali.
 
-Pratinjau menggunakan jalur subtitle WebVTT bawaan browser. Subtitle bisa dimatikan dan tidak mengubah berkas video asli. Pembuatan MP4 dengan teks permanen masih dalam rencana.
+Pratinjau menggunakan jalur subtitle WebVTT bawaan browser. Subtitle bisa dimatikan dan tidak mengubah berkas video asli. Untuk menghasilkan MP4 dengan teks permanen, aktifkan **Tanam subtitle di video** pada [pengaturan 9:16](VERTICAL_RENDER.md).
 
 ## Waktu dan keterbacaan
 

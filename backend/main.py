@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import os
 from datetime import datetime
@@ -18,6 +19,7 @@ import adaptive_vocabulary as dictionary
 import dialogue_review as review
 import highlights
 import subtitles
+import vertical
 from database_models import Base, HighlightSelection, Project
 from video_service import save_upload
 
@@ -281,17 +283,42 @@ def highlight_video(project_id: str, revision: str, db: Session = Depends(get_db
                                                      "X-Content-Type-Options": "nosniff"})
 
 
-@app.get("/api/v1/projects/{project_id}/highlights/{clip_id}/subtitles.{extension}")
-def highlight_subtitles(project_id: str, clip_id: str, extension: Literal["srt", "vtt"],
-                        revision: str, timeline: Literal["clip", "source"] = "clip",
-                        db: Session = Depends(get_db)):
-    data, current = highlight_source(db.get(Project, project_id), revision)
+def saved_highlight(db, project_id, clip_id, revision):
+    project = db.get(Project, project_id)
+    data, current = highlight_source(project, revision)
     selection = db.get(HighlightSelection, project_id)
     if not selection or selection.revision != current or clip_id not in selection.clip_ids:
         raise HTTPException(409, "Simpan pilihan highlight ini terlebih dahulu.")
     clip = next((c for c in highlights.candidates(data) if c["id"] == clip_id), None)
     if clip is None:
         raise HTTPException(409, "Highlight berubah. Pilih ulang cuplikan.")
+    return project.video_path, data, clip
+
+
+@app.post("/api/v1/projects/{project_id}/highlights/{clip_id}/vertical/{action}")
+def vertical_highlight(project_id: str, clip_id: str, action: Literal["preview", "render"],
+                       revision: str, settings: vertical.Settings, at: float = 0,
+                       db: Session = Depends(get_db)):
+    with review.exclusive():
+        path, data, clip = saved_highlight(db, project_id, clip_id, revision)
+        db.close()
+        camera, output = vertical.produce(path, revision, clip, data["segments"], settings,
+                                          preview_at=at if action == "preview" else None)
+        saved_highlight(db, project_id, clip_id, revision)
+    if action == "preview":
+        return dict(image=base64.b64encode(output).decode("ascii"), kind=camera.kind,
+                    position=camera.at(at), zoom=round(camera.zoom, 2))
+    return Response(content=output, media_type="video/mp4", headers={
+        "Content-Disposition": f'attachment; filename="highlight-{clip_id}-{settings.layout}.mp4"',
+        "Cache-Control": "private, no-store",
+    })
+
+
+@app.get("/api/v1/projects/{project_id}/highlights/{clip_id}/subtitles.{extension}")
+def highlight_subtitles(project_id: str, clip_id: str, extension: Literal["srt", "vtt"],
+                        revision: str, timeline: Literal["clip", "source"] = "clip",
+                        db: Session = Depends(get_db)):
+    _, data, clip = saved_highlight(db, project_id, clip_id, revision)
     items = subtitles.cues(data["segments"], clip)
     if not items:
         raise HTTPException(409, "Tidak ada teks dalam rentang ini.")

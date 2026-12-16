@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import axios from 'axios'
+import VerticalEditor from './VerticalEditor'
 
 function time(seconds) {
   const tenths = Math.round(seconds * 10)
@@ -137,7 +138,7 @@ export default function Highlights({ url }) {
           </div>
           {busy === 'rank' && <p role="status">Qwen sedang membaca cuplikan di perangkat ini. Bisa memakan waktu hingga dua menit.</p>}
           {data.method === 'fallback' && <p role="status">Ollama belum siap atau jawabannya tidak valid. Urutan awal tetap tersedia.</p>}
-          <p>Centang cuplikan lalu klik Simpan pilihan untuk mengaktifkan subtitle. Gunakan kontrol CC di pemutar untuk menyembunyikannya. Waktu frasa diperkirakan jika waktu kata tidak tersedia.</p>
+          <p>Centang cuplikan lalu klik Simpan pilihan untuk mengaktifkan subtitle dan render 9:16. Kontrol CC menyembunyikan subtitle di pratinjau asli. Waktu frasa diperkirakan jika waktu kata tidak tersedia.</p>
           {data.clips.map(clip => {
             const subtitles = data.selected.includes(clip.id) ? `${url}/${clip.id}/subtitles` : null
             return (
@@ -160,6 +161,8 @@ export default function Highlights({ url }) {
                   trackSrc={subtitles && `${subtitles}.vtt?revision=${data.revision}&timeline=source`} />}
                 <p>{clip.text}</p>
                 {subtitles && <SubtitleDownloads url={subtitles} revision={data.revision} clip={clip} />}
+                {subtitles && <VerticalEditor url={`${url}/${clip.id}/vertical`} revision={data.revision} clip={clip}
+                  blocked={!!busy} onProcessing={setBusy} />}
               </div>
             )
           })}
