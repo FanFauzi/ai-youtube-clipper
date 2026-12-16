@@ -68,6 +68,11 @@ def run(source, folder):
             file = folder / f"result-{row['rank']}.mp4"
             file.with_suffix(".srt").write_text(captions, encoding="utf-8")
             print(row["potential"].get("events"))
+            story = row["story"]
+            print("Story", story)
+            clip = next(c for c in listing["clips"] if c["id"] == row["clip_id"])
+            assert story == clip["story"]
+            assert all(row["start"] <= beat["at"] < row["end"] for beat in story["beats"])
             file.write_bytes(client.get(result + "/video").raise_for_status().content)
             report = json.loads(subprocess.check_output([
                 "ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height,avg_frame_rate,duration",

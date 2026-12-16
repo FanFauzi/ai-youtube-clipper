@@ -101,6 +101,7 @@ class AutomaticClipTests(ProjectTestCase):
         self.render.assert_not_called()
         after = self.client.get(url).raise_for_status().json()
         self.assertEqual(after["selected"], [choice])
+        self.assertIn("story", next(c for c in after["clips"] if c["id"] == choice))
         self.assertEqual(after["method"], "multimodal")
         clip = next(c for c in after["clips"] if c["start"] == 0)
         self.assertEqual(clip["potential"]["events"][0]["at"], 7)
@@ -120,6 +121,25 @@ class AutomaticClipTests(ProjectTestCase):
         job, = self.jobs("render")
         self.assertEqual(job["clip_id"], "45000-75000")
         self.assertEqual([e["points"] for e in job["potential"]["events"]], [10, 5])
+
+    def test_story_boundaries_match_render_and_cached_preview(self):
+        from test_story import source
+        self.data = source()
+        for k, segment in enumerate(self.data["segments"]):
+            segment.update(id=k, language="id")
+        arc = dict(setup=1, conflict=3, climax=5, ending=6)
+        with patch.dict("os.environ", CLIP_CONTEXT_AI="1"), patch("highlights._generate", return_value=arc) as model:
+            self.upload(auto_clips_count=1).raise_for_status()
+            job, = self.jobs("render")
+            clips = self.client.get(self.base + "/highlights").raise_for_status().json()["clips"]
+            model.assert_called_once()
+        self.assertEqual((job["start"], job["end"]), (0, 36))
+        self.assertEqual(job["story"]["method"], "qwen")
+        self.assertEqual(job["story"], clips[0]["story"])
+        self.assertEqual(job["story"], self.render.call_args.args[2]["story"])
+        srt = self.client.get(f"{self.queue}/{job['id']}/subtitles.srt").raise_for_status().text
+        self.assertIn("hadiah", srt)
+        self.assertNotIn("sarapan", srt)
 
     def test_invalid_requests_do_not_start_work(self):
         for config in ({"auto_clips_count": -1}, {"auto_clips_count": 6}, {"layout": "bad"}):

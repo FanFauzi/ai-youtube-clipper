@@ -51,12 +51,12 @@ def select_clips(factory, item_id):
         keep = saved.clip_ids if manual and saved and saved.revision == revision else []
     pinned = [c for c in highlights.candidates(data) if c["id"] in keep] if keep else []
     data.pop("_ranked", None)
-    with _TRANSCRIPTION_LOCK:
-        scan = moments.scan(video, data["duration"])
-    timeline = moments.Timeline(scan) if scan["events"] else None
     for clip in pinned:
         clip["reasons"] = ["Pilihan tersimpan"]
-    candidates = highlights.candidates(data, timeline, pinned)
+    with _TRANSCRIPTION_LOCK:
+        scan = moments.scan(video, data["duration"])
+        timeline = moments.Timeline(scan) if scan["events"] else None
+        candidates = highlights.candidates(data, timeline, pinned, contextual=True)
     compact = [{k: v for k, v in clip.items() if k != "text"} for clip in candidates]
 
     with factory.begin() as db:
@@ -70,9 +70,8 @@ def select_clips(factory, item_id):
         if manual:
             return
         config = Settings(**item.options["automatic"])
-        ranked = sorted(candidates,
-                        key=lambda c: (-c["potential"]["score"], c["start"]))
-        clips = [c for c in ranked if subtitles.cues(data["segments"], c)][:config.count]
+        # Story completeness is already included in the ordering, separately from viral potential.
+        clips = [c for c in candidates if subtitles.cues(data["segments"], c)][:config.count]
         if clips:
             db.merge(HighlightSelection(project_id=project.id, revision=revision,
                                         clip_ids=[clip["id"] for clip in clips]))
@@ -80,6 +79,6 @@ def select_clips(factory, item_id):
         for rank, clip in enumerate(clips, 1):
             options = dict(clip_id=clip["id"], revision=revision, settings=settings.model_dump(),
                            batch=item.id, rank=rank, potential=clip["potential"],
-                           start=clip["start"], end=clip["end"])
+                           story=clip["story"], start=clip["start"], end=clip["end"])
             job_queue.enqueue(db, project, "render", options, clip["end"] - clip["start"])
         item.options = dict(item.options, found=len(clips))

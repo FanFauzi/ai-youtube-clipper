@@ -12,7 +12,7 @@
 
 Tabel SQLite `highlight_selections` menyimpan ID proyek, versi sumber dan ID rentang yang dipilih. Buka ulang panel untuk melihat centang tersimpan. Pengurutan Qwen hanya berlaku selama panel terbuka. Perubahan video atau isi transkrip membuat pilihan lama tidak berlaku lagi. Perubahan pengaturan kamus saja tidak memengaruhi pilihan. Setelah menyimpan, [subtitle otomatis](SUBTITLES.md) tersedia di pratinjau dan dapat diunduh untuk setiap cuplikan.
 
-Untuk mencari momen dengan reaksi kuat, pilih **Analisis audio dan video**. Analisis berjalan melalui antrean, mempertahankan pilihan tersimpan dan tidak memulai render. Klik waktu pada rincian skor untuk mendengar konteksnya. [Panduan multimodal](MULTIMODAL.md) menjelaskan pemasangan model dan ambang deteksi.
+Untuk memeriksa keutuhan cerita dan mencari momen dengan reaksi kuat, pilih **Analisis alur, audio dan video**. Analisis berjalan melalui antrean, mempertahankan pilihan tersimpan dan tidak memulai render. Klik waktu di [alur cerita](STORY.md) atau rincian skor untuk mendengar konteksnya. [Panduan multimodal](MULTIMODAL.md) menjelaskan pemasangan model dan ambang deteksi.
 
 ## Cara memilih cuplikan
 

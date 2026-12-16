@@ -287,6 +287,7 @@ def snapshot(db):
                          automatic=item.options.get("automatic"), found=item.options.get("found"),
                          batch=item.options.get("batch"), rank=item.options.get("rank"),
                          potential=item.options.get("potential"), camera=item.options.get("camera"),
+                         story=item.options.get("story"),
                          start=item.options.get("start"), end=item.options.get("end"),
                          download=item.state == "done" and item.kind == "render"))
     process = psutil.Process()

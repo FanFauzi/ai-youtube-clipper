@@ -47,7 +47,12 @@ Untuk video yang sudah ada, klik **Buat klip otomatis**. Transkrip aktif dan kor
 ## Analisis multimodal
 Seleksi otomatis memadukan transkrip, intensitas suara dan pergantian adegan. Untuk mengaktifkan juga indikasi tawa, teriakan dan perubahan ekspresi wajah, jalankan `python media_models.py` sekali dari folder `backend` dengan lingkungan Python proyek aktif. Unduhan sekitar 21 MB. Setelah itu pemrosesan berjalan lokal.
 
-Di **Cari highlight**, pilih **Analisis audio dan video** untuk meninjau kandidat tanpa merender. Buka **Potensi viral** lalu klik waktu untuk memeriksa sinyal di video. Skor membantu membandingkan momen pada satu rekaman. Lihat [bobot, keterbatasan dan hasil uji](backend/MULTIMODAL.md).
+Di **Cari highlight**, pilih **Analisis alur, audio dan video** untuk meninjau kandidat tanpa merender. Buka **Potensi viral** lalu klik waktu untuk memeriksa sinyal di video. Skor membantu membandingkan momen pada satu rekaman. Lihat [bobot, keterbatasan dan hasil uji](backend/MULTIMODAL.md).
+
+## Klip berdasarkan alur cerita
+Saat seleksi berjalan di antrean, aplikasi memeriksa percakapan sebelum dan setelah momen menarik. Aplikasi mencoba menyertakan pembukaan, konflik, klimaks, dan penutup dalam 20–60 detik. Klik penanda **Alur cerita** di cuplikan atau MP4 untuk memeriksa waktunya. Jika penutup belum teridentifikasi, periksa akhir klip sebelum publikasi.
+
+Untuk bantuan AI, jalankan Ollama dengan model `qwen2.5:1.5b` di komputer yang sama. Saat model tidak tersedia, penilaian tetap berjalan memakai aturan dialog dan sinyal multimodal. Gunakan `CLIP_CONTEXT_AI=0` di `backend/.env` untuk mematikan permintaan konteks otomatis ke Ollama. Lihat [cara pemilihan dan pengujian alur cerita](backend/STORY.md).
 
 ## Antrean pekerjaan
 Klik **Antrekan … video baru · Adaptif** untuk memproses semua video yang baru diunggah, atau mulai dari tiap kartu proyek. Transkripsi, Fokus streamer dan render MP4 berjalan bergantian sesuai urutan masuk. Di **Pengaturan CPU dan RAM**, pilih 1–4 thread per tahap dan batas minimum RAM tersedia sebelum pekerjaan berikutnya dimulai. Pengguna versi sebelumnya perlu memperbarui dependensi dari `backend/requirements.txt` untuk memasang `psutil`.

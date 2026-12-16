@@ -1,11 +1,12 @@
-"""Find complete excerpts in the active transcript. Only the order can come from Ollama."""
+"""Find excerpts at verified transcript boundaries, optionally using local story cues."""
 
 import json
 import math
 import re
-from itertools import chain
 from http.client import HTTPException
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+import story
 
 MAX_CLIPS = 5
 MODEL = "qwen2.5:1.5b"
@@ -36,7 +37,7 @@ def _groups(segments, duration):
     return groups
 
 
-def _windows(groups, timeline=None):
+def _windows(groups, timeline=None, contextual=False):
     for i, first in enumerate(groups):
         start = end = first["start"]
         lines, tokens, seen = [], [], set()
@@ -67,6 +68,8 @@ def _windows(groups, timeline=None):
                 reasons.append("Perubahan cerita")
             if "!" in text or seen & REACTIONS:
                 reasons.append("Reaksi")
+            if contextual and not reasons and story.ENDING.search(text.casefold()):
+                reasons.append("Penutup cerita")
             closed = text.endswith((".", "!", "?", "…"))
             signals = timeline.peak(start / 1000, end / 1000) if timeline else {}
             vocal = max((signals.get(k, (0,))[0] for k in ("laugh", "shout")))
@@ -84,9 +87,10 @@ def _windows(groups, timeline=None):
                 score += .5
             if j + 1 == len(groups) or groups[j + 1]["start"] - end >= 500:
                 score += .5
-            if timeline:
+            if timeline or contextual:
                 text_score = _dialogue(text, tokens, seen, length / 1000, speech / length)
-                score = timeline.combine(text_score, signals)["score"] + score / 20
+                base = timeline.combine(text_score, signals) if timeline else text_score
+                score = base["score"] + score / 20
             # Keep only indices for overlapping windows on long streams.
             yield score, i, j, reasons, reviewed
 
@@ -122,23 +126,43 @@ def potential(clip, segments):
     return _dialogue(clip["text"], words, set(words), duration, covered / duration)
 
 
-def _ranked(groups, timeline):
-    for _, i, j, reasons, reviewed in sorted(_windows(groups, timeline), key=lambda row: -row[0]):
+def _ranked(groups, timeline, contextual, pinned):
+    windows = sorted(_windows(groups, timeline, contextual), key=lambda row: -row[0])
+    if contextual:
+        context = story.Context(groups, timeline, windows)
+        if pinned:
+            starts = {ms: k for k, ms in enumerate(context.starts)}
+            ends = {ms: k for k, ms in enumerate(context.ends)}
+            for clip in pinned:
+                i, j = starts[round(clip["start"] * 1000)], ends[round(clip["end"] * 1000)]
+                clip["story"] = context.assess(i, j, describe=True)
+        for index, (score, i, j, reasons, reviewed) in enumerate(windows):
+            adjustment = context.assess(i, j)
+            windows[index] = (score + adjustment if adjustment is not None else -math.inf,
+                              i, j, reasons, reviewed)
+        windows.sort(key=lambda row: -row[0])
+    yield from pinned
+    for score, i, j, reasons, reviewed in windows:
+        if score == -math.inf:
+            break
         start, end = groups[i]["start"], groups[j]["end"]
-        yield dict(id=f"{start}-{end}", start=start / 1000, end=end / 1000,
-                   text=" ".join(line for group in groups[i:j+1] for line in group["lines"]),
-                   reasons=reasons or ["Uraian dengan akhir kalimat"], reviewed=reviewed)
+        clip = dict(id=f"{start}-{end}", start=start / 1000, end=end / 1000,
+                    text=" ".join(line for group in groups[i:j+1] for line in group["lines"]),
+                    reasons=reasons or ["Uraian dengan akhir kalimat"], reviewed=reviewed)
+        if contextual:
+            clip["story"] = context.assess(i, j, describe=True)
+        yield clip
 
 
-def candidates(data, timeline=None, pinned=()):
+def candidates(data, timeline=None, pinned=(), *, contextual=False):
     """Pick up to five distinct, non-overlapping moments, without padding silence."""
     groups = _groups(data["segments"], float(data["duration"]))
-    if timeline is None and "_ranked" in data:
+    if timeline is None and not contextual and "_ranked" in data:
         return [{**clip, "text": " ".join(line for g in groups
                     if clip["start"] <= g["start"] / 1000 and g["end"] / 1000 <= clip["end"]
                     for line in g["lines"])} for clip in data["_ranked"]]
     picked, fingerprints = [], []
-    for clip in chain(pinned, _ranked(groups, timeline)):
+    for clip in _ranked(groups, timeline, contextual, pinned):
         if any(clip["start"] < other["end"] and other["start"] < clip["end"] for other in picked):
             continue
         words = WORD.findall(clip["text"].casefold())
@@ -159,13 +183,14 @@ class _LocalOnly(HTTPRedirectHandler):
         return None
 
 
-def _generate(payload):
+def _generate(payload, key="order"):
     # Ignore system proxy settings and refuse redirects. Never forward transcript data off-device.
     client = build_opener(ProxyHandler({}), _LocalOnly())
     request = Request("http://127.0.0.1:11434/api/generate", data=json.dumps(payload).encode(),
                       headers={"Content-Type": "application/json"})
     with client.open(request, timeout=120) as response:
-        return json.loads(json.loads(response.read(65536))["response"])["order"]
+        result = json.loads(json.loads(response.read(65536))["response"])
+        return result if key is None else result[key]
 
 
 def rank(clips):

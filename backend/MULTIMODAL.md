@@ -2,7 +2,7 @@
 
 ## Penggunaan
 
-**Buat klip otomatis** memindai rekaman setelah transkripsi dan mengantrekan render hasil terpilih. Di **Cari highlight**, tombol **Analisis audio dan video** hanya menjalankan seleksi. Simpan pilihan manual terlebih dahulu agar rentangnya dipertahankan di awal daftar. Pemindaian otomatis baru dapat mengganti pilihan tersebut.
+**Buat klip otomatis** memindai rekaman setelah transkripsi dan mengantrekan render hasil terpilih. Di **Cari highlight**, tombol **Analisis alur, audio dan video** hanya menjalankan seleksi. Simpan pilihan manual terlebih dahulu agar rentangnya dipertahankan di awal daftar. Pemindaian otomatis baru dapat mengganti pilihan tersebut. [Penilaian alur cerita](STORY.md) kini ikut menentukan batas dan urutan akhir.
 
 Buka **Potensi viral** dan klik waktu untuk memutar dari satu detik sebelum sinyal, paling awal dari batas klip. Waktu yang tertera selalu mengacu ke video asli, termasuk di kartu MP4. Gunakan skor untuk membandingkan kandidat pada rekaman yang sama dengan konfigurasi serupa. Tinjau alur cerita, suara dan subtitle sebelum publikasi.
 

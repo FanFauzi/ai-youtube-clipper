@@ -164,14 +164,14 @@ export default function Highlights({ url, jobs, queueUrl, reload }) {
         {data?.duration >= 20 && <>
           <div className="highlight-row">
             <button className="moment-scan" disabled={!!busy || scanning || changed} onClick={() => run('analyze')}>
-              {data.channels ? 'Analisis ulang audio dan video' : 'Analisis audio dan video'}
+              {data.channels ? 'Analisis ulang alur, audio dan video' : 'Analisis alur, audio dan video'}
             </button>
             <span>{changed ? 'Simpan pilihan sebelum analisis.' : 'Pilihan tersimpan dipertahankan.'}</span>
           </div>
-          {scanning && <p role="status">Memproses audio dan video di antrean…</p>}
+          {scanning && <p role="status">Memproses alur cerita, audio dan video di antrean…</p>}
           {['failed', 'cancelled'].includes(status) && <p role="alert">Analisis terhenti. Periksa antrean.</p>}
           <Channels channels={data.channels} />
-          {data.channels && data.method === 'rules' && <p>Belum ada sinyal tambahan yang bisa digunakan untuk menilai klip.</p>}
+          {data.channels && data.method === 'rules' && <p>Penilaian memakai dialog tanpa sinyal audio atau visual tambahan.</p>}
         </>}
         {data?.clips.length === 0 && <p>{data.duration < 20
           ? 'Video ini terlalu pendek. Highlight membutuhkan minimal 20 detik.'
@@ -206,7 +206,7 @@ export default function Highlights({ url, jobs, queueUrl, reload }) {
                   </button>
                 </div>
                 <span>{clip.reasons.join(' · ')}{clip.reviewed && ' · Memuat koreksi'}</span>
-                <MomentEvidence potential={clip.potential} onSeek={at => preview(clip, at)} />
+                <MomentEvidence potential={clip.potential} story={clip.story} onSeek={at => preview(clip, at)} />
                 {active === clip.id && <Preview clip={clip} player={player} startAt={startAt} src={`${url}/video?revision=${data.revision}`}
                   trackSrc={subtitles && `${subtitles}.vtt?revision=${data.revision}&timeline=source`} />}
                 <p>{clip.text}</p>

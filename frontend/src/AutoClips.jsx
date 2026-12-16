@@ -22,7 +22,7 @@ export function AutoSettings({ config, onChange }) {
         <input type="checkbox" checked={config.enabled} onChange={e => update({ enabled: e.target.checked })} />
         Proses otomatis setelah upload
       </label>
-      <p>Transkripsi adaptif, analisis audio dan video, smart crop 9:16 dan subtitle tertanam.
+      <p>Transkripsi adaptif, analisis alur cerita, suara dan gambar, smart crop 9:16 dan subtitle tertanam.
         Hasil tersedia di proyek untuk ditinjau sebelum dipublikasikan.</p>
     </div>
     <label>Maksimal
@@ -56,7 +56,7 @@ function ClipCard({ job, url }) {
       <span>{timestamp(job.start)} – {timestamp(job.end)}</span>
       <span>{Math.round(job.end - job.start)} dtk</span>
     </div>
-    <MomentEvidence potential={job.potential} onSeek={job.download ? seek : null} />
+    <MomentEvidence potential={job.potential} story={job.story} onSeek={job.download ? seek : null} />
     {job.download ? <>
       <p>Fokus · {cameraNames[job.camera] || 'Otomatis'}</p>
       {job.camera === 'corner' && <p>Wajah belum terdeteksi. Periksa posisi kamera.</p>}
@@ -84,14 +84,14 @@ export function ClipResults({ jobs, url }) {
   return <section className="auto-results" aria-label="Hasil klip otomatis">
     <h4>Klip otomatis {clips.length > 0 && <span>· {clips.filter(job => job.download).length} dari {plan?.found || clips.length} siap</span>}</h4>
     {plan?.state === 'waiting' && <p>Menunggu pemilihan highlight…</p>}
-    {plan?.state === 'running' && <p>Menganalisis dialog, suara, dan gambar…</p>}
+    {plan?.state === 'running' && <p>Meninjau suara, gambar, dan alur cerita…</p>}
     {plan?.state === 'failed' && <p role="alert">{plan.error}</p>}
     {plan?.state === 'cancelled' && <p>Pemilihan dibatalkan. Hasil sebelumnya tersedia di riwayat.</p>}
     {plan?.found === 0 && <p>Belum ada percakapan utuh berdurasi 20–60 detik yang memenuhi kriteria. Tinjau transkrip atau pilih video lain.</p>}
     {plan?.found > 0 && plan.found < plan.automatic.count &&
       <p>Ditemukan {plan.found} momen berbeda yang memenuhi kriteria dari target {plan.automatic.count} klip.</p>}
     {!!clips.length && <>
-      <p>Skor membantu membandingkan momen dalam video ini. Angka ini tidak memprediksi jumlah penonton.</p>
+      <p>Urutan mempertimbangkan keutuhan cerita dan skor potensi. Klik waktu sumber untuk memeriksa setiap bagian.</p>
       {!clips[0].potential.channels && <p>Skor hanya menggunakan transkrip.</p>}
       <Channels channels={clips[0].potential.channels} />
       <div className="auto-grid">{clips.map(job => <ClipCard key={job.id} job={job} url={url} />)}</div>
