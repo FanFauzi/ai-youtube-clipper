@@ -23,7 +23,7 @@ with patch.dict(os.environ, DATABASE_URL="sqlite://"):
     import main
 
 
-class DialogueTests(unittest.TestCase):
+class ProjectTestCase(unittest.TestCase):
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -52,6 +52,73 @@ class DialogueTests(unittest.TestCase):
         self.vocab = "/api/v1/projects/demo/vocabulary"
         self.selection = dict(start=1, end=3, profile="su", terms="mabar, ranked")
 
+
+class HighlightTests(ProjectTestCase):
+    def setUp(self):
+        super().setUp()
+        self.url = "/api/v1/projects/demo/highlights"
+        self.file = self.video.with_name("original.json")
+        self.data = dict(duration=70, partial=True, segments=[
+            dict(id=0, start=1, end=24, language="id", reviewed=True,
+                 text="Gimana mungkin mereka bisa menang? Tadi tim lawan sudah unggul dua gol "
+                      "tetapi ternyata ada tambahan waktu untuk membalas!"),
+            dict(id=1, start=40, end=65, language="id",
+                 text="Kumaha carana menyimpan daun supaya tetap segar? Cuci sampai bersih "
+                      "lalu keringkan dan bungkus dengan tisu dalam wadah tertutup."),
+        ])
+        self.file.write_text(json.dumps(self.data))
+        with self.session.begin() as db:
+            project = db.get(main.Project, "demo")
+            project.transcript_path = str(self.file)
+            project.status = "transcribed"
+
+    def test_save_reopen_clear_and_reject_duplicates_or_invented_ranges(self):
+        response = self.client.get(self.url).json()
+        first, second = response["clips"]
+        self.assertTrue(response["partial"])
+        self.assertTrue(first["reviewed"])
+        self.assertEqual(first["text"], self.data["segments"][0]["text"])
+        choice = dict(revision=response["revision"], clip_ids=[second["id"]])
+        self.assertEqual(self.client.put(self.url, json=choice).status_code, 200)
+        self.client.put(self.vocab, json={"enabled": False})
+        for ids in [["0-60000"], [first["id"]] * 2, ["bad"] * 6]:
+            self.assertEqual(self.client.put(self.url, json=dict(choice, clip_ids=ids)).status_code, 422)
+        self.assertEqual(self.client.get(self.url).json()["selected"], choice["clip_ids"])
+        self.assertEqual(self.client.put(self.url, json=dict(choice, clip_ids=[])).status_code, 200)
+        self.assertEqual(self.client.get(self.url).json()["selected"], [])
+        self.assertEqual(json.loads(self.file.read_text()), self.data)
+
+    def test_old_selection_and_video_are_invalidated_after_review(self):
+        listing = self.client.get(self.url).json()
+        params = dict(revision=listing["revision"])
+        choice = dict(**params, clip_ids=[listing["clips"][0]["id"]])
+        self.assertEqual(self.client.put(self.url, json=choice).status_code, 200)
+        preview = self.client.get(self.url + "/video", params=params, headers={"Range": "bytes=0-3"})
+        self.assertEqual(preview.status_code, 206)
+        self.assertEqual(preview.content, b"RIFF")
+        self.data["segments"][0]["text"] += " Koreksi!"
+        self.file.write_text(json.dumps(self.data))
+        self.assertEqual(self.client.get(self.url).json()["selected"], [])
+        self.assertEqual(self.client.put(self.url, json=choice).status_code, 409)
+        self.assertEqual(self.client.get(self.url + "/video", params=params).status_code, 409)
+        self.assertEqual(self.client.post(self.url + "/rank", params=params).status_code, 409)
+
+    def test_ranking_only_on_request_and_project_deletion_clears_choices(self):
+        with patch("highlights._generate", return_value=[2, 1]) as generate:
+            listing = self.client.get(self.url).json()
+            generate.assert_not_called()
+            params = dict(revision=listing["revision"])
+            ranked = self.client.post(self.url + "/rank", params=params).json()
+            self.assertEqual(ranked, dict(method="ollama", clips=listing["clips"][::-1]))
+            generate.assert_called_once()
+        self.client.put(self.url, json=dict(**params, clip_ids=[listing["clips"][0]["id"]]))
+        self.assertEqual(self.client.delete("/api/v1/projects/demo").status_code, 204)
+        with self.session() as db:
+            self.assertIsNone(db.get(main.HighlightSelection, "demo"))
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+
+
+class DialogueTests(ProjectTestCase):
     def preview(self, selection, draft="draf"):
         with patch("dialogue_review.suggest", return_value=(draft, "draft")):
             result = self.client.post(self.url + "/preview", json=selection)

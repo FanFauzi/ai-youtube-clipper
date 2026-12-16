@@ -44,3 +44,17 @@
 .vocabulary li { display: flex; gap: 8px; justify-content: space-between; align-items: center; padding: 7px 0; border-top: 1px solid #30382e; color: #b7c2b2; overflow-wrap: anywhere; }
 .vocabulary strong { color: #ebf6d6; }
 .vocabulary button { background: #30382e; color: #e7eee1; padding: 7px 10px; }
+.highlights { flex: 1 0 100%; min-width: 0; border-top: 1px solid #30382e; padding-top: 10px; color: #dde7d6; font-size: 12px; }
+.highlights button { color: #e6efdc; background: #30382e; border: 0; border-radius: 6px; padding: 8px 10px; font: inherit; font-weight: 650; cursor: pointer; }
+.highlights .highlight-toggle { color: #d7f36a; background: transparent; padding: 0; }
+.highlights .highlight-save { background: #d7f36a; color: #171c11; }
+.highlights button:disabled { opacity: .6; cursor: default; }
+.highlights p { line-height: 1.6; color: #bcc9b8; margin-top: 9px; overflow-wrap: anywhere; }
+.highlights [role="alert"] { color: #ffc0b4; }
+.highlight-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.highlight-item { border: 1px solid #384334; background: #121712; padding: 12px; border-radius: 9px; margin-top: 10px; }
+.highlight-item .highlight-row { margin: 0 0 8px; }
+.highlight-item label { display: flex; align-items: center; gap: 8px; font-weight: 650; font-variant-numeric: tabular-nums; cursor: pointer; }
+.highlight-item input { accent-color: #d7f36a; }
+.highlight-item span { color: #bad477; font-size: 11px; }
+.clip-preview { display: block; width: 100%; max-height: 360px; background: black; margin-top: 12px; border-radius: 6px; }

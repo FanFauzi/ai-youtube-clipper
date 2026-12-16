@@ -8,13 +8,15 @@ from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
-from sqlalchemy import create_engine, inspect, select
+from sqlalchemy import create_engine, delete, inspect, select
 from sqlalchemy.orm import Session, sessionmaker
 
 import adaptive_vocabulary as dictionary
 import dialogue_review as review
-from database_models import Base, Project
+import highlights
+from database_models import Base, HighlightSelection, Project
 from video_service import save_upload
 
 load_dotenv()
@@ -69,6 +71,11 @@ class StreamerAnchor(BaseModel):
 
 class DictionarySetting(BaseModel):
     enabled: bool
+
+
+class HighlightChoice(BaseModel):
+    revision: str = Field(pattern=r"^[a-f0-9]{64}$")
+    clip_ids: list[str] = Field(max_length=highlights.MAX_CLIPS)
 
 
 class ProjectRead(BaseModel):
@@ -162,6 +169,7 @@ async def upload_project_video(
     project.video_duration_seconds = round(duration)
     project.video_size_bytes = size
     project.status = "video_uploaded"
+    db.execute(delete(HighlightSelection).filter_by(project_id=project_id))
     db.commit()
     db.refresh(project)
 
@@ -218,6 +226,57 @@ def get_project_transcript(project_id: str, db: Session = Depends(get_db)):
     if not project.transcript_path or not Path(project.transcript_path).is_file():
         raise HTTPException(status_code=404, detail="Transkrip belum tersedia.")
     return json.loads(Path(project.transcript_path).read_text(encoding="utf-8"))
+
+
+def highlight_source(project, expected=None):
+    data, revision = review.snapshot(project, media_only=True)
+    if project.status != "transcribed" or not project.transcript_path or "duration" not in data:
+        raise HTTPException(409, "Selesaikan transkripsi terlebih dahulu.")
+    if expected is not None and expected != revision:
+        raise HTTPException(409, "Video atau transkrip berubah. Buka ulang daftar highlight.")
+    return data, revision
+
+
+@app.get("/api/v1/projects/{project_id}/highlights")
+def get_highlights(project_id: str, db: Session = Depends(get_db)):
+    data, revision = highlight_source(db.get(Project, project_id))
+    clips = highlights.candidates(data)
+    selection = db.get(HighlightSelection, project_id)
+    saved = set(selection.clip_ids) if selection and selection.revision == revision else set()
+    return dict(revision=revision, clips=clips, duration=data["duration"],
+                partial=data.get("partial", False), method="rules",
+                selected=[c["id"] for c in clips if c["id"] in saved])
+
+
+@app.post("/api/v1/projects/{project_id}/highlights/rank")
+def rank_highlights(project_id: str, revision: str, db: Session = Depends(get_db)):
+    with review.exclusive():
+        data, _ = highlight_source(db.get(Project, project_id), revision)
+        clips = highlights.candidates(data)
+        db.close()  # Release the connection while Ollama runs.
+        ranked, method = highlights.rank(clips)
+        highlight_source(db.get(Project, project_id), revision)
+        return dict(clips=ranked, method=method)
+
+
+@app.put("/api/v1/projects/{project_id}/highlights")
+def save_highlights(project_id: str, choice: HighlightChoice, db: Session = Depends(get_db)):
+    with review.exclusive():
+        data, revision = highlight_source(db.get(Project, project_id), choice.revision)
+        allowed = {c["id"] for c in highlights.candidates(data)}
+        if len(set(choice.clip_ids)) != len(choice.clip_ids) or not set(choice.clip_ids) <= allowed:
+            raise HTTPException(422, "Pilih masing-masing highlight dari daftar satu kali saja.")
+        db.merge(HighlightSelection(project_id=project_id, revision=revision, clip_ids=choice.clip_ids))
+        db.commit()
+        return dict(selected=choice.clip_ids)
+
+
+@app.get("/api/v1/projects/{project_id}/highlights/video")
+def highlight_video(project_id: str, revision: str, db: Session = Depends(get_db)):
+    project = db.get(Project, project_id)
+    highlight_source(project, revision)
+    return FileResponse(project.video_path, headers={"Cache-Control": "private, no-store",
+                                                     "X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/api/v1/projects/{project_id}/dialogue/ranges")
@@ -311,6 +370,7 @@ def delete_project(project_id: str, db: Session = Depends(get_db)):
         import shutil
         shutil.rmtree(Path(project.video_path).parent, ignore_errors=True)
     dictionary.forget(db, project_id)
+    db.execute(delete(HighlightSelection).filter_by(project_id=project_id))
     db.delete(project)
     db.commit()
     return None

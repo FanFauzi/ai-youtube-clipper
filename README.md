@@ -1,6 +1,6 @@
 # AI YouTube Video Clipper
 
-Aplikasi lokal untuk membantu mengubah video milik sendiri atau video yang pengguna berhak proses menjadi klip vertikal pendek. Milestone pertama menyediakan dashboard dan manajemen proyek; pemrosesan video, transkripsi, pemilihan highlight, subtitle, dan render ditambahkan bertahap.
+Aplikasi lokal untuk meninjau video milik sendiri atau video yang pengguna berhak proses. Unggah video, buat transkrip, koreksi dialog dan simpan pilihan highlight. Ekspor video vertikal dan subtitle masih dalam rencana pengembangan.
 
 ## Prasyarat
 - Python 3.11 atau lebih baru
@@ -47,6 +47,9 @@ Untuk segmen yang saling menutupi setidaknya separuh durasi segmen yang lebih pe
 JSON menyimpan waktu asli, teks dan bahasa setiap segmen terpilih. `language_segment_counts` menghitung segmen per bahasa. Klik **Refresh** untuk memperbarui status atau **Ulangi transkripsi** untuk menerapkan perubahan pada proyek lama. Lihat [hasil pengujian seleksi per segmen](backend/BILINGUAL_COMPARISON.md#seleksi-per-segmen).
 
 Dua kali inferensi per rentang dapat memperlambat video dengan banyak jeda. Model diunduh saat pertama dipakai dan audio diproses lokal. Untuk perangkat terbatas, atur `WHISPER_MODEL_SIZE=base` atau `tiny` di `backend/.env` lalu restart backend. Pemilihan bahasa masih bisa keliru saat dua orang berbicara bersamaan atau bahasa berganti tanpa jeda.
+
+## Cari highlight
+Setelah transkripsi selesai, pilih **Cari highlight** untuk meninjau hingga lima cuplikan berdurasi 20–60 detik. Putar video asli melalui **Pratinjau**, centang cuplikan lalu klik **Simpan pilihan**. Anda dapat meminta Qwen mengurutkan beberapa cuplikan dengan Ollama lokal. Lihat [panduan dan batasan seleksi highlight](backend/HIGHLIGHTS.md).
 
 ## Kamus adaptif
 Saat menyunting draf di **Pulihkan dialog**, centang kata yang perlu diingat. Whisper akan memakai hingga enam istilah sebagai petunjuk pada transkripsi berikutnya. Secara bawaan, istilah hanya berlaku di proyek yang sama. Buka **Kamus adaptif** untuk melihat, melupakan, atau menonaktifkan istilah. Lihat [cara kerja dan hasil uji](backend/ADAPTIVE_VOCABULARY.md).

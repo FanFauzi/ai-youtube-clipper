@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import axios from 'axios'
 import DialogueReview from './DialogueReview'
+import Highlights from './Highlights'
 import './App.css'
 
 const API = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
@@ -225,6 +226,9 @@ function App() {
                       />
                     )}
                     {project.transcription_error && <p className="transcript-error" role="alert">{project.transcription_error}</p>}
+                    {project.status === 'transcribed' && (
+                      <Highlights key={`clips-${project.updated_at}`} url={`${API}/api/v1/projects/${project.id}/highlights`} />
+                    )}
                     {project.video_filename && project.status !== 'transcribing' && (
                       <DialogueReview
                         key={project.updated_at}

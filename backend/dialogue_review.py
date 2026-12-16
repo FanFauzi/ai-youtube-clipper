@@ -24,7 +24,7 @@ REVIEW_FILES = ("transcript_reviewed_1.json", "transcript_reviewed_2.json")
 @contextmanager
 def exclusive():
     if not _TRANSCRIPTION_LOCK.acquire(blocking=False):
-        raise HTTPException(409, "Pemrosesan audio sedang berjalan. Coba lagi setelah selesai.")
+        raise HTTPException(409, "Pemrosesan lokal sedang berjalan. Coba lagi setelah selesai.")
     try:
         yield
     finally:
@@ -53,7 +53,7 @@ class Correction(Selection):
     learn_terms: list[str] | None = Field(default=None, max_length=6)
 
 
-def snapshot(project):
+def snapshot(project, *, media_only=False):
     if project is None:
         raise HTTPException(404, "Proyek tidak ditemukan.")
     if project.status == "transcribing":
@@ -70,7 +70,7 @@ def snapshot(project):
         raw = path.read_bytes()
     data = json.loads(raw)
     data.setdefault("segments", [])
-    key = (project.id, project.updated_at, video.name, stat.st_size, stat.st_mtime_ns)
+    key = (project.id, None if media_only else project.updated_at, video.name, stat.st_size, stat.st_mtime_ns)
     revision = hashlib.sha256(str(key).encode() + raw).hexdigest()
     return data, revision
 
