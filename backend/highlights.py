@@ -80,6 +80,34 @@ def _windows(groups):
             yield score, clip
 
 
+def potential(clip, segments):
+    """Explain an editorial score. No platform metrics or external calls."""
+    text = clip["text"]
+    words = WORD.findall(text.casefold())
+    opening = set(words[:10])
+    points = {}
+    if opening & (QUESTIONS | REACTIONS) or "?" in " ".join(text.split()[:10]):
+        points["Pembuka menarik"] = 25
+    if set(words) & TURNS:
+        points["Perubahan cerita"] = 15
+    if set(words) & REACTIONS or "!" in text:
+        points["Reaksi"] = 15
+    if text.endswith((".", "!", "?", "…")):
+        points["Akhir kalimat"] = 10
+    start, end = clip["start"], clip["end"]
+    duration = end - start
+    # Count concurrent captions once.
+    covered, cursor = 0, start
+    for a, b in sorted((s["start"], s["end"]) for s in segments
+                       if s["end"] > start and s["start"] < end):
+        covered += max(0, min(b, end) - max(a, cursor))
+        cursor = max(b, cursor)
+    points["Kepadatan ucapan"] = round(15 * covered / duration)
+    points["Variasi kata"] = round(10 * min(len(set(words)) / 40, 1))
+    points["Durasi"] = max(0, 10 - round(abs(duration - 35) / 2.5))
+    return dict(score=sum(points.values()), factors=points)
+
+
 def candidates(data):
     """Pick up to five distinct, non-overlapping moments, without padding silence."""
     groups = _groups(data["segments"], float(data["duration"]))
@@ -92,6 +120,7 @@ def candidates(data):
         if any(len(triples & other) >= .75 * min(len(triples), len(other)) for other in fingerprints):
             continue
         fingerprints.append(triples)
+        clip["potential"] = potential(clip, data["segments"])
         picked.append(clip)
         if len(picked) == MAX_CLIPS:
             break

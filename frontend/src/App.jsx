@@ -3,6 +3,7 @@ import axios from 'axios'
 import DialogueReview from './DialogueReview'
 import Highlights from './Highlights'
 import JobQueue from './JobQueue'
+import { AutoSettings, ClipResults } from './AutoClips'
 import './App.css'
 
 const API = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
@@ -89,6 +90,7 @@ function StreamerFocus({ duration, disabled, onStart }) {
 function App() {
   const [projects, setProjects] = useState([])
   const [queue, setQueue] = useState(null)
+  const [automation, setAutomation] = useState({ enabled: false, count: 3, layout: 'portrait' })
   const [title, setTitle] = useState('')
   const [sourceUrl, setSourceUrl] = useState('')
   const [loading, setLoading] = useState(true)
@@ -172,12 +174,31 @@ function App() {
     try {
       await axios.post(`${API}/api/v1/projects/${id}/video`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        params: automation.enabled ? { auto_clips_count: automation.count, layout: automation.layout } : {},
       })
       await loadProjects()
     } catch (err) {
-      setError(err.response?.data?.detail || 'Video gagal diunggah. Pastikan FFmpeg/FFprobe sudah terpasang.')
+      const detail = err.response?.data?.detail
+      setError(typeof detail === 'string' ? detail : 'Video gagal diunggah. Pastikan FFmpeg/FFprobe sudah terpasang.')
     } finally {
       setUploadingId('')
+    }
+  }
+
+  async function handleAutomatic(project) {
+    if (project.status === 'transcribed' &&
+        !window.confirm('Gunakan transkrip aktif untuk memilih klip baru? Pilihan highlight akan diperbarui jika ada kandidat. MP4 lama tetap tersedia di riwayat.')) return
+    setTranscribingId(project.id)
+    try {
+      await axios.post(`${API}/api/v1/projects/${project.id}/auto-clips`, {
+        count: automation.count, layout: automation.layout,
+      })
+      await loadProjects()
+    } catch (err) {
+      const detail = err.response?.data?.detail
+      setError(typeof detail === 'string' ? detail : 'Klip otomatis belum berhasil diantrekan.')
+    } finally {
+      setTranscribingId('')
     }
   }
 
@@ -273,7 +294,8 @@ function App() {
 
           {error && <div className="error-banner" role="alert">{error}</div>}
 
-          <JobQueue url={`${API}/api/v1/queue`} data={queue} reload={loadProjects}
+          <AutoSettings config={automation} onChange={setAutomation} />
+          <JobQueue url={`${API}/api/v1/queue`} data={queue} reload={loadProjects} automation={automation}
             videos={projects.filter(project => project.status === 'video_uploaded')} />
 
           <section className="projects-section" id="projects">
@@ -294,6 +316,11 @@ function App() {
                       <TranscriptionControls project={project} onStart={handleTranscribe}
                         starting={transcribingId === project.id} disabled={!!transcribingId || !!uploadingId} />
                     )}
+                    {['video_uploaded', 'transcribed'].includes(project.status) &&
+                      <button className="transcribe-button auto-start" onClick={() => handleAutomatic(project)}
+                        disabled={!!transcribingId || !!uploadingId || active.some(job => job.project_id === project.id)}>
+                        Buat klip otomatis · maks. {automation.count}
+                      </button>}
                     {(project.status === 'transcribing' || project.transcription_progress) &&
                       <TranscriptionProgress project={project} onPause={handlePause} pending={!!transcribingId}
                         waiting={active.some(job => job.project_id === project.id && job.state === 'waiting')} />}
@@ -310,6 +337,8 @@ function App() {
                       />
                     )}
                     {project.transcription_error && <p className="transcript-error" role="alert">{project.transcription_error}</p>}
+                    <ClipResults jobs={queue?.jobs.filter(job => job.project_id === project.id) || []}
+                      url={`${API}/api/v1/queue`} />
                     {project.status === 'transcribed' && (
                       <Highlights key={`clips-${project.updated_at}`} url={`${API}/api/v1/projects/${project.id}/highlights`}
                         jobs={queue?.jobs} queueUrl={`${API}/api/v1/queue`} reload={loadProjects} />

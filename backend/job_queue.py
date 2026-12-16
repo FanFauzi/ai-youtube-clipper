@@ -10,6 +10,8 @@ from fastapi import HTTPException
 import psutil
 from sqlalchemy import delete, select, update
 
+import auto_clips
+import subtitles
 from database_models import Project, QueueLimits, WorkItem
 from transcription_checkpoint import recover_interrupted
 from worker_limits import available_mb, threads
@@ -36,8 +38,12 @@ def assert_unlocked(db, project_id):
 
 def clear_project(db, project):
     assert_unlocked(db, project.id)
-    exports = [export_path(project.video_path, item_id) for item_id in db.scalars(
-        select(WorkItem.id).filter_by(project_id=project.id, kind="render"))]
+    exports = []
+    for item in db.scalars(select(WorkItem).filter_by(project_id=project.id, kind="render")):
+        path = export_path(project.video_path, item.id)
+        exports.append(path)
+        if item.options.get("batch"):
+            exports.append(path.with_suffix(".srt"))
     db.execute(delete(WorkItem).filter_by(project_id=project.id))
     return exports
 
@@ -72,8 +78,8 @@ def cancel(db, item_id):
         state=state, finished=time.time()))
     if not changed.rowcount:
         raise HTTPException(409, "Pekerjaan ini sudah keluar dari daftar tunggu.")
-    if item.kind != "render":
-        item.options = {"mode": item.options["mode"]}
+    if item.kind in ("transcribe", "focus"):
+        item.options = {"mode": item.options["mode"], "automatic": item.options.get("automatic")}
         project = db.get(Project, item.project_id)
         if item.kind == "transcribe":
             project.status = "transcription_paused"
@@ -87,17 +93,17 @@ def recover(db):
     # The previous process no longer owns its in-flight work. Retain pending
     # requests, leave interrupted speech resumable and redo incomplete exports.
     pending = select(WorkItem.project_id).where(WorkItem.state == "waiting",
-                                                WorkItem.kind != "render")
+                                                WorkItem.kind.in_(("transcribe", "focus")))
     recover_interrupted(db, exclude=pending)
     for item in db.scalars(select(WorkItem).filter_by(state="running")):
-        if item.kind == "render":
+        if item.kind in ("render", "select"):
             item.state, item.started = "waiting", None
         else:
             project = db.get(Project, item.project_id)
             item.state = final_state(project)
             item.finished = time.time()
             item.error = project.transcription_error
-            item.options = {"mode": item.options["mode"]}
+            auto_clips.finish_transcription(db, item, project)
 
 
 def final_state(project):
@@ -132,11 +138,16 @@ def render(factory, work_id, project_id, options):
         path.parent.mkdir(exist_ok=True)
         temp = path.with_suffix(".part.mp4")
         try:
-            vertical.produce(video, revision, clip, data["segments"],
-                             vertical.Settings(**options["settings"]), destination=temp)
+            camera, _ = vertical.produce(video, revision, clip, data["segments"],
+                                         vertical.Settings(**options["settings"]), destination=temp)
             with factory() as db:
                 main.saved_highlight(db, project_id, clip_id, revision)
+            if options.get("batch"):
+                cues = subtitles.cues(data["segments"], clip)
+                text = subtitles.render(cues, "srt", offset_ms=round(clip["start"] * 1000))
+                path.with_suffix(".srt").write_text(text, encoding="utf-8")
             temp.replace(path)
+            return camera.kind
         finally:
             temp.unlink(missing_ok=True)
 
@@ -145,10 +156,13 @@ def execute(factory, work_id, project_id, kind, options, count):
     import transcription_service
 
     token = threads.set(count)
-    error = None
+    error = camera = None
     try:
-        if kind == "render":
-            render(factory, work_id, project_id, options)
+        if kind == "select":
+            auto_clips.select_clips(factory, work_id)
+            return
+        elif kind == "render":
+            camera = render(factory, work_id, project_id, options)
         else:
             interval = tuple(options["anchor"]) if options["anchor"] else None
             transcription_service.transcribe_project(
@@ -162,14 +176,16 @@ def execute(factory, work_id, project_id, kind, options, count):
         item = db.get(WorkItem, work_id)
         item.finished = time.time()
         item.state = "failed" if error else "done"
-        if kind != "render":
+        if camera:
+            item.options = dict(options, camera=camera)
+        if kind in ("transcribe", "focus"):
             project = db.get(Project, project_id)
             if error and project.status == "transcribing":
                 project.status = "transcription_failed"
                 project.transcription_error = error
             item.state = final_state(project)
             error = error or project.transcription_error
-            item.options = {"mode": options["mode"]}
+            auto_clips.finish_transcription(db, item, project)
         item.error = error[:500] if error else None
 
 
@@ -225,7 +241,7 @@ def unit_cost(item, history, count):
     if samples:
         return (sum(r.finished - r.started for r in samples) /
                 sum(r.seconds * (1 - r.start_fraction) for r in samples))
-    default = {"focus": 5, "render": 1, "transcribe": 4 if item.options.get("mode") == "dual" else 2}
+    default = {"select": 1, "focus": 5, "render": 1, "transcribe": 4 if item.options.get("mode") == "dual" else 2}
     return default[item.kind] * 2 / count
 
 
@@ -267,6 +283,10 @@ def snapshot(db):
         rows.append(dict(id=item.id, project_id=item.project_id, title=project.title,
                          kind=item.kind, state=item.state, eta_seconds=eta, threads=item.threads,
                          clip_id=item.options.get("clip_id"), error=item.error,
+                         automatic=item.options.get("automatic"), found=item.options.get("found"),
+                         batch=item.options.get("batch"), rank=item.options.get("rank"),
+                         potential=item.options.get("potential"), camera=item.options.get("camera"),
+                         start=item.options.get("start"), end=item.options.get("end"),
                          download=item.state == "done" and item.kind == "render"))
     process = psutil.Process()
     rss = process.memory_info().rss

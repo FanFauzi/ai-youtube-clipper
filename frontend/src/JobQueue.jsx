@@ -2,7 +2,7 @@ import { useState } from 'react'
 import axios from 'axios'
 import './JobQueue.css'
 
-const titles = { transcribe: 'Transkripsi', render: 'Render MP4', focus: 'Fokus streamer' }
+const titles = { transcribe: 'Transkripsi', render: 'Render MP4', focus: 'Fokus streamer', select: 'Seleksi dan skor highlight' }
 const states = { running: 'Berjalan', waiting: 'Menunggu', failed: 'Gagal', done: 'Selesai', paused: 'Dijeda', cancelled: 'Dibatalkan' }
 
 function finish(seconds) {
@@ -13,7 +13,7 @@ function finish(seconds) {
   return seconds < 60 ? 'Kurang dari 1 menit' : `±${Math.ceil(seconds / 60)} mnt · selesai sekitar ${clock}`
 }
 
-export default function JobQueue({ url, data, reload, videos }) {
+export default function JobQueue({ url, data, reload, videos, automation }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   if (!data) return null
@@ -48,7 +48,12 @@ export default function JobQueue({ url, data, reload, videos }) {
       const failed = []
       for (const video of videos) {
         try {
-          await axios.post(`${url.replace(/queue$/, 'projects')}/${video.id}/transcribe`)
+          const project = `${url.replace(/queue$/, 'projects')}/${video.id}`
+          if (automation.enabled) {
+            await axios.post(`${project}/auto-clips`, { count: automation.count, layout: automation.layout })
+          } else {
+            await axios.post(`${project}/transcribe`)
+          }
         } catch {
           failed.push(video.title)
         }
@@ -63,6 +68,8 @@ export default function JobQueue({ url, data, reload, videos }) {
       <span className="work-index">{waiting || job.state === 'running' ? index + 1 : `#${job.id}`}</span>
       <div className="work-name"><strong>{job.title}</strong>
         <span>{titles[job.kind]} {job.clip_id && `· ${job.clip_id}`} · {states[job.state]} {job.threads && `· ${job.threads} thread`}</span>
+        {job.automatic && <span>Klip otomatis · {job.found ?? job.automatic.count} klip · {job.automatic.layout === 'gaming' ? 'Gaming' : 'Vertikal'}</span>}
+        {job.potential && <span>Klip {job.rank} · Skor {job.potential.score}/100</span>}
         {job.error && <span className="work-error">{job.error}</span>}
       </div>
       {(waiting || job.state === 'running') && <span className="work-eta">
@@ -71,6 +78,7 @@ export default function JobQueue({ url, data, reload, videos }) {
       {waiting && <button disabled={busy} onClick={() => submit(() => axios.delete(`${url}/${job.id}`))}
         aria-label={`Keluarkan ${job.title} dari antrean`}>Keluarkan</button>}
       {job.download && <a href={`${url}/${job.id}/video`}>↓ Unduh MP4</a>}
+      {job.download && job.batch && <a href={`${url}/${job.id}/subtitles.srt`}>↓ SRT</a>}
     </li>
   }
 
@@ -79,7 +87,9 @@ export default function JobQueue({ url, data, reload, videos }) {
       <div><h2>Antrean pekerjaan <span>{active.length}</span></h2>
         <p>{data.threads} thread · RAM backend {data.process_mb.toLocaleString('id-ID')} MiB · Tersedia {data.available_mb.toLocaleString('id-ID')} MiB</p>
       </div>
-      {videos.length > 1 && <button disabled={busy} onClick={addVideos}>Antrekan {videos.length} video baru · Adaptif</button>}
+      {videos.length > 1 && <button disabled={busy} onClick={addVideos}>
+        Antrekan {videos.length} video baru · {automation.enabled ? 'Klip otomatis' : 'Adaptif'}
+      </button>}
     </div>
     {held && <p role="status">Pekerjaan berikutnya dimulai saat RAM tersedia mencapai {data.reserve_mb} MiB.</p>}
     {!!active.length && <ol>{active.map(row)}</ol>}

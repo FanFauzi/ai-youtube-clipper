@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, UploadFile, status
+from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Query, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
@@ -17,6 +17,7 @@ from sqlalchemy import create_engine, delete, inspect, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 import adaptive_vocabulary as dictionary
+import auto_clips
 import dialogue_review as review
 import highlights
 import job_queue as queue
@@ -187,6 +188,19 @@ def download_render(item_id: int, db: Session = Depends(get_db)):
                         headers={"Cache-Control": "private, no-store"})
 
 
+@app.get("/api/v1/queue/{item_id}/subtitles.srt")
+def download_automatic_subtitles(item_id: int, db: Session = Depends(get_db)):
+    item = db.get(WorkItem, item_id)
+    if not item or item.kind != "render" or item.state != "done" or not item.options.get("batch"):
+        raise HTTPException(404, "Subtitle klip belum tersedia.")
+    project = db.get(Project, item.project_id)
+    path = queue.export_path(project.video_path, item.id).with_suffix(".srt")
+    if not path.is_file():
+        raise HTTPException(404, "File subtitle tidak ditemukan.")
+    return FileResponse(path, media_type="application/x-subrip", filename=f"highlight-{item.options['clip_id']}-{item.id}.srt",
+                        headers={"Cache-Control": "private, no-store"})
+
+
 @app.get("/api/v1/projects", response_model=list[ProjectRead])
 def list_projects(db: Session = Depends(get_db)):
     return list(db.scalars(select(Project).order_by(Project.created_at.desc())).all())
@@ -209,7 +223,10 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
 @app.post("/api/v1/projects/{project_id}/video", response_model=ProjectRead)
 async def upload_project_video(
     project_id: str,
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
+    auto_clips_count: int = Query(0, ge=0, le=highlights.MAX_CLIPS),
+    layout: Literal["portrait", "gaming"] = "portrait",
     db: Session = Depends(get_db),
 ):
     project = db.get(Project, project_id)
@@ -232,6 +249,11 @@ async def upload_project_video(
     project.video_size_bytes = size
     project.status = "video_uploaded"
     db.execute(delete(HighlightSelection).filter_by(project_id=project_id))
+    if auto_clips_count:
+        db.flush()
+        config = auto_clips.Settings(count=auto_clips_count, layout=layout)
+        schedule_transcription(db, project, automatic=config.model_dump())
+        background_tasks.add_task(queue.wake)
     db.commit()
     db.refresh(project)
 
@@ -273,6 +295,15 @@ def start_transcription(
         if not focus_interpreter().is_file():
             raise HTTPException(status_code=503, detail="Siapkan .venv-diarization untuk Fokus streamer.")
 
+    schedule_transcription(db, project, anchor=anchor, language_mode=language_mode, resume=resume)
+    db.commit()
+    db.refresh(project)
+    background_tasks.add_task(queue.wake)
+    return project
+
+
+def schedule_transcription(db, project, *, anchor=None, language_mode=None, resume=False, automatic=None):
+    project_id = project.id
     learned_terms = dictionary.hints(db, project)
     job = project.transcription_progress
     if resume:
@@ -288,6 +319,7 @@ def start_transcription(
         raise HTTPException(409, "Status proyek berubah. Muat ulang proyek.")
     if resume:
         job.pause_requested = False
+        automatic = auto_clips.pending_settings(db, project_id)
     else:
         checkpoints.discard(db, project)
         if anchor is None:
@@ -297,13 +329,31 @@ def start_transcription(
             )
     project.transcription_error = None
     interval = (anchor.start, anchor.end) if anchor is not None else None
-    queue.enqueue(db, project, "focus" if interval else "transcribe",
-                  dict(anchor=interval, terms=learned_terms, mode="dual" if interval else language_mode),
-                  project.video_duration_seconds)
+    return queue.enqueue(db, project, "focus" if interval else "transcribe",
+                         dict(anchor=interval, terms=learned_terms, automatic=automatic,
+                              mode="dual" if interval else language_mode),
+                         project.video_duration_seconds)
+
+
+@app.post("/api/v1/projects/{project_id}/auto-clips", status_code=202)
+def create_automatic_clips(project_id: str, config: auto_clips.Settings, background_tasks: BackgroundTasks,
+                           db: Session = Depends(get_db)):
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(404, "Proyek tidak ditemukan.")
+    queue.assert_unlocked(db, project_id)
+    if not project.video_path or not Path(project.video_path).is_file():
+        raise HTTPException(409, "Upload video terlebih dahulu.")
+    if project.status == "transcribed":
+        _, revision = highlight_source(project)
+        item_id = queue.enqueue(db, project, "select", dict(automatic=config.model_dump(), revision=revision), 1)
+    elif project.status == "video_uploaded":
+        item_id = schedule_transcription(db, project, automatic=config.model_dump())
+    else:
+        raise HTTPException(409, "Selesaikan atau lanjutkan transkripsi terlebih dahulu.")
     db.commit()
-    db.refresh(project)
     background_tasks.add_task(queue.wake)
-    return project
+    return {"id": item_id}
 
 
 @app.post("/api/v1/projects/{project_id}/transcribe/pause", status_code=202)
@@ -399,11 +449,14 @@ def saved_highlight(db, project_id, clip_id, revision):
 @app.post("/api/v1/projects/{project_id}/highlights/{clip_id}/vertical/queue", status_code=202)
 def queue_render(project_id: str, clip_id: str, revision: str, settings: vertical.Settings,
                  background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    if db.scalar(select(WorkItem.id).filter_by(project_id=project_id, kind="select")
+                 .where(WorkItem.state.in_(queue.ACTIVE))):
+        raise HTTPException(409, "Tunggu pemilihan klip otomatis selesai.")
     _, _, clip = saved_highlight(db, project_id, clip_id, revision)
     options = dict(clip_id=clip_id, revision=revision, settings=settings.model_dump())
     active = select(WorkItem).filter_by(project_id=project_id, kind="render").where(
         WorkItem.state.in_(queue.ACTIVE))
-    if any(item.options == options for item in db.scalars(active)):
+    if any(all(item.options.get(key) == value for key, value in options.items()) for item in db.scalars(active)):
         raise HTTPException(409, "Render dengan pengaturan ini sudah ada di antrean.")
     item_id = queue.enqueue(db, db.get(Project, project_id), "render", options, clip["end"] - clip["start"])
     db.commit()

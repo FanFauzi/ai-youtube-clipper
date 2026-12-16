@@ -4,7 +4,7 @@
 
 Jalankan satu proses Uvicorn per database dengan perintah di README. Perbarui dependensi dengan `python -m pip install -r requirements.txt` di lingkungan backend. Antrean menggunakan tabel SQLite `work_items` dan `queue_limits` yang dibuat saat backend dimulai.
 
-- Setelah mengunggah minimal dua video ke proyek berbeda, klik **Antrekan … video baru · Adaptif**. Tombol ini memproses proyek berstatus `video_uploaded` sesuai urutan yang tampil. Untuk memilih mode lain, gunakan tombol transkripsi di masing-masing kartu.
+- Setelah mengunggah minimal dua video ke proyek berbeda, klik **Antrekan … video baru · Adaptif**. Tombol ini memproses proyek berstatus `video_uploaded` sesuai urutan yang tampil. Dengan opsi [Klip otomatis](AUTO_CLIPS.md), tombol mengantrekan pemrosesan hingga render. Tahap seleksi menambahkan satu pekerjaan per klip layak setelah transkripsi selesai.
 - Untuk render, simpan pilihan highlight dan klik **Antrekan render MP4** di editor 9:16. Tiap permintaan memakai pengaturan yang dipilih saat itu. Anda bisa menambahkan beberapa cuplikan. Render identik yang masih aktif akan ditolak.
 - Antrean menjalankan satu pekerjaan pada satu waktu, sesuai urutan masuk. Pekerjaan berikutnya dapat berjalan setelah pekerjaan aktif selesai, dijeda atau gagal. Menutup tab tidak menghentikan backend. Daftar diperbarui setiap 2,5 detik selama ada pekerjaan aktif.
 - **Keluarkan** membatalkan render atau Fokus streamer yang masih menunggu. Transkripsi standar yang dikeluarkan masuk status jeda agar checkpoint tetap bisa dipakai. Setelah transkripsi standar berjalan, gunakan **Jeda** dan **Lanjutkan** pada kartu proyek. Render dan Fokus streamer yang sudah berjalan perlu menunggu hingga selesai.

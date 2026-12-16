@@ -39,6 +39,11 @@ Buka URL Vite, biasanya http://localhost:5173.
 ## Upload video
 Format MP4, MOV, MKV, WEBM, dan M4V. Batas ukuran 500 MB dan durasi maksimal 2 jam. Backend memeriksa stream dan durasi menggunakan FFprobe. File disimpan lokal di `backend/storage/projects/`.
 
+## Klip otomatis dari unggahan
+Pada panel **Klip otomatis**, pilih hingga lima klip dan tata letak **Vertikal** atau **Gaming**. Aktifkan **Proses otomatis setelah upload** lalu unggah video. Aplikasi akan mengantrekan transkripsi, memilih highlight yang berbeda, menghitung skor potensi viral, mengatur kamera dan merender MP4 9:16 dengan subtitle tertanam. Buka kartu hasil untuk meninjau video dan mengunduh MP4 serta SRT.
+
+Untuk video yang sudah ada, klik **Buat klip otomatis**. Transkrip aktif dan koreksi yang telah disimpan dapat dipakai kembali. Target awal tiga klip bisa menghasilkan lebih sedikit jika kandidat terbatas. Skor menggunakan ciri percakapan dan tidak memprediksi jumlah penonton. Lihat [panduan klip otomatis, rincian skor dan pengujian](backend/AUTO_CLIPS.md).
+
 ## Antrean pekerjaan
 Klik **Antrekan … video baru · Adaptif** untuk memproses semua video yang baru diunggah, atau mulai dari tiap kartu proyek. Transkripsi, Fokus streamer dan render MP4 berjalan bergantian sesuai urutan masuk. Di **Pengaturan CPU dan RAM**, pilih 1–4 thread per tahap dan batas minimum RAM tersedia sebelum pekerjaan berikutnya dimulai. Pengguna versi sebelumnya perlu memperbarui dependensi dari `backend/requirements.txt` untuk memasang `psutil`.
 

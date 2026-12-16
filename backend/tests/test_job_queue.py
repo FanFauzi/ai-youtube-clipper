@@ -105,6 +105,7 @@ class QueueTests(ProjectTestCase):
         def output(*args, destination):
             self.assertTrue(str(destination).endswith(".part.mp4"))
             destination.write_bytes(b"mp4-data")
+            return main.vertical.Camera("manual", ((.5, .5),), 1), destination
         with (patch.object(main, "saved_highlight", return_value=(str(self.video), {"segments": []}, clip)),
               patch("vertical.produce", side_effect=output) as render):
             response = self.client.post(url, json={})

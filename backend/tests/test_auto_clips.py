@@ -1,0 +1,179 @@
+import json
+from unittest.mock import patch
+
+import highlights
+import job_queue
+from database_models import HighlightSelection, WorkItem
+from test_dialogue_review import ProjectTestCase, main
+
+
+def sample():
+    segments = []
+    for i, opening in enumerate(("Cerita biasa.", "Wah! Kenapa akhirnya begitu?", "Kok bisa?")):
+        text = opening + " " + " ".join(f"topik{i}kata{n}" for n in range(30)) + "."
+        segments.append(dict(id=i, start=i * 45, end=i * 45 + 30, language="id", text=text))
+    return dict(duration=140, segments=segments)
+
+
+class AutomaticClipTests(ProjectTestCase):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.object(main, "SessionLocal", self.session))
+        self.base = "/api/v1/projects/demo"
+        self.auto = self.base + "/auto-clips"
+        self.queue = "/api/v1/queue"
+        self.data = sample()
+        self.model = self.enterContext(patch("transcription_service.transcribe_project",
+                                             side_effect=self.finish_asr))
+        self.render = self.enterContext(patch("vertical.produce", side_effect=self.produce))
+        self.enterContext(patch.object(main, "save_upload", return_value=(self.video, "sample.mp4", 140, 100)))
+
+    def finish_asr(self, pid, *args, **kwargs):
+        path = self.video.with_name("transcript.json")
+        path.write_text(json.dumps(self.data), encoding="utf-8")
+        with self.session.begin() as db:
+            project = db.get(main.Project, pid)
+            main.checkpoints.discard(db, project)
+            project.transcript_path = str(path)
+            project.status = "transcribed"
+
+    def produce(self, video, revision, clip, segments, settings, destination):
+        self.assertTrue(settings.auto and settings.burn)
+        self.assertTrue(settings.full_game)
+        destination.write_bytes(b"video")
+        return main.vertical.Camera("face", ((.5, .5),), 1), destination
+
+    def upload(self, **params):
+        return self.client.post(self.base + "/video", params=params, files={"file": ("sample.mp4", b"file")})
+
+    def jobs(self, kind):
+        rows = self.client.get(self.queue).raise_for_status().json()["jobs"]
+        return sorted([r for r in rows if r["kind"] == kind], key=lambda r: r["id"])
+
+    def test_upload_to_two_ranked_videos_and_matching_srt(self):
+        result = self.upload(auto_clips_count=2, layout="gaming")
+        self.assertEqual(result.status_code, 200, result.text)
+        self.model.assert_called_once()
+        self.assertEqual(self.model.call_args.kwargs["language_mode"], "adaptive")
+        self.assertEqual(self.jobs("select")[0]["found"], 2)
+        outputs = self.jobs("render")
+        self.assertEqual([r["rank"] for r in outputs], [1, 2])
+        self.assertEqual(outputs[0]["clip_id"], "45000-75000")
+        self.assertGreater(outputs[0]["potential"]["score"], outputs[1]["potential"]["score"])
+        self.assertEqual(self.render.call_count, 2)
+        self.assertEqual(self.render.call_args.args[4].layout, "gaming")
+        for row in outputs:
+            self.assertEqual(row["state"], "done")
+            self.assertEqual(row["camera"], "face")
+            result = f"{self.queue}/{row['id']}"
+            self.assertEqual(self.client.get(result + "/video").content, b"video")
+            captions = self.client.get(result + "/subtitles.srt").text
+            self.assertIn("00:00:00,000 -->", captions)
+            self.assertIn("00:00:30,000", captions)
+        self.assertLessEqual(outputs[0]["end"], outputs[1]["start"])
+        with self.session() as db:
+            self.assertEqual(db.get(HighlightSelection, "demo").clip_ids, [r["clip_id"] for r in outputs])
+
+    def test_default_manual_upload_and_existing_transcript_reuse(self):
+        self.assertEqual(self.upload().json()["status"], "video_uploaded")
+        self.assertEqual(self.jobs("transcribe"), [])
+        self.assertEqual(self.client.post(self.auto, json={"count": 5}).status_code, 202)
+        self.assertEqual(self.jobs("select")[0]["found"], 3)
+        self.assertEqual(self.client.post(self.auto, json={"count": 1}).status_code, 202)
+        self.assertEqual(self.model.call_count, 1)
+        self.assertEqual(self.render.call_count, 4)
+        self.assertEqual(self.render.call_args.args[4].layout, "portrait")
+
+    def test_invalid_requests_do_not_start_work(self):
+        for config in ({"auto_clips_count": -1}, {"auto_clips_count": 6}, {"layout": "bad"}):
+            self.assertEqual(self.upload(**config).status_code, 422)
+        main.save_upload.assert_not_called()
+        for settings in ({"count": 0}, {"count": 6}, {"count": True}, {"layout": "bad"}, {"burn": False}):
+            self.assertEqual(self.client.post(self.auto, json=settings).status_code, 422)
+        self.model.assert_not_called()
+
+    def test_no_eligible_speech_stops_without_render(self):
+        self.data["segments"] = [dict(start=2, end=6, text="Terlalu pendek")]
+        self.upload(auto_clips_count=3)
+        self.assertEqual(self.jobs("select")[0]["found"], 0)
+        self.assertEqual(self.client.get(self.base).json()["status"], "transcribed")
+        self.render.assert_not_called()
+
+    def test_replaced_video_clears_paired_exports(self):
+        self.upload(auto_clips_count=1)
+        job = self.jobs("render")[0]
+        path = job_queue.export_path(self.video, job["id"])
+        self.assertTrue(path.is_file() and path.with_suffix(".srt").is_file())
+        self.upload().raise_for_status()
+        self.assertFalse(path.exists())
+        self.assertFalse(path.with_suffix(".srt").exists())
+        self.assertEqual(self.client.get(f"{self.queue}/{job['id']}/subtitles.srt").status_code, 404)
+
+    def test_changed_transcript_rejects_pending_selection(self):
+        self.upload()
+        self.finish_asr("demo")
+        job_queue.available_mb.return_value = 100
+        self.client.post(self.auto, json={}).raise_for_status()
+        self.video.with_name("transcript.json").write_text(json.dumps(dict(self.data, edited=True)))
+        job_queue.available_mb.return_value = 2048
+        with self.assertLogs("job_queue", level="ERROR"):
+            job_queue.drain(self.session)
+        self.assertEqual(self.jobs("select")[0]["state"], "failed")
+        self.render.assert_not_called()
+
+    def test_cancel_selection_keeps_existing_transcript(self):
+        self.upload()
+        self.finish_asr("demo")
+        job_queue.available_mb.return_value = 100
+        item_id = self.client.post(self.auto, json={}).json()["id"]
+        self.client.delete(f"{self.queue}/{item_id}").raise_for_status()
+        self.assertEqual(self.client.get(self.base).json()["status"], "transcribed")
+        self.assertEqual(self.jobs("select")[0]["state"], "cancelled")
+        self.render.assert_not_called()
+
+    def test_pause_resume_preserves_automatic_settings(self):
+        job_queue.available_mb.return_value = 100
+        self.upload(auto_clips_count=2, layout="gaming")
+        self.assertEqual(self.client.post(self.auto, json={}).status_code, 409)
+        self.client.post(self.base + "/transcribe/pause").raise_for_status()
+        self.assertEqual(self.jobs("select"), [])
+        job_queue.available_mb.return_value = 2048
+        self.client.post(self.base + "/transcribe?resume=true").raise_for_status()
+        self.assertEqual(self.render.call_count, 2)
+        self.assertEqual(self.render.call_args.args[4].layout, "gaming")
+
+    def test_restart_between_asr_and_followup_dispatches_once(self):
+        job_queue.available_mb.return_value = 100
+        self.upload(auto_clips_count=2)
+        with self.session.begin() as db:
+            db.query(WorkItem).one().state = "running"
+        self.finish_asr("demo")
+        for _ in range(2):
+            with self.session.begin() as db:
+                job_queue.recover(db)
+        self.assertEqual(len(self.jobs("select")), 1)
+        job_queue.available_mb.return_value = 2048
+        job_queue.drain(self.session)
+        self.assertEqual(self.render.call_count, 2)
+
+    def test_failure_isolated_between_exports(self):
+        def fail_first(*args, **kwargs):
+            if self.render.call_count == 1:
+                raise main.HTTPException(422, "Gagal")
+            return self.produce(*args, **kwargs)
+        self.render.side_effect = fail_first
+        with self.assertLogs("job_queue", level="ERROR"):
+            self.upload(auto_clips_count=2)
+        first, second = self.jobs("render")
+        self.assertEqual([first["state"], second["state"]], ["failed", "done"])
+        self.assertEqual(self.client.get(f"{self.queue}/{first['id']}/subtitles.srt").status_code, 404)
+        self.assertTrue(second["download"])
+
+    def test_score_has_auditable_bounds_and_overlap_is_counted_once(self):
+        data = sample()
+        best = highlights.candidates(data)[0]
+        score = best["potential"]
+        self.assertEqual(score["score"], sum(score["factors"].values()))
+        self.assertIn("Pembuka menarik", score["factors"])
+        self.assertTrue(0 <= score["score"] <= 100)
+        self.assertEqual(highlights.potential(best, data["segments"] * 2), score)
