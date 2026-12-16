@@ -190,6 +190,7 @@ def start_transcription(
     project_id: str,
     background_tasks: BackgroundTasks,
     anchor: StreamerAnchor | None = None,
+    language_mode: Literal["adaptive", "dual"] = "adaptive",
     db: Session = Depends(get_db),
 ):
     project = db.get(Project, project_id)
@@ -218,7 +219,8 @@ def start_transcription(
     db.refresh(project)
 
     interval = (anchor.start, anchor.end) if anchor is not None else None
-    background_tasks.add_task(transcribe_project, project_id, interval, learned_terms=learned_terms)
+    background_tasks.add_task(transcribe_project, project_id, interval, learned_terms=learned_terms,
+                              language_mode=language_mode if interval is None else "dual")
     return project
 
 

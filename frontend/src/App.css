@@ -4,6 +4,9 @@
 .transcribe-button{border:1px solid #607348;border-radius:7px;background:#303b28;color:#e0f69a;padding:8px 10px;font-size:10px;font-weight:750;white-space:nowrap;cursor:pointer}.transcribe-button:hover{background:#3b492f}.transcribe-button:disabled{opacity:.5;cursor:wait}.processing-tag,.failed-tag{font-size:9px;letter-spacing:.7px;border-radius:5px;padding:6px 8px;white-space:nowrap}.processing-tag{background:#3a3520;color:#f1d77a}.failed-tag{background:#402522;color:#ffb4a8}.transcript-link{font-size:10px;color:#d7f36a;text-decoration:none;white-space:nowrap}.transcript-link:hover{text-decoration:underline}@media(max-width:760px){.transcribe-button,.transcript-link{margin-left:50px}}
 
 .project-card { flex-wrap: wrap; }
+.transcription-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; min-width: 0; }
+.transcription-controls select { background: #101410; color: #d7e1ce; padding: 7px; font-size: 11px; border-radius: 7px; border: 1px solid #46513f; }
+.transcription-controls .transcribe-button { margin-left: 0; }
 @media(min-width:761px) { .project-info { min-width: 166px; } }
 .streamer-focus, .transcript-error { flex: 1 0 100%; min-width: 0; }
 .streamer-focus { border-top: 1px solid #30382e; padding-top: 10px; }

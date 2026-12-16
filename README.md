@@ -40,7 +40,9 @@ Buka URL Vite, biasanya http://localhost:5173.
 Format: MP4, MOV, MKV, WEBM, dan M4V. Batas ukuran 500 MB dan durasi maksimal 10 menit. Backend memeriksa stream dan durasi menggunakan FFprobe. File disimpan lokal di `backend/storage/projects/`.
 
 ## Transkripsi lokal
-Aplikasi memakai Faster-Whisper `small` pada CPU dengan `int8`, dua thread dan satu worker. Deteksi aktivitas suara (VAD) membagi audio di jeda sekitar 800 ms dengan batas sekitar 20 detik per rentang. Setiap rentang ditranskripsikan dua kali, dalam bahasa Indonesia (`id`) dan Inggris (`en`).
+Aplikasi memakai Faster-Whisper `small` pada CPU dengan `int8`, dua thread dan satu worker. Deteksi aktivitas suara (VAD) membagi audio di jeda sekitar 800 ms dengan batas sekitar 20 detik per rentang.
+
+Mode bawaan **Adaptif · hemat CPU** memilih bahasa Indonesia atau Inggris per rentang. Jika deteksi bahasa atau transkrip awal meragukan, aplikasi memeriksa kedua bahasa. Hasil encoder yang sama bisa dipakai kembali di dalam rentang tersebut. Pilih **Selalu cek ID + EN** untuk menjalankan cara lama, misalnya saat meninjau percakapan yang sering berganti bahasa. Kolom `language_routing` dalam JSON mencatat jumlah rentang, dekode dan penggunaan ulang encoder. Lihat [pengukuran CPU dan WER](backend/ADAPTIVE_LANGUAGE.md).
 
 Untuk segmen yang saling menutupi setidaknya separuh durasi segmen yang lebih pendek, layanan memilih kandidat dengan skor tertinggi. Skor memakai log probabilitas rata-rata dengan penalti untuk pengulangan dan kemungkinan hening. Jika kedua bahasa menghasilkan frasa sama yang panjangnya minimal dua kata dan satu rentang termuat secara unik dalam rentang lain, layanan memakai batas waktu yang lebih sempit. Ini membantu mencegah satu kandidat menghapus ujaran lain di awal atau akhir rentang.
 

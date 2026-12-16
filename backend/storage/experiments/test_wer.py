@@ -8,10 +8,31 @@ import numpy as np
 
 from benchmark_wer import aggregate, benchmark
 from evaluate_diarization_wer import RATE, compare, evaluate, read_reference, select_audio
+from report_language import compare as compare_languages
 from wer import normalize, score, summarize
 
 
 class WerTest(unittest.TestCase):
+    def test_language_report_separates_partial_references_and_weights_words(self):
+        def case(group, ref, text):
+            return dict(audio="same", reference=ref, group=group, result="a",
+                        wall=3, cpu=5, encodes=1, calls=["id"], **score(ref, text))
+
+        rows = {"a": case("complete", "ini", "itu"),
+                "b": case("complete", "satu dua tiga", "satu dua tiga"),
+                "game": case("target_only", "ya", "ini itu ya")}
+        after = {**rows, "game": dict(rows["game"], result="b")}
+        report = compare_languages(rows, after)
+        self.assertEqual(report["complete"]["adaptive"]["wer_percent"], 25)
+        self.assertEqual(report["target_only/game"]["dual"]["wer_percent"], 200)
+        self.assertEqual(report["cost_all"]["dual"]["cpu"], 15)
+        self.assertEqual(report["changed_segments_in"], ["game"])
+        for key in ("audio", "reference", "group", "words"):
+            with self.assertRaises(ValueError):
+                compare_languages(rows, {**after, "a": {**rows["a"], key: "changed"}})
+        with self.assertRaises(ValueError):
+            compare_languages(rows, {"a": rows["a"]})
+
     def test_normalization(self):
         self.assertEqual(normalize("  ＷAH, Apa TUH?! "), ["wah", "apa", "tuh"])
         self.assertEqual(score("Wah!", "wah")["substitutions"], 0)

@@ -221,7 +221,18 @@ class DialogueTests(ProjectTestCase):
         with patch("transcription_service.transcribe_project") as transcribe:
             response = self.client.post("/api/v1/projects/demo/transcribe")
             self.assertEqual(response.status_code, 202)
-            transcribe.assert_called_once_with("demo", None, learned_terms="sereh")
+            transcribe.assert_called_once_with("demo", None, learned_terms="sereh",
+                                               language_mode="adaptive")
+
+    def test_language_mode_validation_and_manual_bilingual_control(self):
+        url = "/api/v1/projects/demo/transcribe"
+        with patch("transcription_service.transcribe_project") as transcribe:
+            invalid = self.client.post(url, params={"language_mode": "bad"})
+            self.assertEqual(invalid.status_code, 422)
+            transcribe.assert_not_called()
+            response = self.client.post(url, params={"language_mode": "dual"})
+            self.assertEqual(response.status_code, 202)
+            transcribe.assert_called_once_with("demo", None, learned_terms="", language_mode="dual")
 
     def test_repeating_a_save_counts_once_and_revising_withdraws_old_spelling(self):
         self.correct(self.selection, "patir", "batire")

@@ -1,5 +1,7 @@
 # Perbandingan langsung dengan aplikasi bilingual
 
+Pengujian lanjutan pada 16 Desember membandingkan [pemilihan bahasa adaptif dan dekode dua bahasa](ADAPTIVE_LANGUAGE.md) dengan acuan kedua penutur untuk kasus bergantian.
+
 Pengukuran 13 Desember 2026 pada CPU lokal, satu pengulangan per kasus dan metode. Pengujian ini menilai keluaran transkripsi. Belum ada perubahan pada API.
 
 ## Data

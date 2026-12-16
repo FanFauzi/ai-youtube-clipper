@@ -6,6 +6,22 @@ import './App.css'
 
 const API = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 
+function TranscriptionControls({ project, disabled, starting, onStart }) {
+  const [mode, setMode] = useState('adaptive')
+  return (
+    <div className="transcription-controls">
+      <select value={mode} disabled={disabled} aria-label={`Mode transkripsi ${project.title}`}
+        onChange={e => setMode(e.target.value)}>
+        <option value="adaptive">Adaptif · hemat CPU</option>
+        <option value="dual">Selalu cek ID + EN</option>
+      </select>
+      <button className="transcribe-button" onClick={() => onStart(project.id, undefined, mode)} disabled={disabled}>
+        {starting ? 'Menyiapkan...' : project.status === 'transcribed' ? 'Ulangi transkripsi' : 'Transkripsikan'}
+      </button>
+    </div>
+  )
+}
+
 function StreamerFocus({ duration, disabled, onStart }) {
   const [message, setMessage] = useState('')
 
@@ -117,11 +133,13 @@ function App() {
     }
   }
 
-  async function handleTranscribe(id, anchor) {
+  async function handleTranscribe(id, anchor, languageMode) {
     setTranscribingId(id)
     setError('')
     try {
-      await axios.post(`${API}/api/v1/projects/${id}/transcribe`, anchor)
+      await axios.post(`${API}/api/v1/projects/${id}/transcribe`, anchor, {
+        params: { language_mode: languageMode },
+      })
       await loadProjects()
     } catch (err) {
       const detail = err.response?.data?.detail
@@ -208,9 +226,8 @@ function App() {
                       <input type="file" accept=".mp4,.mov,.mkv,.webm,.m4v,video/*" disabled={!!uploadingId || project.status === 'transcribing'} onChange={(event) => { handleUpload(project.id, event.target.files?.[0]); event.target.value = '' }} />
                     </label>
                     {project.video_filename && project.status !== 'transcribing' && (
-                      <button className="transcribe-button" onClick={() => handleTranscribe(project.id)} disabled={!!transcribingId || !!uploadingId}>
-                        {transcribingId === project.id ? 'Menyiapkan...' : project.status === 'transcribed' ? 'Ulangi transkripsi' : 'Transkripsikan'}
-                      </button>
+                      <TranscriptionControls project={project} onStart={handleTranscribe}
+                        starting={transcribingId === project.id} disabled={!!transcribingId || !!uploadingId} />
                     )}
                     {project.status === 'transcribing' && <span className="processing-tag">TRANSKRIPSI BERJALAN</span>}
                     {project.status === 'transcribed' && <a className="transcript-link" href={`${API}/api/v1/projects/${project.id}/transcript`} target="_blank" rel="noreferrer">Lihat transkrip ↗</a>}

@@ -56,7 +56,7 @@ def measure(label):
                               child_mib=round(peaks[1] / 2**20, 1))), flush=True)
 
 
-def prepare(client, folder, source, seconds):
+def prepare(client, folder, source, seconds, language_mode="dual"):
     source_copy = folder / "input.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-n", "-i", str(source),
                     "-t", str(seconds), "-map", "0:v:0", "-map", "0:a:0", "-c", "copy",
@@ -68,7 +68,7 @@ def prepare(client, folder, source, seconds):
         with source_copy.open("rb") as stream:
             client.post(url + "/video", files={"file": ("input.mp4", stream, "video/mp4")}).raise_for_status()
     with measure("transcribe"):
-        client.post(url + "/transcribe").raise_for_status()
+        client.post(url + "/transcribe", params={"language_mode": language_mode}).raise_for_status()
     if client.get(url).json()["status"] != "transcribed":
         raise RuntimeError("Local transcription failed")
     transcript = client.get(url + "/transcript").raise_for_status().json()
@@ -172,6 +172,7 @@ def main():
     stage = parser.add_mutually_exclusive_group(required=True)
     stage.add_argument("--prepare", type=Path)
     parser.add_argument("--seconds", type=int, default=60)
+    parser.add_argument("--language-mode", choices=("adaptive", "dual"), default="dual")
     stage.add_argument("--run", type=Path, help="New private folder for MP4 and preview")
     parser.add_argument("--compact", action="store_true", help="Prefer a smaller file over speed")
     stage.add_argument("--quality", type=Path, help="Existing render folder for a 16:9 source")
@@ -196,7 +197,7 @@ def main():
     video_service.STORAGE_ROOT = folder / "projects"
     with TestClient(api.app) as client:
         if args.prepare:
-            prepare(client, folder, args.prepare, args.seconds)
+            prepare(client, folder, args.prepare, args.seconds, args.language_mode)
         if args.run:
             render(client, folder, args.run, args.compact)
     api.engine.dispose()

@@ -10,6 +10,8 @@ import unicodedata
 from collections import Counter
 from pathlib import Path
 
+import language_routing as routing
+
 _TRANSCRIPTION_LOCK = threading.Lock()
 
 SAMPLE_RATE = 16_000
@@ -102,7 +104,29 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
     return sorted(selected, key=lambda s: (s["start"], s["end"]))
 
 
-def _transcribe_audio(model, audio, learned_terms="") -> list[dict]:
+def _decode_region(model, region, learned_terms, mode, stats):
+    duration = len(region) / SAMPLE_RATE
+    if mode == "adaptive":
+        with model.region():
+            primary = routing.preferred(model, region, duration, ALLOWED_LANGUAGES)
+            first = primary or ALLOWED_LANGUAGES[0]
+            candidates = _transcribe_candidate(model, region, first, learned_terms)
+            if primary and routing.reliable(candidates, duration):
+                stats["single"][first] += 1
+            else:
+                second = next(lang for lang in ALLOWED_LANGUAGES if lang != first)
+                candidates.extend(_transcribe_candidate(model, region, second, learned_terms))
+                stats["dual"] += 1
+            stats["encoder_reuses"] += model.reused
+    else:
+        candidates = []
+        for language in ALLOWED_LANGUAGES:
+            candidates.extend(_transcribe_candidate(model, region, language, learned_terms))
+        stats["dual"] += 1
+    return _merge_candidates(candidates)
+
+
+def _transcribe_audio(model, audio, learned_terms="", *, mode="dual", diagnostics=None) -> list[dict]:
     from faster_whisper.vad import get_speech_timestamps
 
     # Whisper's built-in VAD concatenates speech before decoding, which can
@@ -111,14 +135,12 @@ def _transcribe_audio(model, audio, learned_terms="") -> list[dict]:
         audio, sampling_rate=SAMPLE_RATE, min_silence_duration_ms=SILENCE_MS,
         max_speech_duration_s=CHUNK_SECONDS,
     )
+    stats = dict(mode=mode, dual=0, single={"id": 0, "en": 0}, encoder_reuses=0)
     transcript = []
     for span in spans:
         offset = span["start"] / SAMPLE_RATE
         region = audio[span["start"]:span["end"]]
-        candidates = []
-        for language in ALLOWED_LANGUAGES:
-            candidates.extend(_transcribe_candidate(model, region, language, learned_terms))
-        for segment in _merge_candidates(candidates):
+        for segment in _decode_region(model, region, learned_terms, mode, stats):
             start = round(offset + segment["start"], 3)
             end = round(offset + segment["end"], 3)
             if end > start:
@@ -129,6 +151,8 @@ def _transcribe_audio(model, audio, learned_terms="") -> list[dict]:
                     "text": segment["text"],
                     "language": segment["language"],
                 })
+    if diagnostics is not None:
+        diagnostics.update(stats, regions=len(spans), decodes=len(spans) + stats["dual"])
     return transcript
 
 
@@ -171,7 +195,7 @@ def _run_focus(audio, anchor: tuple[float, float], *, cross_turn="off", learned_
 
 
 def transcribe_project(project_id: str, anchor: tuple[float, float] | None = None,
-                       *, learned_terms="") -> None:
+                       *, learned_terms="", language_mode="dual") -> None:
     """Run the normal bilingual decoder or an explicitly requested streamer pass."""
     from main import Project, SessionLocal
 
@@ -211,17 +235,26 @@ def transcribe_project(project_id: str, anchor: tuple[float, float] | None = Non
             else:
                 from faster_whisper import WhisperModel
 
-                model = WhisperModel(
+                model_type = WhisperModel
+                if language_mode == "adaptive":
+                    class AdaptiveWhisperModel(routing.RegionEncoder, WhisperModel):
+                        pass
+
+                    model_type = AdaptiveWhisperModel
+                model = model_type(
                     os.getenv("WHISPER_MODEL_SIZE", "small").strip() or "small",
                     device="cpu", compute_type="int8", cpu_threads=2, num_workers=1,
                 )
+                diagnostics = {}
+                segments = _transcribe_audio(model, audio, learned_terms, mode=language_mode,
+                                             diagnostics=diagnostics)
                 data = {
                     "duration": round(len(audio) / SAMPLE_RATE, 3),
-                    "segments": _transcribe_audio(model, audio, learned_terms),
-                    "transcription_method": (
-                        "forced Indonesian and English candidates; "
-                        "per-segment quality selection within VAD speech regions"
-                    ),
+                    "segments": segments,
+                    "language_routing": diagnostics,
+                    "transcription_method": ("Adaptive Indonesian/English per speech region"
+                                             if language_mode == "adaptive" else
+                                             "Indonesian and English candidates per speech region"),
                 }
                 filename = "transcript.json"
 
