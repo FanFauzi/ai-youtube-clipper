@@ -74,4 +74,4 @@ Laporan memeriksa daftar SHA-256 audio sesuai urutan jendela, menghitung waktu a
 }
 ```
 
-Langkah berikutnya adalah menguji deteksi pengulangan lintas batas dan kata tunggal yang sangat panjang. Pertahankan pengulangan ekspresif yang benar-benar diucapkan. Gunakan rekaman baru dengan acuan yang diverifikasi terpisah untuk menilai perubahan sebelum pilot.
+[Audit lanjutan dan uji pemotongan audio](DIALOGUE_ARTIFACTS.md) mencakup pengulangan lintas batas, kata tunggal yang sangat panjang dan empat cuplikan DataHive tambahan. Pemotongan otomatis tetap dinonaktifkan.

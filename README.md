@@ -73,6 +73,8 @@ Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpis
 
 [Deteksi risiko kesalahan transkripsi](backend/SMART_RETRY.md) menandai bagian yang perlu diperiksa dan membatasi panggilan ulang Whisper. Opsi `FOCUS_SMART_RETRY` masih dinonaktifkan secara bawaan.
 
+[Audit dialog dan uji pemotongan audio](backend/DIALOGUE_ARTIFACTS.md) membahas pengulangan lintas pembicara, kata yang sangat panjang dan hasil transkripsi kosong. Alat eksperimen berjalan offline dan tidak mengubah transkrip aplikasi.
+
 ## Batasan dan keamanan
 - URL YouTube hanya disimpan sebagai metadata/referensi proyek; aplikasi tidak mengunduh atau mengakali pembatasan unduhan YouTube.
 - Gunakan file video yang Anda miliki atau yang secara eksplisit Anda berhak proses.
