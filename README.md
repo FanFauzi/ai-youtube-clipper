@@ -48,6 +48,9 @@ JSON menyimpan waktu asli, teks dan bahasa setiap segmen terpilih. `language_seg
 
 Dua kali inferensi per rentang dapat memperlambat video dengan banyak jeda. Model diunduh saat pertama dipakai dan audio diproses lokal. Untuk perangkat terbatas, atur `WHISPER_MODEL_SIZE=base` atau `tiny` di `backend/.env` lalu restart backend. Pemilihan bahasa masih bisa keliru saat dua orang berbicara bersamaan atau bahasa berganti tanpa jeda.
 
+## Kamus adaptif
+Saat menyunting draf di **Pulihkan dialog**, centang kata yang perlu diingat. Whisper akan memakai hingga enam istilah sebagai petunjuk pada transkripsi berikutnya. Secara bawaan, istilah hanya berlaku di proyek yang sama. Buka **Kamus adaptif** untuk melihat, melupakan, atau menonaktifkan istilah. Lihat [cara kerja dan hasil uji](backend/ADAPTIVE_VOCABULARY.md).
+
 ## Pulihkan dialog
 Jika ada ucapan yang terlewat atau salah, buka **Pulihkan dialog** pada kartu proyek. Pilih celah atau segmen, lalu pilih gaya Indonesia informal, campuran Jawa, atau campuran Sunda. Klik **Buat pratinjau**, dengarkan audio dan koreksi draf sebelum menyimpannya. Fitur ini juga tersedia jika transkripsi awal gagal. Lihat [panduan dan hasil uji](backend/DIALOGUE_REVIEW.md).
 

@@ -86,6 +86,16 @@ class SelectionTests(unittest.TestCase):
 
 
 class AudioTests(unittest.TestCase):
+    @patch("faster_whisper.vad.get_speech_timestamps", return_value=[{"start": 0, "end": 16000}])
+    def test_learned_vocabulary_only_hints_existing_indonesian_pass(self, vad):
+        model = Mock()
+        model.transcribe.return_value = ([segment(0, 1, "kata lain")], None)
+        output = service._transcribe_audio(model, np.zeros(16000), learned_terms="mabar")
+        self.assertEqual(output[0]["text"], "kata lain")
+        indonesian, english = model.transcribe.call_args_list
+        self.assertEqual(indonesian.kwargs["hotwords"], "mabar")
+        self.assertNotIn("hotwords", english.kwargs)
+
     @patch("faster_whisper.vad.get_speech_timestamps", return_value=[])
     def test_silence_skips_both_decoders(self, vad):
         model = Mock()

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import axios from 'axios'
+import AdaptiveVocabulary from './AdaptiveVocabulary'
 
 const messages = {
   no_speech: 'Detektor tidak menemukan ucapan. Dengarkan audio dan isi teks jika terdengar.',
@@ -14,7 +15,22 @@ function messageFor(error) {
   return 'Tidak bisa memproses dialog. Periksa koneksi ke backend lokal.'
 }
 
-export default function DialogueReview({ url, onSaved }) {
+// Only propose changed spellings. The server independently checks every choice.
+function words(text) {
+  const result = new Map()
+  for (const item of text.normalize('NFKC').replaceAll('’', "'").split(/\s+/)) {
+    if (/[@/_]|[\p{L}\p{N}]\.[\p{L}\p{N}]/u.test(item)) continue
+    for (const [word] of item.matchAll(/[\p{L}\p{N}]+(?:['-][\p{L}\p{N}]+)*/gu)) {
+      if (word.length >= 3 && word.length <= 24 && /\p{L}.*\p{L}/u.test(word)) {
+        result.set(word.toLowerCase(), word)
+      }
+    }
+  }
+  return result
+}
+
+export default function DialogueReview({ projectUrl, onSaved, dictionaryEnabled }) {
+  const url = `${projectUrl}/dialogue`
   const [open, setOpen] = useState(false)
   const [options, setOptions] = useState([])
   const [selected, setSelected] = useState('')
@@ -23,9 +39,17 @@ export default function DialogueReview({ url, onSaved }) {
   const [terms, setTerms] = useState('')
   const [preview, setPreview] = useState(null)
   const [text, setText] = useState('')
+  const [scope, setScope] = useState('project')
+  const [choices, setChoices] = useState(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const current = options[selected]
+  const before = preview?.draft || preview?.previous || ''
+  const existing = words(before)
+  const candidates = [...words(text)].filter(([key]) => !existing.has(key))
+  const automatic = scope === 'project' && before.trim() && candidates.length <= 6
+  const selectedWords = candidates.filter(([key]) => choices ? choices.includes(key) : automatic)
+    .map(([key]) => key)
 
   function choose(index, items = options) {
     setSelected(index)
@@ -75,6 +99,8 @@ export default function DialogueReview({ url, onSaved }) {
       const { data } = await axios.post(`${url}/preview`, selection)
       setPreview({ ...data, selection })
       setText(data.draft)
+      setScope('project')
+      setChoices(null)
     })
   }
 
@@ -82,6 +108,8 @@ export default function DialogueReview({ url, onSaved }) {
     run('Menyimpan…', async () => {
       const { data } = await axios.post(`${url}/save`, {
         ...preview.selection, revision: preview.revision, text: text.trim(),
+        draft: preview.draft, learn: dictionaryEnabled ? scope : 'off',
+        learn_terms: dictionaryEnabled && scope !== 'off' ? selectedWords : [],
       })
       setOpen(false)
       onSaved(data)
@@ -132,11 +160,35 @@ export default function DialogueReview({ url, onSaved }) {
         {preview && <div className="dialogue-draft">
           <audio aria-label="Potongan audio asli" controls src={`data:audio/wav;base64,${preview.audio}`} />
           {preview.previous && <p><strong>Teks lama</strong> · {preview.previous}</p>}
+          {preview.hints && <p>Petunjuk untuk Whisper · {preview.hints}</p>}
           {messages[preview.reason] && <p>{messages[preview.reason]}</p>}
           <label>Draf untuk diperiksa
             <textarea value={text} disabled={!!busy} rows="3" maxLength="1200"
               placeholder="Tulis percakapan yang terdengar…" onChange={e => setText(e.target.value)} />
           </label>
+          {dictionaryEnabled && candidates.length > 0 && <fieldset className="learn-terms" disabled={!!busy}>
+            <label>Kamus adaptif
+              <select value={scope} onChange={e => { setScope(e.target.value); setChoices(null) }}>
+                <option value="project">Ingat di proyek ini</option>
+                <option value="shared">Pakai juga di proyek lain pada perangkat ini</option>
+                <option value="off">Lewati untuk koreksi ini</option>
+              </select>
+            </label>
+            {scope !== 'off' && <>
+              <p>Pilih hingga 6 kata baru untuk membantu Whisper mengenali ucapan berikutnya.</p>
+              <div className="word-options">
+                {candidates.map(([key, word]) => (
+                  <label key={key}>
+                    <input type="checkbox" checked={selectedWords.includes(key)}
+                      disabled={selectedWords.length >= 6 && !selectedWords.includes(key)}
+                      onChange={e => setChoices(e.target.checked
+                        ? [...selectedWords, key] : selectedWords.filter(k => k !== key))} />
+                    {word}
+                  </label>
+                ))}
+              </div>
+            </>}
+          </fieldset>}
           <p>Hanya bagian ini yang akan diubah. Jika transkrip kosong, hasilnya baru mencakup bagian yang kamu simpan.</p>
           <button type="button" disabled={!!busy || !text.trim()} onClick={save}>
             {preview.previous ? 'Simpan koreksi' : 'Tambahkan dialog'}
@@ -145,6 +197,8 @@ export default function DialogueReview({ url, onSaved }) {
         {busy && <p role="status">{busy}</p>}
         {error && <p role="alert">{error}</p>}
       </>}
+      {!open && <AdaptiveVocabulary url={`${projectUrl}/vocabulary`}
+        enabled={dictionaryEnabled} onUpdated={onSaved} />}
     </section>
   )
 }

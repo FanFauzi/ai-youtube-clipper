@@ -18,7 +18,7 @@ SILENCE_MS = 800
 ALLOWED_LANGUAGES = ("id", "en")
 
 
-def _transcribe_candidate(model, audio, language: str) -> list[dict]:
+def _transcribe_candidate(model, audio, language: str, learned_terms="") -> list[dict]:
     """Decode one speech region. Both languages use the same VAD boundaries."""
     segments, _ = model.transcribe(
         audio,
@@ -31,6 +31,7 @@ def _transcribe_candidate(model, audio, language: str) -> list[dict]:
         compression_ratio_threshold=2.4,
         log_prob_threshold=-1.0,
         no_speech_threshold=0.6,
+        **({"hotwords": learned_terms} if learned_terms and language == "id" else {}),
     )
     results = []
     duration = len(audio) / SAMPLE_RATE
@@ -101,7 +102,7 @@ def _merge_candidates(candidates: list[dict]) -> list[dict]:
     return sorted(selected, key=lambda s: (s["start"], s["end"]))
 
 
-def _transcribe_audio(model, audio) -> list[dict]:
+def _transcribe_audio(model, audio, learned_terms="") -> list[dict]:
     from faster_whisper.vad import get_speech_timestamps
 
     # Whisper's built-in VAD concatenates speech before decoding, which can
@@ -116,7 +117,7 @@ def _transcribe_audio(model, audio) -> list[dict]:
         region = audio[span["start"]:span["end"]]
         candidates = []
         for language in ALLOWED_LANGUAGES:
-            candidates.extend(_transcribe_candidate(model, region, language))
+            candidates.extend(_transcribe_candidate(model, region, language, learned_terms))
         for segment in _merge_candidates(candidates):
             start = round(offset + segment["start"], 3)
             end = round(offset + segment["end"], 3)
@@ -146,13 +147,14 @@ def _turn_mode(project_id: str) -> str:
     return "off"
 
 
-def _run_focus(audio, anchor: tuple[float, float], *, cross_turn="off") -> dict:
+def _run_focus(audio, anchor: tuple[float, float], *, cross_turn="off", learned_terms="") -> dict:
     """Keep Pyannote out of the web server and use the app's compatible audio decoder."""
     worker = Path(__file__).resolve().with_name("streamer_focus.py")
     try:
         result = subprocess.run(
             [str(focus_interpreter()), str(worker), str(anchor[0]), str(anchor[1]), cross_turn],
             input=audio.tobytes(), capture_output=True, check=False,
+            env={**os.environ, "FOCUS_LEARNED_TERMS": learned_terms},
         )
     except FileNotFoundError as exc:
         raise RuntimeError("Environment .venv-diarization belum tersedia.") from exc
@@ -168,7 +170,8 @@ def _run_focus(audio, anchor: tuple[float, float], *, cross_turn="off") -> dict:
     return json.loads(result.stdout)
 
 
-def transcribe_project(project_id: str, anchor: tuple[float, float] | None = None) -> None:
+def transcribe_project(project_id: str, anchor: tuple[float, float] | None = None,
+                       *, learned_terms="") -> None:
     """Run the normal bilingual decoder or an explicitly requested streamer pass."""
     from main import Project, SessionLocal
 
@@ -201,7 +204,8 @@ def transcribe_project(project_id: str, anchor: tuple[float, float] | None = Non
 
             audio = decode_audio(project.video_path, sampling_rate=SAMPLE_RATE)
             if anchor is not None:
-                data = _run_focus(audio, anchor, cross_turn=_turn_mode(project_id))
+                data = _run_focus(audio, anchor, cross_turn=_turn_mode(project_id),
+                                  learned_terms=learned_terms)
                 data["anchor"] = {"start": anchor[0], "end": anchor[1]}
                 filename = "transcript_streamer.json"
             else:
@@ -213,7 +217,7 @@ def transcribe_project(project_id: str, anchor: tuple[float, float] | None = Non
                 )
                 data = {
                     "duration": round(len(audio) / SAMPLE_RATE, 3),
-                    "segments": _transcribe_audio(model, audio),
+                    "segments": _transcribe_audio(model, audio, learned_terms),
                     "transcription_method": (
                         "forced Indonesian and English candidates; "
                         "per-segment quality selection within VAD speech regions"

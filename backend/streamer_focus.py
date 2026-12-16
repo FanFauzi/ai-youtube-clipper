@@ -126,7 +126,7 @@ def restore_words(segments, mapping, edits=None):
 
 def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shadow=False,
                      natural=False, hints="", smart_retry=False, local_repair=False,
-                     cross_turn="off", gap_recovery=False):
+                     cross_turn="off", gap_recovery=False, learned_terms=""):
     """Use output_start to exclude an optional voice example prepended for diarization."""
     import torch
 
@@ -147,7 +147,7 @@ def transcribe_focus(audio, model, pipeline, start, end, *, output_start=0, shad
             pass
 
     def decode(signal):
-        return decode_id(model, signal)
+        return decode_id(model, signal, learned_terms)
 
     transcript = []
     reasons = Counter()
@@ -251,6 +251,7 @@ def main():
             hints = (vocabulary(os.getenv("FOCUS_GAMING_TERMS", ""))
                      if os.getenv("FOCUS_GAMING_HINTS") == "1" else "")
             result = transcribe_focus(audio, model, pipeline, start, end, hints=hints,
+                                      learned_terms=os.getenv("FOCUS_LEARNED_TERMS", ""),
                                       cross_turn=sys.argv[3] if len(sys.argv) > 3 else "off",
                                       local_repair=os.getenv("FOCUS_LOCAL_REPAIR") == "1",
                                       smart_retry=os.getenv("FOCUS_SMART_RETRY") == "1",

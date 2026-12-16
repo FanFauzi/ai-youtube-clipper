@@ -228,7 +228,8 @@ function App() {
                     {project.video_filename && project.status !== 'transcribing' && (
                       <DialogueReview
                         key={project.updated_at}
-                        url={`${API}/api/v1/projects/${project.id}/dialogue`}
+                        dictionaryEnabled={project.dictionary_enabled}
+                        projectUrl={`${API}/api/v1/projects/${project.id}`}
                         onSaved={updated => setProjects(items => items.map(p => p.id === updated.id ? updated : p))}
                       />
                     )}

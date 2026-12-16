@@ -48,6 +48,9 @@ class Selection(BaseModel):
 class Correction(Selection):
     revision: str = Field(pattern=r"^[a-f0-9]{64}$")
     text: str = Field(min_length=1, max_length=1200)
+    draft: str = Field(default="", max_length=1200)
+    learn: Literal["project", "shared", "off"] = "project"
+    learn_terms: list[str] | None = Field(default=None, max_length=6)
 
 
 def snapshot(project):
@@ -127,7 +130,7 @@ def token(revision, selection):
     return hashlib.sha256((revision + json.dumps(fields, sort_keys=True)).encode()).hexdigest()
 
 
-def preview(project, selection):
+def preview(project, selection, *, hints=None):
     data, revision = snapshot(project)
     audio = read_audio(project)
     old = check_selection(data, selection, len(audio) / RATE)
@@ -136,12 +139,14 @@ def preview(project, selection):
     with wave.open(buffer, "wb") as output:
         output.setparams((1, 2, RATE, 0, "NONE", "none"))
         output.writeframes((np.clip(clip, -1, 1) * 32767).astype("<i2").tobytes())
+    terms = selection.terms if hints is None else hints
     try:
-        text, reason = suggest(clip, selection.profile, terms=selection.terms)
+        text, reason = suggest(clip, selection.profile, terms=terms)
     except Exception:
         # Audio and manual recovery remain usable even without a cached model.
         text, reason = "", "model_error"
     return dict(revision=token(revision, selection), previous=old, draft=text, reason=reason,
+                hints=terms,
                 audio=base64.b64encode(buffer.getvalue()).decode("ascii"))
 
 

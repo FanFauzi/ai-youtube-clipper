@@ -8,7 +8,8 @@
 2. Untuk salah dengar, pilih teks lama dalam daftar **Bagian video**. Waktu mengikuti segmen yang dipilih agar teks tetangga tetap utuh. Untuk menyisipkan teks baru, pilih waktu yang tidak bertumpuk dengan segmen lain.
 3. Pilih **Indonesia informal**, **Campuran Jawa** atau **Campuran Sunda**. Isikan hingga enam kata tambahan seperti nama atau istilah lokal, pisahkan dengan koma. Kosakata hanya menjadi petunjuk. Hindari memasukkan kalimat yang ingin diuji.
 4. Klik **Buat pratinjau**. Putar audio, bandingkan dengan teks lama dan sunting draf. Periksa angka, nama dan negasi. Model bisa menambahkan kata yang tidak diucapkan. Bila draf kosong, Anda tetap dapat menulis teks dari audio.
-5. Pilih **Tambahkan dialog** atau **Simpan koreksi**. Buka **Lihat transkrip** untuk melihat hasil. Menutup panel tanpa menyimpan akan membuang draf saat panel dibuka lagi.
+5. Tinjau kata yang dicentang di [Kamus adaptif](ADAPTIVE_VOCABULARY.md). Hapus centang pada kata yang tidak perlu diingat atau pilih **Lewati untuk koreksi ini**.
+6. Pilih **Tambahkan dialog** atau **Simpan koreksi**. Buka **Lihat transkrip** untuk melihat hasil. Menutup panel tanpa menyimpan akan membuang draf saat panel dibuka lagi.
 
 Pratinjau memakai audio asli dengan semua pembicara. Pada proyek Fokus Streamer, pastikan suara yang ditulis memang milik streamer. Pemulihan ini berjalan terpisah dari [pemulihan celah otomatis](GAP_RECOVERY.md). Tidak perlu mengaktifkan opsi di `.env` atau memasang Pyannote untuk meninjau satu cuplikan.
 

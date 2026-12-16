@@ -2,18 +2,19 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
-from uuid import uuid4
 
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
-from sqlalchemy import DateTime, Integer, String, create_engine, inspect, select
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy import create_engine, inspect, select
+from sqlalchemy.orm import Session, sessionmaker
 
+import adaptive_vocabulary as dictionary
 import dialogue_review as review
+from database_models import Base, Project
 from video_service import save_upload
 
 load_dotenv()
@@ -33,28 +34,6 @@ engine = create_engine(
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 
-class Base(DeclarativeBase):
-    pass
-
-
-class Project(Base):
-    __tablename__ = "projects"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
-    title: Mapped[str] = mapped_column(String(120), nullable=False)
-    source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
-    status: Mapped[str] = mapped_column(String(30), default="draft", nullable=False)
-    video_path: Mapped[str | None] = mapped_column(String(2048), nullable=True)
-    video_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    video_duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    video_size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    transcript_path: Mapped[str | None] = mapped_column(String(2048), nullable=True)
-    transcription_language: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    transcription_error: Mapped[str | None] = mapped_column(String(1000), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
-
-
 Base.metadata.create_all(bind=engine)
 
 # Additive SQLite migration so existing local project databases keep their records.
@@ -68,6 +47,7 @@ if engine.dialect.name == "sqlite":
         "transcript_path": "VARCHAR(2048)",
         "transcription_language": "VARCHAR(20)",
         "transcription_error": "VARCHAR(1000)",
+        "dictionary_enabled": "BOOLEAN NOT NULL DEFAULT 1",
     }
     with engine.begin() as connection:
         for column_name, column_type in migrations.items():
@@ -87,6 +67,10 @@ class StreamerAnchor(BaseModel):
     end: float = Field(gt=0, allow_inf_nan=False)
 
 
+class DictionarySetting(BaseModel):
+    enabled: bool
+
+
 class ProjectRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -99,6 +83,7 @@ class ProjectRead(BaseModel):
     video_size_bytes: int | None
     transcription_language: str | None
     transcription_error: str | None
+    dictionary_enabled: bool
     created_at: datetime
     updated_at: datetime
 
@@ -213,6 +198,7 @@ def start_transcription(
         if not focus_interpreter().is_file():
             raise HTTPException(status_code=503, detail="Siapkan .venv-diarization untuk Fokus streamer.")
 
+    learned_terms = dictionary.hints(db, project)
     # Allow reruns so users can regenerate a transcript after changing language/model settings.
     project.status = "transcribing"
     project.transcription_error = None
@@ -220,7 +206,7 @@ def start_transcription(
     db.refresh(project)
 
     interval = (anchor.start, anchor.end) if anchor is not None else None
-    background_tasks.add_task(transcribe_project, project_id, interval)
+    background_tasks.add_task(transcribe_project, project_id, interval, learned_terms=learned_terms)
     return project
 
 
@@ -245,7 +231,11 @@ def dialogue_ranges(project_id: str, db: Session = Depends(get_db)):
 @app.post("/api/v1/projects/{project_id}/dialogue/preview")
 def preview_dialogue(project_id: str, selection: review.Selection, db: Session = Depends(get_db)):
     with review.exclusive():
-        return review.preview(db.get(Project, project_id), selection)
+        project = db.get(Project, project_id)
+        if project is None:
+            raise HTTPException(404, "Proyek tidak ditemukan.")
+        hints = dictionary.hints(db, project, selection.profile, selection.terms)
+        return review.preview(project, selection, hints=hints)
 
 
 @app.post("/api/v1/projects/{project_id}/dialogue/save", response_model=ProjectRead)
@@ -254,8 +244,11 @@ def save_dialogue(project_id: str, change: review.Correction, db: Session = Depe
         project = db.get(Project, project_id)
         data = review.corrected(project, change)
         db.refresh(project)
-        if review.token(review.snapshot(project)[1], change) != change.revision:
+        original, revision = review.snapshot(project)
+        if review.token(revision, change) != change.revision:
             raise HTTPException(409, "Proyek berubah. Muat pratinjau baru.")
+        previous = next((s["text"] for s in original["segments"] if s["id"] == change.segment_id), "")
+        dictionary.learn(db, project, change, previous)
         # Write the inactive copy. A failed write or commit leaves the current JSON intact.
         folder = Path(project.video_path).parent
         path = next(folder / name for name in review.REVIEW_FILES
@@ -268,6 +261,35 @@ def save_dialogue(project_id: str, change: review.Correction, db: Session = Depe
         db.commit()
         db.refresh(project)
         return project
+
+
+@app.get("/api/v1/projects/{project_id}/vocabulary")
+def list_vocabulary(project_id: str, db: Session = Depends(get_db)):
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(404, "Proyek tidak ditemukan.")
+    entries = dictionary.entries(db, project_id)
+    return dict(entries=entries, hints=dictionary.choose(entries) if project.dictionary_enabled else "")
+
+
+@app.put("/api/v1/projects/{project_id}/vocabulary", response_model=ProjectRead)
+def toggle_vocabulary(project_id: str, setting: DictionarySetting, db: Session = Depends(get_db)):
+    with review.exclusive():
+        project = db.get(Project, project_id)
+        if project is None:
+            raise HTTPException(404, "Proyek tidak ditemukan.")
+        project.dictionary_enabled = setting.enabled
+        db.commit()
+        db.refresh(project)
+        return project
+
+
+@app.delete("/api/v1/projects/{project_id}/vocabulary/{profile}/{key}", status_code=204)
+def remove_term(project_id: str, profile: str, key: str, db: Session = Depends(get_db)):
+    with review.exclusive():
+        if not dictionary.forget(db, project_id, profile, key):
+            raise HTTPException(404, "Istilah tidak ditemukan di proyek ini.")
+        db.commit()
 
 
 @app.get("/api/v1/projects/{project_id}", response_model=ProjectRead)
@@ -288,6 +310,7 @@ def delete_project(project_id: str, db: Session = Depends(get_db)):
     if project.video_path:
         import shutil
         shutil.rmtree(Path(project.video_path).parent, ignore_errors=True)
+    dictionary.forget(db, project_id)
     db.delete(project)
     db.commit()
     return None

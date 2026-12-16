@@ -16,6 +16,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import dialogue_asr
+import adaptive_vocabulary as vocabulary
 import dialogue_review as review
 
 with patch.dict(os.environ, DATABASE_URL="sqlite://"):
@@ -48,6 +49,7 @@ class DialogueTests(unittest.TestCase):
         self.client = TestClient(main.app)
         self.addCleanup(self.client.close)
         self.url = "/api/v1/projects/demo/dialogue"
+        self.vocab = "/api/v1/projects/demo/vocabulary"
         self.selection = dict(start=1, end=3, profile="su", terms="mabar, ranked")
 
     def preview(self, selection, draft="draf"):
@@ -61,6 +63,102 @@ class DialogueTests(unittest.TestCase):
 
     def transcript(self):
         return self.client.get("/api/v1/projects/demo/transcript")
+
+    def correct(self, selection, draft, text, **choices):
+        preview = self.preview(selection, draft)
+        response = self.save(dict(selection, draft=draft, **choices), preview["revision"], text)
+        self.assertEqual(response.status_code, 200, response.text)
+        return preview
+
+    def test_vocabulary_only_uses_edited_terms_and_later_matching_profiles(self):
+        draft = "Dupi Serai mah"
+        preview = self.preview(self.selection, draft)
+        self.assertEqual(self.client.get(self.vocab).json()["entries"], [])
+        change = dict(self.selection, draft=draft)
+        result = self.save(change, preview["revision"], "Mah, dupi sereh SEREH!")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(self.save(change, preview["revision"], "stale").status_code, 409)
+        data = self.client.get(self.vocab).json()
+        self.assertEqual(data["entries"], [dict(key="sereh", spelling="sereh", profile="su",
+                                                local=True, shared=False, count=1)])
+        later = dict(start=3, end=5, profile="su", terms="mabar")
+        with patch("dialogue_review.suggest", return_value=("draft", "draft")) as suggest:
+            self.client.post(self.url + "/preview", json=later)
+            self.assertEqual(suggest.call_args.kwargs["terms"], "mabar, sereh")
+        self.assertEqual(self.preview(dict(later, profile="jv"))["hints"], "mabar")
+        self.assertEqual(self.preview(dict(later, terms="Sereh"))["hints"], "Sereh")
+        manual = "a, b, c, d, e, f"
+        self.assertEqual(self.preview(dict(later, terms=manual))["hints"], manual)
+        with patch("transcription_service.transcribe_project") as transcribe:
+            response = self.client.post("/api/v1/projects/demo/transcribe")
+            self.assertEqual(response.status_code, 202)
+            transcribe.assert_called_once_with("demo", None, learned_terms="sereh")
+
+    def test_repeating_a_save_counts_once_and_revising_withdraws_old_spelling(self):
+        self.correct(self.selection, "patir", "batire")
+        segment = dict(self.selection, segment_id=0)
+        self.correct(segment, "patir", "Batire!")
+        self.assertEqual(self.client.get(self.vocab).json()["entries"][0]["count"], 1)
+        self.correct(dict(start=3, end=4, profile="su"), "patir", "batire")
+        self.assertEqual(self.client.get(self.vocab).json()["entries"][0]["count"], 2)
+        self.correct(segment, "patir", "batine")
+        entries = self.client.get(self.vocab).json()["entries"]
+        self.assertEqual({i["key"]: i["count"] for i in entries}, {"batire": 1, "batine": 1})
+        self.assertEqual(self.client.delete(self.vocab + "/su/batire").status_code, 204)
+        self.assertEqual(self.client.get(self.vocab).json()["hints"], "batine")
+        self.assertEqual(self.transcript().json()["segments"][1]["text"], "batire")
+
+    def test_sharing_is_explicit_and_stops_when_disabled_or_project_deleted(self):
+        with self.session.begin() as db:
+            db.add(main.Project(id="other", title="Other"))
+        other = "/api/v1/projects/other/vocabulary"
+        self.correct(self.selection, "draf", "lokal")
+        self.assertEqual(self.client.get(other).json()["entries"], [])
+        self.correct(dict(start=3, end=4), "draf", "mabar rahasia",
+                     learn="shared", learn_terms=["mabar", "absent"])
+        self.assertEqual(self.client.get(other).json()["hints"], "mabar")
+        self.assertEqual(self.client.delete(other + "/id/mabar").status_code, 404)
+        self.assertEqual(self.client.put(self.vocab, json={"enabled": False}).status_code, 200)
+        self.assertEqual(self.client.get(other).json()["hints"], "")
+        preview = self.correct(dict(start=4, end=5, terms="manual"), "draf", "ignored")
+        self.assertEqual(preview["hints"], "manual")
+        self.assertEqual(self.client.get(self.vocab).json()["hints"], "")
+        self.client.put(self.vocab, json={"enabled": True})
+        self.assertEqual(self.client.get(self.vocab).json()["hints"], "mabar, lokal")
+        self.assertEqual(self.client.get(other).json()["hints"], "mabar")
+        self.assertEqual(self.client.delete("/api/v1/projects/demo").status_code, 204)
+        with self.session() as db:
+            self.assertEqual(db.query(vocabulary.LearnedTerm).count(), 0)
+
+    def test_empty_draft_needs_selection_and_learning_can_be_skipped(self):
+        self.correct(self.selection, "", "belum dipilih")
+        self.correct(dict(start=3, end=4), "asal", "baru", learn="off")
+        self.correct(dict(start=4, end=5), "draf", "satu dua tiga empat lima enam tujuh")
+        self.assertEqual(self.client.get(self.vocab).json()["entries"], [])
+        self.correct(dict(start=5, end=6), "", "ayo mabar", learn_terms=["mabar"])
+        self.assertEqual(self.client.get(self.vocab).json()["hints"], "mabar")
+
+    def test_sharing_requires_word_choice_and_respects_new_scope_for_same_interval(self):
+        self.correct(self.selection, "salah", "mabar", learn="shared")
+        self.assertEqual(self.client.get(self.vocab).json()["entries"], [])
+        segment = dict(self.selection, segment_id=0)
+        for scope in ("project", "shared", "project"):
+            self.correct(segment, "salah", "mabar", learn=scope, learn_terms=["mabar"])
+            entry, = self.client.get(self.vocab).json()["entries"]
+            self.assertEqual(entry["shared"], scope == "shared")
+            self.assertEqual(entry["count"], 1)
+
+    def test_filter_contacts_numbers_links_and_unchanged_spelling(self):
+        self.assertEqual(vocabulary.changes("sore pisan", "PISAN, sore! téh akun@domain.id "
+                                            "user_id https://contoh.id www.contoh.id 1234 ab"),
+                         {"téh": "téh"})
+
+    def test_failed_transcript_write_does_not_learn(self):
+        preview = self.preview(self.selection)
+        with patch.object(Path, "write_text", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                self.save(dict(self.selection, draft="asal"), preview["revision"], "mabar")
+        self.assertEqual(self.client.get(self.vocab).json()["entries"], [])
 
     def test_preview_failed_project_then_manual_recovery_and_stale_rejection(self):
         draft = self.preview(self.selection)

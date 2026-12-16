@@ -8,7 +8,7 @@ import transcription_service as service
 
 import numpy as np
 
-from streamer_focus import GAP, MAX_WINDOW, PAD, RATE, restore_words, target_ranges, windows
+from streamer_focus import GAP, MAX_WINDOW, PAD, RATE, restore_words, target_ranges, transcribe_focus, windows
 
 
 def word(start, end, text):
@@ -55,6 +55,22 @@ class StreamerTests(unittest.TestCase):
 
 class FocusWorkerTests(unittest.TestCase):
     @patch("transcription_service.subprocess.run")
+    def test_worker_vocabulary_is_per_invocation_and_does_not_trigger_retry(self, run):
+        audio = np.zeros(RATE, dtype=np.float32)
+        run.return_value = SimpleNamespace(returncode=0, stdout=b"{}")
+        service._run_focus(audio, (0, 1), learned_terms="batire")
+        self.assertEqual(run.call_args.kwargs["env"]["FOCUS_LEARNED_TERMS"], "batire")
+        service._run_focus(audio, (0, 1))
+        self.assertEqual(run.call_args.kwargs["env"]["FOCUS_LEARNED_TERMS"], "")
+        model, pipeline = Mock(), Mock()
+        pipeline.return_value.speaker_diarization = [(SimpleNamespace(start=0, end=1), "target")]
+        model.transcribe.return_value = ([], None)
+        with patch.dict("sys.modules", torch=Mock()):
+            transcribe_focus(audio, model, pipeline, 0, 1, learned_terms="batire")
+        model.transcribe.assert_called_once()
+        self.assertEqual(model.transcribe.call_args.kwargs["hotwords"], "batire")
+
+    @patch("transcription_service.subprocess.run")
     def test_private_worker_diagnostics_are_not_in_api_error(self, run):
         run.return_value = SimpleNamespace(returncode=1, stderr=b"internal details")
         with self.assertRaisesRegex(RuntimeError, "Fokus streamer gagal") as error:
@@ -85,7 +101,7 @@ class FocusWorkerTests(unittest.TestCase):
         ):
             service.transcribe_project("test", (0, 1))
         model.assert_not_called()
-        focus.assert_called_once_with(audio, (0, 1), cross_turn="off")
+        focus.assert_called_once_with(audio, (0, 1), cross_turn="off", learned_terms="")
         self.assertEqual(project.status, "transcribed")
         self.assertEqual(project.transcript_path, "transcript_streamer.json")
         self.assertEqual(project.transcription_language, "id")

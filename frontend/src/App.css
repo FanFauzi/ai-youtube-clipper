@@ -33,3 +33,14 @@
 .dialogue-draft { margin-top: 14px; padding: 14px; background: #20271e; border-radius: 9px; }
 .dialogue-draft audio { width: 100%; height: 38px; color-scheme: dark; margin-bottom: 8px; }
 .dialogue-review [role="alert"] { color: #ffc0b4; }
+.dialogue-review .learn-terms, .vocabulary { margin-top: 12px; }
+.dialogue-review input[type="checkbox"] { width: auto; accent-color: #d7f36a; }
+.word-options { display: flex; gap: 6px; flex-wrap: wrap; max-height: 150px; overflow: auto; }
+.word-options label, .vocabulary label { display: flex; align-items: center; font-size: 12px; cursor: pointer; }
+.word-options label { padding: 7px 10px; background: #111611; border-radius: 6px; overflow-wrap: anywhere; }
+.vocabulary summary { cursor: pointer; color: #c6d5c0; font-weight: 600; }
+.vocabulary label { margin-top: 14px; }
+.vocabulary ul { max-height: 230px; overflow: auto; padding: 0; margin: 0; }
+.vocabulary li { display: flex; gap: 8px; justify-content: space-between; align-items: center; padding: 7px 0; border-top: 1px solid #30382e; color: #b7c2b2; overflow-wrap: anywhere; }
+.vocabulary strong { color: #ebf6d6; }
+.vocabulary button { background: #30382e; color: #e7eee1; padding: 7px 10px; }
