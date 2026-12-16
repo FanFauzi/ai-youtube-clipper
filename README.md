@@ -48,6 +48,9 @@ JSON menyimpan waktu asli, teks dan bahasa setiap segmen terpilih. `language_seg
 
 Dua kali inferensi per rentang dapat memperlambat video dengan banyak jeda. Model diunduh saat pertama dipakai dan audio diproses lokal. Untuk perangkat terbatas, atur `WHISPER_MODEL_SIZE=base` atau `tiny` di `backend/.env` lalu restart backend. Pemilihan bahasa masih bisa keliru saat dua orang berbicara bersamaan atau bahasa berganti tanpa jeda.
 
+## Pulihkan dialog
+Jika ada ucapan yang terlewat atau salah, buka **Pulihkan dialog** pada kartu proyek. Pilih celah atau segmen, lalu pilih gaya Indonesia informal, campuran Jawa, atau campuran Sunda. Klik **Buat pratinjau**, dengarkan audio dan koreksi draf sebelum menyimpannya. Fitur ini juga tersedia jika transkripsi awal gagal. Lihat [panduan dan hasil uji](backend/DIALOGUE_REVIEW.md).
+
 ## Fokus streamer (uji coba)
 Untuk video dengan dialog game dan komentar berbahasa Indonesia, [siapkan Pyannote lokal](backend/STREAMER_FOCUS.md) lalu buka **Fokus streamer** pada kartu proyek. Masukkan waktu mulai dan akhir dalam detik saat hanya streamer yang berbicara. Klik **Transkripsi fokus**, lalu **Refresh** untuk melihat status dan **Lihat transkrip** setelah selesai.
 

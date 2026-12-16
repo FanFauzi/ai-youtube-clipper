@@ -17,3 +17,19 @@
 .focus-range button { background: #d7f36a; color: #171c11; padding: 10px 12px; border-radius: 6px; border: 0; cursor: pointer; font-weight: 700; font-size: 11px; }
 .focus-range button:disabled, .delete-button:disabled { opacity: .5; cursor: wait; }
 .streamer-focus [role="alert"], .transcript-error { color: #ffc0b4; overflow-wrap: anywhere; }
+.dialogue-review { flex: 1 0 100%; min-width: 0; border-top: 1px solid #30382e; padding-top: 10px; font-size: 12px; }
+.dialogue-review .dialogue-toggle { color: #d7f36a; padding: 0; background: transparent; font-size: 12px; }
+.dialogue-review p { color: #b7c2b2; line-height: 1.55; overflow-wrap: anywhere; margin: 10px 0; }
+.dialogue-review fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.dialogue-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 12px; }
+.dialogue-review label { display: grid; gap: 6px; color: #d7e1ce; font-size: 11px; min-width: 0; }
+.dialogue-controls label { flex: 1 1 145px; }
+.dialogue-controls label:nth-child(-n+2) { flex: 1 1 90px; }
+.dialogue-review :is(select, input, textarea) { background: #101410; color: #eff3e9; padding: 9px; border-radius: 6px; width: 100%; min-width: 0; border: 1px solid #46513f; font-size: 12px; }
+.dialogue-review input:read-only { color: #a2ad9e; }
+.dialogue-review textarea { resize: vertical; line-height: 1.6; font-size: 14px; }
+.dialogue-review button { background: #d7f36a; color: #171c11; padding: 10px 12px; border: 0; border-radius: 6px; cursor: pointer; font: inherit; font-weight: 650; }
+.dialogue-review button:disabled { opacity: .55; cursor: default; }
+.dialogue-draft { margin-top: 14px; padding: 14px; background: #20271e; border-radius: 9px; }
+.dialogue-draft audio { width: 100%; height: 38px; color-scheme: dark; margin-bottom: 8px; }
+.dialogue-review [role="alert"] { color: #ffc0b4; }

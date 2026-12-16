@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 from sqlalchemy import DateTime, Integer, String, create_engine, inspect, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
+import dialogue_review as review
 from video_service import save_upload
 
 load_dotenv()
@@ -181,7 +183,7 @@ async def upload_project_video(
     if old_path and old_path != saved_path:
         old_path.unlink(missing_ok=True)
     if old_path:
-        for filename in ("transcript.json", "transcript_streamer.json"):
+        for filename in ("transcript.json", "transcript_streamer.json", *review.REVIEW_FILES):
             (old_path.parent / filename).unlink(missing_ok=True)
     return project
 
@@ -229,8 +231,43 @@ def get_project_transcript(project_id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Proyek tidak ditemukan.")
     if not project.transcript_path or not Path(project.transcript_path).is_file():
         raise HTTPException(status_code=404, detail="Transkrip belum tersedia.")
-    import json
     return json.loads(Path(project.transcript_path).read_text(encoding="utf-8"))
+
+
+@app.get("/api/v1/projects/{project_id}/dialogue/ranges")
+def dialogue_ranges(project_id: str, db: Session = Depends(get_db)):
+    with review.exclusive():
+        project = db.get(Project, project_id)
+        data, _ = review.snapshot(project)
+        return review.ranges(review.read_audio(project), data["segments"])
+
+
+@app.post("/api/v1/projects/{project_id}/dialogue/preview")
+def preview_dialogue(project_id: str, selection: review.Selection, db: Session = Depends(get_db)):
+    with review.exclusive():
+        return review.preview(db.get(Project, project_id), selection)
+
+
+@app.post("/api/v1/projects/{project_id}/dialogue/save", response_model=ProjectRead)
+def save_dialogue(project_id: str, change: review.Correction, db: Session = Depends(get_db)):
+    with review.exclusive():
+        project = db.get(Project, project_id)
+        data = review.corrected(project, change)
+        db.refresh(project)
+        if review.token(review.snapshot(project)[1], change) != change.revision:
+            raise HTTPException(409, "Proyek berubah. Muat pratinjau baru.")
+        # Write the inactive copy. A failed write or commit leaves the current JSON intact.
+        folder = Path(project.video_path).parent
+        path = next(folder / name for name in review.REVIEW_FILES
+                    if str(folder / name) != project.transcript_path)
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        project.transcript_path = str(path)
+        project.transcription_language = data["language"]
+        project.status = "transcribed"
+        project.transcription_error = None
+        db.commit()
+        db.refresh(project)
+        return project
 
 
 @app.get("/api/v1/projects/{project_id}", response_model=ProjectRead)

@@ -4,6 +4,8 @@
 
 **Fitur uji coba, nonaktif secara bawaan.** Pada satu cuplikan DataHive 3, sistem memulihkan dua dari sembilan kata acuan solo dengan biaya CPU lebih rendah dibandingkan mengulang seluruh jendela. Pada sepuluh cuplikan tambahan, tidak ada sisipan yang lolos. Manfaat pada video lain masih perlu diuji.
 
+Jika usulan otomatis ditolak atau ada kata yang salah, [Pulihkan dialog](DIALOGUE_REVIEW.md) menyediakan pemilihan waktu, audio dan draf yang bisa ditinjau sendiri.
+
 ## Penggunaan
 
 Siapkan [Fokus Streamer](STREAMER_FOCUS.md) dan model Faster-Whisper `base` di cache lokal akun worker. Model utama tetap `small`. Jika perlu, unduh model tambahan sekali dari folder `backend` di lingkungan diarization.
