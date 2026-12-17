@@ -2,6 +2,7 @@ import { useState } from 'react'
 import axios from 'axios'
 import './JobQueue.css'
 import ClipQuality from './ClipQuality'
+import PrepareUpload from './PrepareUpload'
 import Refinement from './Refinement'
 import { ImportProgress } from './VideoLink'
 
@@ -87,7 +88,8 @@ export default function JobQueue({ url, data, reload, videos, automation }) {
       {(waiting || importing) && <button disabled={busy} onClick={() => submit(() => axios.delete(`${url}/${job.id}`))}
         aria-label={importing ? `Batalkan impor ${job.title}` : `Keluarkan ${job.title} dari antrean`}>{importing ? 'Batalkan impor' : 'Keluarkan'}</button>}
       {job.download && <a href={`${url}/${job.id}/video`}>↓ Unduh MP4</a>}
-      {job.download && job.batch && <a href={`${url}/${job.id}/subtitles.srt`}>↓ SRT</a>}
+      {job.download && job.has_subtitles && <a href={`${url}/${job.id}/subtitles.srt`}>↓ SRT</a>}
+      {job.download && <PrepareUpload job={job} url={url} />}
     </li>
   }
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import ClipQuality from './ClipQuality'
+import PrepareUpload from './PrepareUpload'
 
 const modes = {
   face: 'Mengikuti wajah',
@@ -148,6 +149,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
             <strong>{render.settings === settings ? 'MP4 siap diunduh' : 'Hasil pengaturan sebelumnya'}</strong>
             <p>Video juga tersedia di riwayat antrean.</p>
             <a href={downloading} download={`highlight-${clip.id}-${render.settings.layout}.mp4`}>↓ Unduh MP4</a>
+            <PrepareUpload job={job} url={queueUrl} />
           </div>
         </div>}
         {downloading && <ClipQuality job={job} onSeek={seconds => {

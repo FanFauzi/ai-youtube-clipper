@@ -48,6 +48,16 @@ Pada panel **Klip otomatis**, pilih hingga lima klip dan tata letak **Vertikal**
 
 Untuk video yang sudah ada, klik **Buat klip otomatis**. Transkrip aktif dan koreksi yang telah disimpan dapat dipakai kembali. Target awal tiga klip bisa menghasilkan lebih sedikit jika kandidat terbatas. Lihat [panduan klip otomatis](backend/AUTO_CLIPS.md).
 
+## Siapkan unggahan
+
+1. Setelah render selesai, klik **Siapkan unggahan** di hasil klip otomatis, editor vertikal, atau **Antrean pekerjaan → Riwayat dan hasil MP4**.
+2. Pilih bingkai video lalu atur teks thumbnail di atas, tengah, atau bawah. Kosongkan teks untuk memakai bingkai apa adanya. **Unduh JPG** menyimpan gambar vertikal 1080 × 1920 piksel.
+3. Tinjau saran judul, deskripsi, hashtag, dan tag yang disusun secara lokal dari kutipan subtitle. Klip lama tanpa subtitle memakai judul proyek sebagai titik awal. Tambahkan kredit yang diperlukan dan periksa izin penggunaan. Tombol **Salin + hashtag** menyertakan hashtag di akhir deskripsi.
+4. Pilih visibilitas dan penonton bila sudah diketahui. **Simpan draf** menyimpan isian dan pilihan thumbnail pada hasil render tersebut. Draf ikut hilang ketika hasil render dihapus.
+5. **Unduh paket ZIP** memakai isian saat ini, termasuk perubahan yang belum disimpan. Isinya adalah `klip.mp4`, `thumbnail.jpg`, `unggahan.txt`, `metadata.json` dan `klip.srt` bila tersedia. Jika perbaikan diterima, paket memakai video dan subtitle versi perbaikan.
+
+Paket dibuat di browser. Unggah video dan terapkan pengaturan secara manual di platform tujuan. Aplikasi tidak mengakses akun atau menerbitkan konten. Batas judul dan deskripsi mengikuti [panduan YouTube](https://support.google.com/youtube/answer/57407?hl=id). Deskripsi dihitung bersama hashtag.
+
 ## Perbaikan otomatis
 Opsi **Perbaiki klip secara otomatis** aktif secara bawaan untuk klip otomatis. Setelah evaluasi pertama, aplikasi dapat menyesuaikan batas cerita, posisi wajah, waktu subtitle dan level audio. Jika ada perbaikan yang bisa dicoba, aplikasi membuat maksimal satu render tambahan dari video sumber.
 
@@ -143,5 +153,6 @@ Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpis
 4. Seleksi highlight dari dialog, suara dan gambar dengan analisis lokal.
 5. Pratinjau subtitle dan unduhan SRT atau WebVTT.
 6. Crop vertikal 9:16 dan ekspor MP4 dengan FFmpeg.
+7. Draf unggahan per klip, thumbnail vertikal dan paket ZIP.
 
 Inferensi berjalan berurutan pada CPU agar sesuai untuk perangkat dengan RAM terbatas.

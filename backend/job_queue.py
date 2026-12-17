@@ -57,8 +57,9 @@ def clear_project(db, project):
     for item in db.scalars(select(WorkItem).filter_by(project_id=project.id, kind="render")):
         path = export_path(project.video_path, item.id)
         exports.append(path)
-        if item.options.get("batch"):
+        if item.options.get("batch") or item.options.get("has_subtitles"):
             exports.append(path.with_suffix(".srt"))
+        if item.options.get("batch"):
             trial = refinement.variant(path)
             exports.extend([trial, trial.with_suffix(".srt"), trial.with_suffix(".part.mp4")])
     db.execute(delete(WorkItem).filter_by(project_id=project.id))
@@ -177,9 +178,10 @@ def render(factory, work_id, project_id, options):
                 main.saved_highlight(db, project_id, clip_id, revision)
                 reserve = limits(db).reserve_mb
             result = dict(options, camera=camera.kind, quality=quality)
-            if options.get("batch"):
+            if cues or options.get("batch"):
                 text = subtitles.render(cues, "srt", offset_ms=round(clip["start"] * 1000))
                 path.with_suffix(".srt").write_text(text, encoding="utf-8")
+                result["has_subtitles"] = bool(cues)
             temp.replace(path)
             if options.get("batch") and options.get("refine"):
                 if available_mb() < reserve or _stop.is_set():
@@ -361,6 +363,7 @@ def snapshot(db):
                          quality=item.options.get("quality"), quality_rank=None, best=False,
                          refinement=item.options.get("refinement"),
                          start=item.options.get("start"), end=item.options.get("end"),
+                         has_subtitles=item.options.get("has_subtitles", bool(item.options.get("batch"))),
                          download=item.state == "done" and item.kind == "render"))
     clip_quality.rank_batches(rows)
     process = psutil.Process()

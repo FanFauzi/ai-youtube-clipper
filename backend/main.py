@@ -25,6 +25,7 @@ import job_queue as queue
 import link_import
 import subtitles
 import transcription_checkpoint as checkpoints
+import upload_prep
 import vertical
 import video_links
 from database_models import Base, HighlightSelection, Project, QueueLimits, TranscriptionJob, WorkItem
@@ -184,15 +185,36 @@ def cancel_pending(item_id: int, db: Session = Depends(get_db)):
     queue.cancel(db, item_id)
 
 
-@app.get("/api/v1/queue/{item_id}/video")
-def download_render(item_id: int, version: Literal["best", "original"] = "best", db: Session = Depends(get_db)):
+def _render_file(db, item_id, version="best"):
     item = db.get(WorkItem, item_id)
     if not item or item.kind != "render" or item.state != "done":
         raise HTTPException(404, "MP4 belum tersedia.")
     project = db.get(Project, item.project_id)
+    if not project or not project.video_path:
+        raise HTTPException(404, "Proyek klip tidak ditemukan.")
     path = queue.download_path(project.video_path, item, version)
     if not path.is_file():
         raise HTTPException(404, "File hasil render tidak ditemukan.")
+    return item, project, path
+
+
+@app.get("/api/v1/queue/{item_id}/upload")
+def prepare_upload(item_id: int, db: Session = Depends(get_db)):
+    item, project, path = _render_file(db, item_id)
+    return upload_prep.prepare(project.title, path.with_suffix(".srt"), item.options.get("upload_draft"))
+
+
+@app.put("/api/v1/queue/{item_id}/upload")
+def save_upload_draft(item_id: int, draft: upload_prep.UploadDraft, db: Session = Depends(get_db)):
+    item, _, _ = _render_file(db, item_id)
+    item.options = dict(item.options, upload_draft=draft.model_dump())
+    db.commit()
+    return draft
+
+
+@app.get("/api/v1/queue/{item_id}/video")
+def download_render(item_id: int, version: Literal["best", "original"] = "best", db: Session = Depends(get_db)):
+    item, _, path = _render_file(db, item_id, version)
     suffix = "-awal" if version == "original" else ""
     name = f"highlight-{queue.export_id(item, version)}-{item.id}{suffix}.mp4"
     return FileResponse(path, media_type="video/mp4", filename=name,
@@ -200,13 +222,10 @@ def download_render(item_id: int, version: Literal["best", "original"] = "best",
 
 
 @app.get("/api/v1/queue/{item_id}/subtitles.srt")
-def download_automatic_subtitles(item_id: int, version: Literal["best", "original"] = "best",
-                                 db: Session = Depends(get_db)):
-    item = db.get(WorkItem, item_id)
-    if not item or item.kind != "render" or item.state != "done" or not item.options.get("batch"):
-        raise HTTPException(404, "Subtitle klip belum tersedia.")
-    project = db.get(Project, item.project_id)
-    path = queue.download_path(project.video_path, item, version).with_suffix(".srt")
+def download_clip_subtitles(item_id: int, version: Literal["best", "original"] = "best",
+                            db: Session = Depends(get_db)):
+    item, _, video = _render_file(db, item_id, version)
+    path = video.with_suffix(".srt")
     if not path.is_file():
         raise HTTPException(404, "File subtitle tidak ditemukan.")
     suffix = "-awal" if version == "original" else ""

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import MomentEvidence, { Channels } from './MomentEvidence'
 import ClipQuality from './ClipQuality'
+import PrepareUpload from './PrepareUpload'
 import Refinement from './Refinement'
 import './AutoClips.css'
 
@@ -76,7 +77,8 @@ function ClipCard({ job, url }) {
       <div className="auto-actions">
         <button onClick={() => { target.current = 0; setShow(!show) }}>{show ? 'Tutup' : 'Putar'}</button>
         <a href={`${src}/video`}>↓ MP4</a>
-        <a href={`${src}/subtitles.srt`}>↓ SRT</a>
+        {job.has_subtitles && <a href={`${src}/subtitles.srt`}>↓ SRT</a>}
+        <PrepareUpload job={job} url={url} />
       </div>
     </> : <p>{job.error || ({ running: 'Merender dan menilai klip…', waiting: 'Menunggu render', cancelled: 'Dibatalkan' })[job.state]}</p>}
   </article>
