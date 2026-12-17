@@ -93,7 +93,7 @@ Untuk Facebook, buka **Media sosial → Facebook → Tautkan Halaman saja → Hu
 
 - **Tautkan Halaman saja** meminta `pages_show_list` dan menyimpan identitas Halaman untuk draf tanpa menyimpan token Facebook. Menautkan ulang dengan pilihan ini menggantikan koneksi sebelumnya.
 - **Terbitkan Reels** menambahkan `pages_read_engagement` dan `pages_manage_posts`. Pastikan akun boleh membuat konten di Halaman tersebut.
-- **Reels dan statistik** juga meminta `read_insights`. Clipforge memeriksa izin yang diberikan saat login sebelum mengaktifkan pengiriman dan statistik.
+- **Reels dan statistik** juga meminta `pages_manage_engagement` dan `read_insights`. Pastikan pengguna dapat menganalisis performa Halaman sesuai [persyaratan Video Insights](https://developers.facebook.com/docs/graph-api/reference/video/video_insights/). Klik **Hubungkan ulang**, setujui izin, lalu tautkan kembali Halaman yang sama. Mengubah pilihan saja belum mengubah izin.
 
 Jika Meta menampilkan **Invalid Scopes**, batalkan login dan coba pilihan pertama. Di [Meta App Dashboard](https://developers.facebook.com/apps/), periksa [use case pengelolaan Halaman](https://developers.facebook.com/docs/development/create-an-app/) dan tambahkan izin yang diperlukan di **Permissions and features**. Setelah izin tersedia, pilih akses yang diinginkan dan klik **Hubungkan ulang**.
 

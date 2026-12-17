@@ -64,7 +64,9 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
     {!account && <p>Alamat pengalihan untuk didaftarkan di aplikasi developer <code>{location.origin}/oauth.html</code></p>}
     {settings?.storage_error && <p role="alert">Periksa SOCIAL_TOKEN_KEY. Data akun tersimpan tidak dapat dibuka.</p>}
     {platform === 'facebook' && <>
-      {account?.can_publish === false && <p className="sm-warn">Halaman tertaut untuk draf. Pilih Terbitkan Reels lalu hubungkan ulang untuk mengirim video.</p>}
+      {account?.can_publish === false && <p className="sm-warn">Halaman tertaut untuk draf. {access === 'pages'
+        ? 'Pilih Terbitkan Reels atau Reels dan statistik untuk mengirim video.'
+        : 'Klik Hubungkan ulang, setujui izin di Facebook, lalu tautkan kembali Halaman ini.'}</p>}
       {account?.can_publish && account.can_insights === false && <p>Untuk melihat statistik, pilih Reels dan statistik lalu hubungkan ulang.</p>}
       {!pages && <><label className="sm-row">Akses Facebook
         <select value={access} disabled={busy || waiting} onChange={e => setAccess(e.target.value)}>
@@ -74,9 +76,10 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
         </select>
       </label>
       {access === 'pages' ? <p>Hanya nama dan ID Halaman disimpan. Anda bisa menyiapkan draf.</p> :
-        <p>Aktifkan <code>pages_read_engagement</code> dan <code>pages_manage_posts</code>
-          {access === 'insights' && <> serta <code>read_insights</code></>} di <a href="https://developers.facebook.com/apps/" target="_blank" rel="noreferrer">Meta App Dashboard ↗</a> sebelum login.
-          Jika muncul Invalid Scopes, batalkan login dan pilih Tautkan Halaman saja.</p>}
+        <p>Di <a href="https://developers.facebook.com/apps/" target="_blank" rel="noreferrer">Meta App Dashboard ↗</a>, buka Use cases → Manage everything on your Page → Customize → Permissions and features.
+          Aktifkan <code>pages_read_engagement</code> dan <code>pages_manage_posts</code>.
+          {access === 'insights' && <> Untuk statistik, aktifkan juga <code>pages_manage_engagement</code> dan <code>read_insights</code>.</>}
+          {' '}Jika muncul Invalid Scopes, periksa izin yang disebutkan Meta sebelum mencoba lagi.</p>}
       </>}
     </>}
     {account?.oauth && account.can_publish !== false && <p>{account.expired ? 'Token kedaluwarsa. Hubungkan ulang akun.' :

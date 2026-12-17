@@ -17,7 +17,7 @@ class Rejected(Exception):
 
 
 FB_PUBLISH = ("pages_show_list", "pages_read_engagement", "pages_manage_posts")
-FB_INSIGHTS = (*FB_PUBLISH, "read_insights")
+FB_INSIGHTS = (*FB_PUBLISH, "pages_manage_engagement", "read_insights")
 
 
 @dataclass(frozen=True)

@@ -114,8 +114,10 @@ class OAuthTests(ProjectTestCase):
 
     def test_meta_selects_page_without_exposing_any_tokens(self):
         login, fields = self.login("facebook", facebook_access="insights")
-        self.assertEqual(fields["scope"], ["pages_show_list,pages_read_engagement,pages_manage_posts,read_insights"])
+        self.assertEqual(fields["scope"], ["pages_show_list,pages_read_engagement,pages_manage_posts,"
+                                           "pages_manage_engagement,read_insights"])
         grants = [dict(permission=p, status="granted") for p in api.FB_PUBLISH]
+        grants.append(dict(permission="pages_manage_engagement", status="granted"))
         grants.append(dict(permission="read_insights", status="declined"))
         pages = [{"id": str(n), "name": f"Page {n}", "access_token": f"private-{n}"} for n in (1, 2)]
         with patch.object(oauth, "_exchange", side_effect=[{"access_token": "short"}, {"access_token": "long"}]), \
@@ -134,6 +136,14 @@ class OAuthTests(ProjectTestCase):
             graph.assert_not_called()
         self.assertIn("statistik", info["stats_error"])
         self.assertEqual(self.client.post(self.base + "/oauth/facebook/page", json=payload).status_code, 400)
+
+    def test_video_insights_requires_both_additional_grants(self):
+        grants = [*api.FB_PUBLISH, "read_insights"]
+        account = api.Account("2", "Page", "test", oauth=True, facebook_permissions=grants)
+        self.assertTrue(account.can_publish)
+        self.assertFalse(account.can_insights)
+        full = api.Account("2", "Page", "test", oauth=True, facebook_permissions=grants + ["pages_manage_engagement"])
+        self.assertTrue(full.can_insights)
 
     def test_facebook_detects_configuration_changes_without_restart(self):
         with TemporaryDirectory() as folder, patch.object(oauth, "ENV_FILE", Path(folder) / ".env"):
