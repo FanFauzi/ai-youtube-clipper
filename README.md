@@ -56,7 +56,27 @@ Untuk video yang sudah ada, klik **Buat klip otomatis**. Transkrip aktif dan kor
 4. Pilih visibilitas dan penonton bila sudah diketahui. **Simpan draf** menyimpan isian dan pilihan thumbnail pada hasil render tersebut. Draf ikut hilang ketika hasil render dihapus.
 5. **Unduh paket ZIP** memakai isian saat ini, termasuk perubahan yang belum disimpan. Isinya adalah `klip.mp4`, `thumbnail.jpg`, `unggahan.txt`, `metadata.json` dan `klip.srt` bila tersedia. Jika perbaikan diterima, paket memakai video dan subtitle versi perbaikan.
 
-Paket dibuat di browser. Unggah video dan terapkan pengaturan secara manual di platform tujuan. Aplikasi tidak mengakses akun atau menerbitkan konten. Batas judul dan deskripsi mengikuti [panduan YouTube](https://support.google.com/youtube/answer/57407?hl=id). Deskripsi dihitung bersama hashtag.
+Paket dibuat di browser. Anda bisa mengunggahnya secara manual atau menggunakan halaman **Media sosial** untuk mengirim video langsung. Batas judul dan deskripsi mengikuti [panduan YouTube](https://support.google.com/youtube/answer/57407?hl=id). Deskripsi dihitung bersama hashtag.
+
+## Media sosial
+
+Jalankan satu proses backend pada `127.0.0.1:8000`. Buka [Media sosial](http://localhost:5173/#social). Penyimpanan draf tidak memerlukan akun.
+
+1. Pilih hasil render dan klik **Gunakan klip**, atau pilih satu MP4 lokal (maksimal 500 MB). Clipforge menyalin judul, deskripsi, hashtag, tag, dan pengaturan YouTube dari draf klip bila tersedia. Mengedit postingan tidak mengubah draf asal.
+2. Klik kartu platform. Masukkan token akses OAuth yang diterbitkan platform untuk akun Anda dan klik **Verifikasi akun**. Gunakan token akses saja. Jangan memasukkan kata sandi, kode otorisasi, rahasia aplikasi, atau token penyegaran. Jangan mengirim token melalui chat atau Git. Periksa nama akun yang muncul.
+3. Pilih satu atau beberapa tujuan. Periksa video, hak audio, judul dan deskripsi. Untuk YouTube, pilih penonton dan visibilitas. Facebook Reels akan bersifat publik. **Simpan draf** hanya menyimpan isi dan tujuan.
+4. Klik **Kirim sekarang** atau pilih waktu lokal lalu klik **Jadwalkan**. Konfirmasikan nama akun dan tujuan. Komputer, internet dan backend harus tetap aktif sampai selesai. Waktu merupakan awal pengiriman, bukan jaminan waktu terbit. Browser boleh ditutup.
+5. Gunakan **Kelola postingan** untuk memfilter, mengedit draf, membatalkan jadwal sebelum pengiriman, memeriksa status platform, dan mencoba ulang tujuan yang gagal. **Hapus lokal** menghapus catatan dan salinan MP4 yang dipilih langsung. Klip proyek serta unggahan di platform tetap ada.
+
+| Tujuan | Token dan izin | Hasil |
+| --- | --- | --- |
+| [YouTube Data API](https://developers.google.com/youtube/v3/guides/authentication) | Token OAuth pengguna dengan `youtube.upload` dan `youtube.readonly` untuk satu channel | [Unggah video](https://developers.google.com/youtube/v3/docs/videos/insert) dengan judul, deskripsi, tag, penonton dan visibilitas. Periksa status setelah pemrosesan karena platform dapat membatasi visibilitas. |
+| [Facebook Reels](https://developers.facebook.com/docs/video-api/guides/reels-publishing/) | Token Halaman dengan `pages_show_list`, `pages_read_engagement` dan `pages_manage_posts` | Reels publik pada Halaman. Siapkan video 9:16 berdurasi 3–90 detik, minimal 540 × 960, 24–60 fps. |
+| [TikTok Upload API](https://developers.tiktok.com/doc/content-posting-api-reference-upload-video) | Token pengguna dengan `user.info.basic` dan `video.upload` | Video dikirim ke kotak masuk. Buka notifikasi di TikTok, tempel deskripsi dari riwayat, atur privasi, lalu terbitkan. |
+
+Akun dihubungkan satu per platform melalui token dari aplikasi developer yang memiliki izin terkait. Token disimpan dalam memori proses backend tanpa pembaruan otomatis. **Lepas akun** membersihkan sesi lokal. Kelola pencabutan akses di platform. Gunakan hanya pada komputer pribadi dan jangan membuka port API ke jaringan. Jika backend dimulai ulang, hubungkan akun kembali. Pengiriman tertunda memerlukan konfirmasi ulang. Untuk hasil yang belum pasti, periksa akun langsung agar video tidak terkirim dua kali.
+
+Setiap tujuan menerima video melalui API terpisah. Gambar JPG dan SRT terpisah tetap tersedia di **Siapkan unggahan**. Draf dari proyek merujuk ke hasil render. Pertahankan video sumber dan hasil render hingga pengiriman selesai.
 
 ## Perbaikan otomatis
 Opsi **Perbaiki klip secara otomatis** aktif secara bawaan untuk klip otomatis. Setelah evaluasi pertama, aplikasi dapat menyesuaikan batas cerita, posisi wajah, waktu subtitle dan level audio. Jika ada perbaikan yang bisa dicoba, aplikasi membuat maksimal satu render tambahan dari video sumber.
@@ -154,5 +174,6 @@ Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpis
 5. Pratinjau subtitle dan unduhan SRT atau WebVTT.
 6. Crop vertikal 9:16 dan ekspor MP4 dengan FFmpeg.
 7. Draf unggahan per klip, thumbnail vertikal dan paket ZIP.
+8. Kelola postingan dan pengiriman lintas platform dari satu video.
 
 Inferensi berjalan berurutan pada CPU agar sesuai untuk perangkat dengan RAM terbatas.

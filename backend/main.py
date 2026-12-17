@@ -23,6 +23,7 @@ import dialogue_review as review
 import highlights
 import job_queue as queue
 import link_import
+import social
 import subtitles
 import transcription_checkpoint as checkpoints
 import upload_prep
@@ -123,7 +124,7 @@ class ProjectRead(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app):
-    with queue.worker(SessionLocal):
+    with queue.worker(SessionLocal), social.worker(SessionLocal):
         yield
 
 
@@ -150,6 +151,9 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+app.include_router(social.router(get_db, FRONTEND_ORIGIN))
 
 
 @app.get("/")

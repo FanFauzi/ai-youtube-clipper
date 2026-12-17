@@ -60,6 +60,22 @@ class WorkItem(Base):
     error: Mapped[str | None] = mapped_column(String(500))
 
 
+class SocialPost(Base):
+    __tablename__ = "social_posts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    render_id: Mapped[int | None]  # History survives removal of the source project.
+    source: Mapped[str] = mapped_column(String(250))
+    signature: Mapped[str] = mapped_column(String(64))
+    content: Mapped[dict] = mapped_column(JSON)
+    deliveries: Mapped[dict] = mapped_column(JSON, default=dict)
+    state: Mapped[str] = mapped_column(String(16), default="draft")
+    due: Mapped[float | None]
+    updated: Mapped[float]
+    revision: Mapped[int] = mapped_column(default=1)
+    __mapper_args__ = {"version_id_col": revision}
+
+
 class TranscriptionJob(Base):
     __tablename__ = "transcription_jobs"
 

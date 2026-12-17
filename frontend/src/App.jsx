@@ -3,6 +3,7 @@ import axios from 'axios'
 import DialogueReview from './DialogueReview'
 import Highlights from './Highlights'
 import JobQueue from './JobQueue'
+import SocialPage from './SocialPage'
 import { AutoSettings, ClipResults } from './AutoClips'
 import VideoLink from './VideoLink'
 import { linkSettings, linkError, normalizeLink } from './videoLinkUtils'
@@ -90,6 +91,15 @@ function StreamerFocus({ duration, disabled, onStart }) {
 }
 
 function App() {
+  const [social, setSocial] = useState(window.location.hash === '#social')
+  useEffect(() => {
+    const navigate = () => {
+      setSocial(window.location.hash === '#social')
+      window.scrollTo(0, 0)
+    }
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [])
   const [projects, setProjects] = useState([])
   const [queue, setQueue] = useState(null)
   const [automation, setAutomation] = useState({ enabled: false, count: 3, layout: 'portrait', refine: true })
@@ -262,21 +272,22 @@ function App() {
           <span>clipforge<span className="brand-dot">.</span></span>
         </a>
         <div className="side-label">WORKSPACE</div>
-        <a className="nav-item active" href="#projects"><span>▦</span> Projects</a>
+        <a className={'nav-item' + (social ? '' : ' active')} href="#projects"><span>▦</span> Projects</a>
+        <a className={'nav-item' + (social ? ' active' : '')} href="#social"><span>↗</span> Media sosial</a>
         <div className="sidebar-note">
           <span className="status-dot" /> LOCAL MODE
-          <p>File dan proses tetap berada di perangkatmu.</p>
+          <p>Draf disimpan lokal. Video dikirim ke media sosial setelah Anda mengonfirmasi pengiriman.</p>
         </div>
         <div className="sidebar-bottom">AI VIDEO WORKSPACE<br /><span>VERSION 0.2.0</span></div>
       </aside>
 
       <section className="main-area">
         <header className="topbar">
-          <span className="breadcrumb">Workspace <span>/</span> Projects</span>
+          <span className="breadcrumb">Workspace <span>/</span> {social ? 'Media sosial' : 'Projects'}</span>
           <span className="local-pill"><span className="status-dot" /> Local environment</span>
         </header>
 
-        <div className="content">
+        {social ? <SocialPage api={API} /> : <div className="content">
           <div className="page-heading">
             <div>
               <div className="eyebrow">YOUR CREATIVE WORKSPACE</div>
@@ -381,7 +392,7 @@ function App() {
             )}
           </section>
           <footer className="page-footer">BUILT FOR CREATORS <span>•</span> LOCAL-FIRST VIDEO TOOL</footer>
-        </div>
+        </div>}
       </section>
     </main>
   )
