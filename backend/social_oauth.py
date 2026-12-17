@@ -4,12 +4,14 @@ from dataclasses import asdict, replace
 import hashlib
 import json
 import os
+from pathlib import Path
 import secrets
 from threading import Lock
 import time
 from urllib.parse import urlencode
 
 from cryptography.fernet import Fernet, InvalidToken
+from dotenv import dotenv_values
 from fastapi import HTTPException
 from sqlalchemy import select
 
@@ -22,6 +24,8 @@ KEYS = {
     "facebook": ("FACEBOOK_APP_ID", "FACEBOOK_APP_SECRET"),
     "tiktok": ("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"),
 }
+ENV_FILE = Path(__file__).with_name(".env")
+CLIENT_KEYS = frozenset(key for pair in KEYS.values() for key in pair)
 AUTH = {
     "youtube": "https://accounts.google.com/o/oauth2/v2/auth",
     "facebook": "https://www.facebook.com/v27.0/dialog/oauth",
@@ -29,9 +33,9 @@ AUTH = {
 }
 SCOPES = {
     "youtube": "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
-    "facebook": "pages_show_list,pages_read_engagement,pages_manage_posts,read_insights",
     "tiktok": "user.info.basic,video.upload,video.list",
 }
+FACEBOOK_SCOPES = {"pages": ("pages_show_list",), "publish": api.FB_PUBLISH, "insights": api.FB_INSIGHTS}
 accounts = {}
 locks = {p: Lock() for p in KEYS}
 pending = {}
@@ -92,15 +96,22 @@ def set_account(platform, account):
         _save(platform, account)
 
 
+def _client_values():
+    local = dotenv_values(ENV_FILE, encoding="utf-8-sig", interpolate=False)
+    return {key: (os.environ.get(key, local.get(key)) or "").strip() for key in CLIENT_KEYS}
+
+
 def settings():
-    return {"configured": {p: all(os.getenv(k, "").strip() for k in keys) for p, keys in KEYS.items()},
+    values = _client_values()
+    return {"configured": {p: all(values[k] for k in keys) for p, keys in KEYS.items()},
             "persistent": cipher is not None, "storage_error": storage_error}
 
 
 def _credentials(platform):
-    client, secret = (os.getenv(key, "").strip() for key in KEYS[platform])
+    values = _client_values()
+    client, secret = (values[key] for key in KEYS[platform])
     if not client or not secret:
-        raise HTTPException(409, "Lengkapi " + " dan ".join(KEYS[platform]) + " di backend/.env lalu mulai ulang backend.")
+        raise HTTPException(409, "Lengkapi " + " dan ".join(KEYS[platform]) + " di backend/.env lalu coba lagi.")
     return {"client_key" if platform == "tiktok" else "client_id": client, "client_secret": secret}
 
 
@@ -129,12 +140,13 @@ def _consume(platform, ticket):
     return item
 
 
-def begin(platform, origin):
+def begin(platform, origin, facebook_access="pages"):
     credentials = _credentials(platform)
     credentials.pop("client_secret")
     state = secrets.token_urlsafe(32)
     redirect = origin.rstrip("/") + "/oauth.html"
-    params = dict(credentials, state=state, redirect_uri=redirect, scope=SCOPES[platform], response_type="code")
+    scope = ",".join(FACEBOOK_SCOPES[facebook_access]) if platform == "facebook" else SCOPES[platform]
+    params = dict(credentials, state=state, redirect_uri=redirect, scope=scope, response_type="code")
     verifier = secrets.token_urlsafe(64)
     if platform != "facebook":
         digest = hashlib.sha256(verifier.encode()).digest()
@@ -142,7 +154,7 @@ def begin(platform, origin):
         params.update(code_challenge=challenge, code_challenge_method="S256")
     if platform == "youtube":
         params.update(access_type="offline", prompt="consent")
-    ticket = _issue(platform, state=state, verifier=verifier, redirect=redirect)
+    ticket = _issue(platform, state=state, verifier=verifier, redirect=redirect, scope=scope)
     return dict(url=AUTH[platform] + "?" + urlencode(params), ticket=ticket, state=state)
 
 
@@ -162,13 +174,25 @@ def finish(platform, ticket, state, code):
     try:
         if platform == "facebook":
             short = _exchange(platform, code=code, redirect_uri=item["redirect"])
-            user = _exchange(platform, grant_type="fb_exchange_token", fb_exchange_token=short["access_token"])
-            result = api.request("GET", api.FB + "/me/accounts?fields=id,name,access_token&limit=100",
-                                 user["access_token"])
-            pages = {p["id"]: api.Account(p["id"], p["name"], p["access_token"], oauth=True)
-                     for p in result["data"] if p.get("access_token") and p["id"].isdigit()}
+            token = short["access_token"]
+            permissions = api.request("GET", api.FB + "/me/permissions", token)
+            granted = {p["permission"] for p in permissions["data"] if p.get("status") == "granted"}
+            granted.intersection_update(item["scope"].split(","))
+            if "pages_show_list" not in granted:
+                raise HTTPException(422, "Izinkan akses daftar Halaman (pages_show_list) saat masuk ke Facebook.")
+            fields = "id,name"
+            publish = granted.issuperset(api.FB_PUBLISH)
+            if publish:
+                user = _exchange(platform, grant_type="fb_exchange_token", fb_exchange_token=token)
+                token = user["access_token"]
+                fields += ",access_token"
+            result = api.request("GET", api.FB + f"/me/accounts?fields={fields}&limit=100", token)
+            pages = {p["id"]: api.Account(p["id"], p["name"], p["access_token"] if publish else "",
+                                          oauth=True, facebook_permissions=sorted(granted))
+                     for p in result["data"] if p["id"].isdigit() and (not publish or p.get("access_token"))}
             if not pages:
-                raise HTTPException(422, "Tidak ada Halaman Facebook yang diizinkan.")
+                raise HTTPException(422, "Meta tidak mengembalikan Halaman. Masuk dengan akun yang mengelola "
+                                         "Halaman Facebook dan izinkan akses Halaman saat login.")
             return dict(ticket=_issue(platform, pages=pages),
                         pages=[{"id": p.id, "name": p.name} for p in pages.values()])
         tokens = _exchange(platform, grant_type="authorization_code", code=code,

@@ -7,7 +7,7 @@ import './SocialPage.css'
 const channels = {
   youtube: { name: 'YouTube', mode: 'Video channel', scope: 'youtube.upload dan youtube.readonly',
     help: 'https://developers.google.com/youtube/v3/guides/authentication' },
-  facebook: { name: 'Facebook', mode: 'Reels Halaman · Publik', scope: 'pages_manage_posts, pages_show_list, pages_read_engagement dan read_insights',
+  facebook: { name: 'Facebook', mode: 'Reels Halaman · Publik', scope: 'pages_show_list untuk menautkan Halaman',
     help: 'https://developers.facebook.com/docs/video-api/guides/reels-publishing/' },
   tiktok: { name: 'TikTok', mode: 'Kotak masuk kreator', scope: 'user.info.basic, video.upload dan video.list',
     help: 'https://developers.tiktok.com/doc/content-posting-api-get-started-upload-content' },
@@ -91,9 +91,10 @@ function Editor({ post, base, accounts, run, close, busy, planned }) {
   const url = base + '/posts/' + post.id
   const targets = content.targets
   const disconnected = targets.some(key => !accounts[key] || accounts[key].expired)
+  const needsPermission = targets.some(key => accounts[key]?.can_publish === false)
   const stale = revision !== post.revision
   const due = schedule ? new Date(schedule).getTime() / 1000 : null
-  const invalid = stale || !content.title.trim() || !targets.length || disconnected || missing ||
+  const invalid = stale || !content.title.trim() || !targets.length || disconnected || needsPermission || missing ||
     (targets.includes('youtube') && content.kids === null)
   function change(key, value) {
     setContent(old => ({ ...old, [key]: value }))
@@ -134,6 +135,7 @@ function Editor({ post, base, accounts, run, close, busy, planned }) {
           <Brand platform={key} />{channels[key].name}{targets.includes(key) && ' ✓'}
         </button>)}</div>
         {disconnected && <p className="sm-warn">Hubungkan akun tujuan di atas sebelum mengirim. Draf tetap bisa disimpan.</p>}
+        {needsPermission && <p className="sm-warn">Untuk mengirim ke Facebook, buka kartu Facebook dan hubungkan ulang dengan akses Terbitkan Reels.</p>}
         {stale && !busy && <p className="sm-warn">Draf berubah di tempat lain. Salin perubahan yang ingin dipertahankan, lalu tutup dan buka kembali draf.</p>}
         {targets.includes('youtube') && <>
           <div className="sm-fields">
@@ -197,7 +199,7 @@ function PostRow({ post, base, accounts, open, run, busy }) {
       {post.state === 'finished' && results.some(([,d]) => ['processing', 'inbox'].includes(d.state)) &&
         <button onClick={() => run(() => axios.post(url + '/check', {}, config), 'Status diperiksa.')}>Periksa status</button>}
       {post.state === 'finished' && failed.length > 0 &&
-        <button disabled={failed.some(p => !accounts[p])} onClick={retry}>Coba lagi · {failed.length} gagal</button>}
+        <button disabled={failed.some(p => !accounts[p] || accounts[p].expired || accounts[p].can_publish === false)} onClick={retry}>Coba lagi · {failed.length} gagal</button>}
       {post.content.caption && <button onClick={() => run(() => navigator.clipboard.writeText(post.content.caption), 'Deskripsi disalin.')}>Salin deskripsi</button>}
       {['draft', 'finished'].includes(post.state) && <button className="sm-delete" onClick={() => {
         if (window.confirm('Hapus catatan dan salinan MP4 lokal postingan ini? Klip proyek dan postingan di platform tetap ada.')) {

@@ -74,8 +74,11 @@ def synchronize(results):
             continue
         try:
             if platform == "facebook":
-                if info["state"] == "processing":
+                if account.can_publish and info["state"] == "processing":
                     info["state"] = api.check(platform, account, info["remote"])
+                if not account.can_insights:
+                    info["stats_error"] = "Hubungkan ulang Facebook dengan izin Reels dan statistik."
+                    continue
                 state, values = facebook(account, info["remote"]) if info["state"] == "published" else (None, {})
             elif platform == "youtube":
                 state, values = youtube(account, info["remote"])

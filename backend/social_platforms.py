@@ -16,6 +16,10 @@ class Rejected(Exception):
     """A definite rejection. Only sanitized, local messages belong here."""
 
 
+FB_PUBLISH = ("pages_show_list", "pages_read_engagement", "pages_manage_posts")
+FB_INSIGHTS = (*FB_PUBLISH, "read_insights")
+
+
 @dataclass(frozen=True)
 class Account:
     id: str
@@ -24,6 +28,16 @@ class Account:
     refresh: str = field(default="", repr=False)
     expires: float = 0
     oauth: bool = False
+    # Manual and pre-existing tokens have no recorded OAuth grants.
+    facebook_permissions: list[str] | None = None
+
+    @property
+    def can_publish(self):
+        return self.facebook_permissions is None or set(FB_PUBLISH).issubset(self.facebook_permissions)
+
+    @property
+    def can_insights(self):
+        return self.facebook_permissions is None or set(FB_INSIGHTS).issubset(self.facebook_permissions)
 
 
 def request(method, url, token="", *, body=None, payload=None, headers=None, location=False, binary=False):

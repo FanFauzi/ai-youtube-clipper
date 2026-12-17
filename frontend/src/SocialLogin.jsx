@@ -1,16 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 
-const keys = {
-  youtube: 'YOUTUBE_CLIENT_ID dan YOUTUBE_CLIENT_SECRET',
-  facebook: 'FACEBOOK_APP_ID dan FACEBOOK_APP_SECRET',
-  tiktok: 'TIKTOK_CLIENT_KEY dan TIKTOK_CLIENT_SECRET',
-}
 const config = { headers: { 'X-Clipforge': 'social' } }
 
 export default function SocialLogin({ base, platform, account, settings, busy, run }) {
   const [note, setNote] = useState('')
   const [pages, setPages] = useState(null)
+  const [access, setAccess] = useState('pages')
   const [waiting, setWaiting] = useState(false)
   const cancel = useRef(null)
   useEffect(() => () => cancel.current?.(), [])
@@ -18,10 +14,6 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
   async function begin() {
     setNote('')
     setPages(null)
-    if (!settings?.configured[platform]) {
-      setNote('Lengkapi ' + keys[platform] + ' di backend/.env dan mulai ulang backend. Daftarkan alamat pengalihan berikut di aplikasi developer.')
-      return
-    }
     const popup = window.open('about:blank', '_blank', 'popup,width=560,height=740')
     if (!popup) return setNote('Izinkan jendela pop-up untuk masuk ke akun.')
     popup.opener = null
@@ -36,7 +28,8 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
     }
     cancel.current = stop
     try {
-      const { data } = await axios.post(base + '/oauth/' + platform + '/start', {}, config)
+      const options = platform === 'facebook' ? { ...config, params: { facebook_access: access } } : config
+      const { data } = await axios.post(base + '/oauth/' + platform + '/start', {}, options)
       if (ended) return
       channel = new BroadcastChannel('clipforge-login-' + data.state)
       channel.onmessage = event => {
@@ -56,15 +49,37 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
         setNote('Waktu login habis. Silakan coba lagi.')
       }, 600000)
       popup.location.replace(data.url)
-    } catch {
+    } catch (error) {
       stop()
       setWaiting(false)
-      setNote('Login tidak dapat dimulai. Periksa konfigurasi dan backend.')
+      const detail = error.response?.data?.detail
+      setNote(typeof detail === 'string' ? detail : 'Login tidak dapat dimulai. Periksa konfigurasi dan backend.')
     }
   }
   return <div className="sm-login">
+    {platform === 'facebook' && !account && !pages && <p>
+      {settings?.configured.facebook && 'Konfigurasi aplikasi sudah terbaca. '}
+      Klik Hubungkan Akun, masuk ke Facebook, lalu pilih Halaman yang Anda kelola di sini.
+    </p>}
+    {!account && <p>Alamat pengalihan untuk didaftarkan di aplikasi developer <code>{location.origin}/oauth.html</code></p>}
     {settings?.storage_error && <p role="alert">Periksa SOCIAL_TOKEN_KEY. Data akun tersimpan tidak dapat dibuka.</p>}
-    {account?.oauth && <p>{account.expired ? 'Token kedaluwarsa. Hubungkan ulang akun.' :
+    {platform === 'facebook' && <>
+      {account?.can_publish === false && <p className="sm-warn">Halaman tertaut untuk draf. Pilih Terbitkan Reels lalu hubungkan ulang untuk mengirim video.</p>}
+      {account?.can_publish && account.can_insights === false && <p>Untuk melihat statistik, pilih Reels dan statistik lalu hubungkan ulang.</p>}
+      {!pages && <><label className="sm-row">Akses Facebook
+        <select value={access} disabled={busy || waiting} onChange={e => setAccess(e.target.value)}>
+          <option value="pages">Tautkan Halaman saja</option>
+          <option value="publish">Terbitkan Reels</option>
+          <option value="insights">Reels dan statistik</option>
+        </select>
+      </label>
+      {access === 'pages' ? <p>Hanya nama dan ID Halaman disimpan. Anda bisa menyiapkan draf.</p> :
+        <p>Aktifkan <code>pages_read_engagement</code> dan <code>pages_manage_posts</code>
+          {access === 'insights' && <> serta <code>read_insights</code></>} di <a href="https://developers.facebook.com/apps/" target="_blank" rel="noreferrer">Meta App Dashboard ↗</a> sebelum login.
+          Jika muncul Invalid Scopes, batalkan login dan pilih Tautkan Halaman saja.</p>}
+      </>}
+    </>}
+    {account?.oauth && account.can_publish !== false && <p>{account.expired ? 'Token kedaluwarsa. Hubungkan ulang akun.' :
       account.renewable ? 'Pembaruan token otomatis aktif.' :
       platform === 'facebook' ? 'Token Halaman jangka panjang aktif.' : 'Login ulang diperlukan saat token kedaluwarsa.'}</p>}
     <p>{settings?.persistent ? 'Koneksi OAuth disimpan terenkripsi.' : 'Login OAuth berlaku selama backend aktif. Atur SOCIAL_TOKEN_KEY untuk menyimpan koneksi terenkripsi.'}</p>
@@ -77,11 +92,13 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
         () => axios.delete(base + '/accounts/' + platform, config), 'Koneksi akun lokal telah dihapus.')}>Lepas akun</button>}
     </div>
     {waiting && <p role="status">Selesaikan login di jendela platform.</p>}
-    {note && <p className="sm-warn" role="status">{note} {!settings?.configured[platform] && <code>{location.origin}/oauth.html</code>}</p>}
-    {pages && <div className="sm-row">{pages.pages.map(page => <button type="button" key={page.id} disabled={busy}
+    {note && <p className="sm-warn" role="status">{note}</p>}
+    {pages && <div role="group" aria-label="Pilih Halaman Facebook">
+      <p><strong>Pilih Halaman Facebook untuk menyelesaikan koneksi</strong></p>
+      <div className="sm-row">{pages.pages.map(page => <button type="button" key={page.id} disabled={busy}
       onClick={() => run(async () => {
         await axios.post(base + '/oauth/facebook/page', { ticket: pages.ticket, page_id: page.id }, config)
         setPages(null)
-      }, 'Halaman berhasil dihubungkan.')}>{page.name} · {page.id}</button>)}</div>}
+      }, 'Halaman berhasil dihubungkan.')}>Tautkan {page.name} · {page.id}</button>)}</div></div>}
   </div>
 }

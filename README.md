@@ -83,11 +83,19 @@ Jalankan satu proses backend pada `127.0.0.1:8000`. Buka [Media sosial](http://l
 | Aplikasi | Variabel di backend | Konfigurasi dan izin |
 | --- | --- | --- |
 | [Google Cloud](https://developers.google.com/identity/protocols/oauth2/web-server) | `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` | Aktifkan YouTube Data API v3 dan buat klien Web application dengan izin unggah serta baca channel. |
-| [Facebook Login](https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow/) | `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` | Aktifkan Facebook Login dan izinkan akses Halaman serta `read_insights` untuk statistik. |
+| [Facebook Login](https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow/) | `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` | Siapkan akses Halaman dengan `pages_show_list`. Izin tambahan bergantung pada pilihan saat login. |
 | [TikTok Login Kit Desktop](https://developers.tiktok.com/doc/login-kit-desktop/) | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | Gunakan Login Kit Desktop untuk alamat lokal, Content Posting API dan izin `video.list` untuk statistik. |
 
 4. Secara bawaan, koneksi bertahan selama sesi backend. Agar akun OAuth bisa dipulihkan, buat kunci pribadi sekali di terminal lokal dengan `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Simpan nilainya sebagai `SOCIAL_TOKEN_KEY` di `backend/.env` sebelum login. Cadangkan kunci secara aman dan terpisah dari database. Kunci berbeda tidak dapat membuka sesi lama.
-5. Mulai ulang backend setelah mengubah konfigurasi. Login dan setujui izin. Ketersediaan akses untuk pengguna di luar akun penguji bergantung pada persetujuan aplikasi developer masing-masing platform.
+5. Perubahan ID dan rahasia aplikasi OAuth di `backend/.env` terbaca saat memulai login. Variabel proses yang ditetapkan secara eksplisit tetap diutamakan. Mulai ulang backend jika mengubah `SOCIAL_TOKEN_KEY` atau konfigurasi lain. Ketersediaan akses untuk pengguna di luar akun penguji bergantung pada persetujuan aplikasi developer masing-masing platform.
+
+Untuk Facebook, buka **Media sosial → Facebook → Tautkan Halaman saja → Hubungkan Akun**. Biarkan tab ini terbuka selama login. Izinkan akses ke Halaman yang Anda kelola di Meta, lalu kembali ke tab Clipforge dan pilih **Tautkan** pada nama Halaman. Kartu Facebook akan menampilkan nama Halaman setelah tautan berhasil. Membuka `/oauth.html` secara langsung hanya menampilkan petunjuk login.
+
+- **Tautkan Halaman saja** meminta `pages_show_list` dan menyimpan identitas Halaman untuk draf tanpa menyimpan token Facebook. Menautkan ulang dengan pilihan ini menggantikan koneksi sebelumnya.
+- **Terbitkan Reels** menambahkan `pages_read_engagement` dan `pages_manage_posts`. Pastikan akun boleh membuat konten di Halaman tersebut.
+- **Reels dan statistik** juga meminta `read_insights`. Clipforge memeriksa izin yang diberikan saat login sebelum mengaktifkan pengiriman dan statistik.
+
+Jika Meta menampilkan **Invalid Scopes**, batalkan login dan coba pilihan pertama. Di [Meta App Dashboard](https://developers.facebook.com/apps/), periksa [use case pengelolaan Halaman](https://developers.facebook.com/docs/development/create-an-app/) dan tambahkan izin yang diperlukan di **Permissions and features**. Setelah izin tersedia, pilih akses yang diinginkan dan klik **Hubungkan ulang**.
 
 Backend memeriksa masa berlaku token setiap menit dan saat akun digunakan. YouTube dan [TikTok](https://developers.tiktok.com/doc/oauth-user-access-token-management/) menggunakan refresh token bila tersedia. [Facebook](https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived/) memakai token Halaman jangka panjang. Login ulang bila izin dicabut atau akses kedaluwarsa. Token manual hanya untuk sesi berjalan dan menggantikan koneksi OAuth. **Lepas akun** menghapus koneksi lokal. Kelola pencabutan izin di platform.
 

@@ -100,6 +100,19 @@ class PostTests(ProjectTestCase):
         self.assertEqual(self.read()["youtube"]["state"], "failed")
         self.upload.assert_not_called()
 
+    def test_facebook_listing_only_blocks_sending_and_queued_uploads(self):
+        self.setup_targets("facebook")
+        permitted = social.accounts["facebook"]
+        limited = api.Account(permitted.id, "Page", "", oauth=True, facebook_permissions=["pages_show_list"])
+        social.accounts["facebook"] = limited
+        self.assertEqual(self.send().status_code, 409)
+        social.accounts["facebook"] = permitted
+        self.assertEqual(self.send().status_code, 202)
+        social.accounts["facebook"] = limited
+        social.deliver(self.session, self.post["id"])
+        self.assertEqual(self.read()["facebook"]["state"], "failed")
+        self.upload.assert_not_called()
+
     def test_account_mismatch_origin_and_source_change(self):
         self.setup_targets("facebook")
         self.assertEqual(self.send(destinations={"facebook": "different"}).status_code, 409)

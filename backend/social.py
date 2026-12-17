@@ -22,6 +22,7 @@ import video_service
 
 Platform = Literal["youtube", "facebook", "tiktok"]
 accounts = oauth.accounts
+FB_PUBLISH_REQUIRED = "Hubungkan ulang Halaman Facebook dengan pilihan Terbitkan Reels."
 changed = threading.Event()
 
 
@@ -124,6 +125,8 @@ def enqueue(db, row, command):
         account = oauth.current(target)
         if not account or account.id != command.destinations[target]:
             raise HTTPException(409, "Akun tujuan berubah atau belum terhubung. Periksa kembali.")
+        if not account.can_publish:
+            raise HTTPException(409, FB_PUBLISH_REQUIRED)
         deliveries[target] = dict(state="waiting", account=account.id, name=account.name)
     row.deliveries = deliveries
     row.state = "queued"
@@ -150,6 +153,8 @@ def deliver(factory, post_id):
             try:
                 if not account or record["account"] != account.id:
                     raise providers.Rejected("Hubungkan kembali akun tujuan.")
+                if not account.can_publish:
+                    raise providers.Rejected(FB_PUBLISH_REQUIRED)
                 path = media(db, row)
                 video = path.open("rb")
             except (HTTPException, providers.Rejected, OSError) as exc:
@@ -269,14 +274,16 @@ def router(get_db, origin):
                 clips.append(dict(id=item.id, title=project.title, rank=item.options.get("rank")))
         return dict(oauth=oauth.settings(),
                     accounts={key: dict(id=a.id, name=a.name, oauth=a.oauth, renewable=bool(a.refresh),
+                                        can_publish=a.can_publish, can_insights=a.can_insights,
                                         expired=bool(a.expires and a.expires <= time.time()))
                               for key, a in accounts.copy().items()},
                     clips=clips, posts=[public(row) for row in db.scalars(
                         select(SocialPost).order_by(SocialPost.updated.desc()))])
 
     @api.post("/oauth/{platform}/start")
-    def begin_login(platform: Platform, request: Request):
-        return oauth.begin(platform, request.headers.get("origin") or origin)
+    def begin_login(platform: Platform, request: Request,
+                    facebook_access: Literal["pages", "publish", "insights"] = "pages"):
+        return oauth.begin(platform, request.headers.get("origin") or origin, facebook_access)
 
     @api.post("/oauth/{platform}/finish")
     def finish_login(platform: Platform, payload: Callback):
@@ -370,6 +377,9 @@ def router(get_db, origin):
             account = oauth.current(target)
             if not account or account.id != info["account"]:
                 info["message"] = "Hubungkan kembali akun yang sama."
+                continue
+            if not account.can_publish:
+                info["message"] = FB_PUBLISH_REQUIRED
                 continue
             try:
                 info["state"] = providers.check(target, account, info["remote"])

@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Query, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
@@ -32,7 +32,10 @@ import video_links
 from database_models import Base, HighlightSelection, Project, QueueLimits, TranscriptionJob, WorkItem
 from video_service import save_upload
 
-load_dotenv()
+# OAuth client settings are read when needed, including edits made after startup.
+for key, value in dotenv_values(social.oauth.ENV_FILE, encoding="utf-8-sig").items():
+    if value is not None and key not in social.oauth.CLIENT_KEYS:
+        os.environ.setdefault(key, value)
 
 APP_NAME = os.getenv("APP_NAME", "AI YouTube Video Clipper")
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./database/app.db")
