@@ -11,7 +11,10 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
   const cancel = useRef(null)
   useEffect(() => () => cancel.current?.(), [])
 
-  async function begin() {
+  async function begin(mode) {
+    cancel.current?.()
+    setWaiting(false)
+    setAccess(mode)
     setNote('')
     setPages(null)
     const popup = window.open('about:blank', '_blank', 'popup,width=560,height=740')
@@ -28,7 +31,7 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
     }
     cancel.current = stop
     try {
-      const options = platform === 'facebook' ? { ...config, params: { facebook_access: access } } : config
+      const options = platform === 'facebook' ? { ...config, params: { facebook_access: mode } } : config
       const { data } = await axios.post(base + '/oauth/' + platform + '/start', {}, options)
       if (ended) return
       channel = new BroadcastChannel('clipforge-login-' + data.state)
@@ -76,10 +79,10 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
         </select>
       </label>
       {access === 'pages' ? <p>Hanya nama dan ID Halaman disimpan. Anda bisa menyiapkan draf.</p> :
-        <p>Di <a href="https://developers.facebook.com/apps/" target="_blank" rel="noreferrer">Meta App Dashboard ↗</a>, buka Use cases → Manage everything on your Page → Customize → Permissions and features.
+        <p>Di <a href="https://developers.facebook.com/apps/" target="_blank" rel="noreferrer">Meta App Dashboard ↗</a>, buka Kasus penggunaan → Pengelolaan Halaman → Sesuaikan → Izin dan fitur.
           Aktifkan <code>pages_read_engagement</code> dan <code>pages_manage_posts</code>.
-          {access === 'insights' && <> Untuk statistik, aktifkan juga <code>pages_manage_engagement</code> dan <code>read_insights</code>.</>}
-          {' '}Jika muncul Invalid Scopes, periksa izin yang disebutkan Meta sebelum mencoba lagi.</p>}
+          {access === 'insights' && <> Untuk statistik, aktifkan juga <code>read_insights</code> dan <code>pages_manage_engagement</code>.
+            Meta mensyaratkan <code>pages_read_user_content</code> untuk izin terakhir ini. Tambahkan izin tersebut jika muncul Invalid Scopes.</>}</p>}
       </>}
     </>}
     {account?.oauth && account.can_publish !== false && <p>{account.expired ? 'Token kedaluwarsa. Hubungkan ulang akun.' :
@@ -88,13 +91,20 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
     <p>{settings?.persistent ? 'Koneksi OAuth disimpan terenkripsi.' : 'Login OAuth berlaku selama backend aktif. Atur SOCIAL_TOKEN_KEY untuk menyimpan koneksi terenkripsi.'}</p>
     <div className="sm-row">
       {waiting ? <button type="button" onClick={() => { cancel.current?.(); setWaiting(false) }}>Batalkan login</button> :
-        <button className="sm-primary" type="button" onClick={begin} disabled={busy || settings?.storage_error}>
+        <button className="sm-primary" type="button" onClick={() => begin(access)} disabled={busy || settings?.storage_error}>
           {account ? 'Hubungkan ulang' : 'Hubungkan Akun'}
         </button>}
       {account && <button type="button" disabled={busy || waiting} onClick={() => run(
         () => axios.delete(base + '/accounts/' + platform, config), 'Koneksi akun lokal telah dihapus.')}>Lepas akun</button>}
     </div>
     {waiting && <p role="status">Selesaikan login di jendela platform.</p>}
+    {waiting && platform === 'facebook' && access === 'insights' && !account?.can_publish &&
+      <div className="sm-row">
+        <span>Jika Meta menolak izin statistik, Anda bisa mengulang login khusus untuk publikasi.</span>
+        <button type="button" disabled={busy || settings?.storage_error} onClick={() => begin('publish')}>
+          Coba Terbitkan Reels saja
+        </button>
+      </div>}
     {note && <p className="sm-warn" role="status">{note}</p>}
     {pages && <div role="group" aria-label="Pilih Halaman Facebook">
       <p><strong>Pilih Halaman Facebook untuk menyelesaikan koneksi</strong></p>
