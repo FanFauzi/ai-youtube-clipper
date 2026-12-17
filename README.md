@@ -36,11 +36,15 @@ npm run dev
 ```
 Buka URL Vite, biasanya http://localhost:5173.
 
-## Upload video
+## Unggah file atau impor tautan
 Format MP4, MOV, MKV, WEBM, dan M4V. Batas ukuran 500 MB dan durasi maksimal 2 jam. Backend memeriksa stream dan durasi menggunakan FFprobe. File disimpan lokal di `backend/storage/projects/`.
 
+Di **Buat proyek baru**, tempel satu tautan YouTube publik atau tautan HTTPS langsung ke file video. Kosongkan nama proyek untuk memakai judul video, lalu pilih **Impor video**. Anda juga bisa memilih **Impor dari tautan** pada proyek kosong. Pantau kemajuan atau batalkan di antrean. Jika gagal, pilih **Coba lagi / edit tautan**. Lihat [format tautan, pengaturan dan API](backend/VIDEO_LINKS.md).
+
+Untuk mengunggah file lokal, kosongkan kolom tautan, beri nama proyek, lalu pilih **Upload video**. Untuk menyimpan alamat tanpa mengunduh, centang **Simpan tautan sebagai referensi saja**.
+
 ## Klip otomatis dari unggahan
-Pada panel **Klip otomatis**, pilih hingga lima klip dan tata letak **Vertikal** atau **Gaming**. Aktifkan **Proses otomatis setelah upload** lalu unggah video. Aplikasi akan mengantrekan transkripsi, memilih highlight yang berbeda, menghitung skor potensi viral, mengatur kamera dan merender MP4 9:16 dengan subtitle tertanam. Buka kartu hasil untuk meninjau video dan mengunduh MP4 serta SRT.
+Pada panel **Klip otomatis**, pilih hingga lima klip dan tata letak **Vertikal** atau **Gaming**. Aktifkan **Proses otomatis setelah upload atau impor** lalu unggah file atau pilih **Impor dan buat klip**. Aplikasi akan mengantrekan transkripsi, memilih highlight yang berbeda, menghitung skor potensi viral, mengatur kamera dan merender MP4 9:16 dengan subtitle tertanam. Buka kartu hasil untuk meninjau video dan mengunduh MP4 serta SRT.
 
 Untuk video yang sudah ada, klik **Buat klip otomatis**. Transkrip aktif dan koreksi yang telah disimpan dapat dipakai kembali. Target awal tiga klip bisa menghasilkan lebih sedikit jika kandidat terbatas. Lihat [panduan klip otomatis](backend/AUTO_CLIPS.md).
 
@@ -129,8 +133,7 @@ Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpis
 [Pemulihan ucapan yang hilang](backend/GAP_RECOVERY.md) tersedia sebagai opsi uji coba Fokus Streamer. `FOCUS_GAP_RECOVERY=1` memakai Whisper `base` lokal untuk mengisi celah ucapan tanpa mengganti kata lama. Fitur ini nonaktif secara bawaan.
 
 ## Batasan dan keamanan
-- URL YouTube hanya disimpan sebagai metadata/referensi proyek; aplikasi tidak mengunduh atau mengakali pembatasan unduhan YouTube.
-- Gunakan file video yang Anda miliki atau yang secara eksplisit Anda berhak proses.
+- Impor memerlukan internet. Gunakan hanya video yang boleh Anda unduh dan proses. Aplikasi tidak menggunakan cookie akun atau mencoba membuka video terbatas.
 - Durasi sumber maksimal 2 jam dengan batas ukuran 500 MB. Durasi klip target 20–60 detik. Jumlah 3–5 klip hanya jika memang ada momen yang layak.
 
 ## Roadmap

@@ -9,3 +9,5 @@ av>=18.1.1,<19
 opencv-python-headless>=4.13,<5
 onnxruntime>=1.17,<2
 psutil>=5.9,<8
+urllib3>=2.6,<3
+yt-dlp[default]>=2026.12.12

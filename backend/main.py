@@ -22,9 +22,11 @@ import clip_quality
 import dialogue_review as review
 import highlights
 import job_queue as queue
+import link_import
 import subtitles
 import transcription_checkpoint as checkpoints
 import vertical
+import video_links
 from database_models import Base, HighlightSelection, Project, QueueLimits, TranscriptionJob, WorkItem
 from video_service import save_upload
 
@@ -68,9 +70,14 @@ if engine.dialect.name == "sqlite":
                 )
 
 
-class ProjectCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=120)
+class LinkRequest(BaseModel):
     source_url: HttpUrl | None = None
+    automatic: auto_clips.Settings | None = None
+
+
+class ProjectCreate(LinkRequest):
+    title: str = Field(default="", max_length=120)
+    import_video: bool = Field(default=False, strict=True)
 
 
 class StreamerAnchor(BaseModel):
@@ -214,17 +221,40 @@ def list_projects(db: Session = Depends(get_db)):
 
 
 @app.post("/api/v1/projects", response_model=ProjectRead, status_code=status.HTTP_201_CREATED)
-def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
+def create_project(payload: ProjectCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    url = str(payload.source_url or "")
+    title = payload.title.strip()
+    if payload.import_video:
+        _, _, suggested = video_links.parse(url)
+        title = title or suggested
     project = Project(
-        title=payload.title.strip(),
-        source_url=str(payload.source_url) if payload.source_url else None,
+        title=title,
+        source_url=url if url and not payload.import_video else None,
     )
     if not project.title:
         raise HTTPException(status_code=422, detail="Judul proyek tidak boleh kosong.")
     db.add(project)
+    if payload.import_video:
+        db.flush()
+        link_import.enqueue(db, project, url, payload.automatic.model_dump() if payload.automatic else None,
+                            name_from_video=not payload.title.strip())
+        background_tasks.add_task(queue.wake)
     db.commit()
     db.refresh(project)
     return project
+
+
+@app.post("/api/v1/projects/{project_id}/import", status_code=202)
+def import_project_video(project_id: str, payload: LinkRequest, background_tasks: BackgroundTasks,
+                         db: Session = Depends(get_db)):
+    project = db.get(Project, project_id)
+    if not project:
+        raise HTTPException(404, "Proyek tidak ditemukan.")
+    link = str(payload.source_url or project.source_url or "")
+    job_id = link_import.enqueue(db, project, link, payload.automatic.model_dump() if payload.automatic else None)
+    db.commit()
+    background_tasks.add_task(queue.wake)
+    return {"id": job_id}
 
 
 @app.post("/api/v1/projects/{project_id}/video", response_model=ProjectRead)

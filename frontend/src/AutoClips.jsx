@@ -22,7 +22,7 @@ export function AutoSettings({ config, onChange }) {
       <h2>Klip otomatis</h2>
       <label className="auto-switch">
         <input type="checkbox" checked={config.enabled} onChange={e => update({ enabled: e.target.checked })} />
-        Proses otomatis setelah upload
+        Proses otomatis setelah upload atau impor
       </label>
       <label className="auto-switch">
         <input type="checkbox" checked={config.refine} onChange={e => update({ refine: e.target.checked })} />

@@ -2,6 +2,8 @@
 
 ## Penggunaan
 
+Untuk [impor tautan](VIDEO_LINKS.md), pilih **Impor video** atau **Impor dan buat klip**. Gunakan **Keluarkan** saat masih menunggu atau **Batalkan impor** selama pengunduhan. Estimasi waktu untuk pekerjaan di belakang impor akan dihitung setelah impor selesai.
+
 Jalankan satu proses Uvicorn per database dengan perintah di README. Perbarui dependensi dengan `python -m pip install -r requirements.txt` di lingkungan backend. Antrean menggunakan tabel SQLite `work_items` dan `queue_limits` yang dibuat saat backend dimulai.
 
 - Setelah mengunggah minimal dua video ke proyek berbeda, klik **Antrekan … video baru · Adaptif**. Tombol ini memproses proyek berstatus `video_uploaded` sesuai urutan yang tampil. Dengan opsi [Klip otomatis](AUTO_CLIPS.md), tombol mengantrekan pemrosesan hingga render. Tahap seleksi menambahkan satu pekerjaan per klip layak setelah transkripsi selesai.

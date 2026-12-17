@@ -3,9 +3,10 @@ import axios from 'axios'
 import './JobQueue.css'
 import ClipQuality from './ClipQuality'
 import Refinement from './Refinement'
+import { ImportProgress } from './VideoLink'
 
-const titles = { transcribe: 'Transkripsi', render: 'Render MP4', focus: 'Fokus streamer', select: 'Seleksi dan skor highlight' }
-const states = { running: 'Berjalan', waiting: 'Menunggu', failed: 'Gagal', done: 'Selesai', paused: 'Dijeda', cancelled: 'Dibatalkan' }
+const titles = { import: 'Impor video', transcribe: 'Transkripsi', render: 'Render MP4', focus: 'Fokus streamer', select: 'Seleksi dan skor highlight' }
+const states = { running: 'Berjalan', waiting: 'Menunggu', failed: 'Gagal', done: 'Selesai', paused: 'Dijeda', cancelled: 'Dibatalkan', cancelling: 'Membatalkan…' }
 
 function finish(seconds) {
   if (!seconds) return 'Menghitung ulang…'
@@ -19,7 +20,7 @@ export default function JobQueue({ url, data, reload, videos, automation }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   if (!data) return null
-  const active = data.jobs.filter(job => ['running', 'waiting'].includes(job.state))
+  const active = data.jobs.filter(job => ['running', 'waiting', 'cancelling'].includes(job.state))
   const recent = data.jobs.slice(active.length)
   const held = data.available_mb < data.reserve_mb && active.some(job => job.state === 'waiting')
 
@@ -68,21 +69,23 @@ export default function JobQueue({ url, data, reload, videos, automation }) {
 
   function row(job, index) {
     const waiting = job.state === 'waiting'
+    const importing = job.kind === 'import' && job.state === 'running'
     return <li key={job.id} className={`work-row work-${job.state}`}>
       <span className="work-index">{waiting || job.state === 'running' ? index + 1 : `#${job.id}`}</span>
       <div className="work-name"><strong>{job.title}</strong>
         <span>{titles[job.kind]} {job.clip_id && `· ${job.export_clip_id || job.clip_id}`} · {states[job.state]} {job.threads && `· ${job.threads} thread`}</span>
         {job.automatic && <span>Klip otomatis · {job.found ?? job.automatic.count} klip · {job.automatic.layout === 'gaming' ? 'Gaming' : 'Vertikal'}</span>}
         {job.potential && <span>Klip {job.rank} · Potensi viral {job.potential.score}/100</span>}
+        {importing && <ImportProgress progress={job.progress} />}
         <ClipQuality job={job} />
         <Refinement job={job} url={url} />
         {job.error && <span className="work-error">{job.error}</span>}
       </div>
-      {(waiting || job.state === 'running') && <span className="work-eta">
+      {!importing && (waiting || job.state === 'running') && <span className="work-eta">
         {waiting && held ? 'Menunggu RAM' : finish(job.eta_seconds)}
       </span>}
-      {waiting && <button disabled={busy} onClick={() => submit(() => axios.delete(`${url}/${job.id}`))}
-        aria-label={`Keluarkan ${job.title} dari antrean`}>Keluarkan</button>}
+      {(waiting || importing) && <button disabled={busy} onClick={() => submit(() => axios.delete(`${url}/${job.id}`))}
+        aria-label={importing ? `Batalkan impor ${job.title}` : `Keluarkan ${job.title} dari antrean`}>{importing ? 'Batalkan impor' : 'Keluarkan'}</button>}
       {job.download && <a href={`${url}/${job.id}/video`}>↓ Unduh MP4</a>}
       {job.download && job.batch && <a href={`${url}/${job.id}/subtitles.srt`}>↓ SRT</a>}
     </li>

@@ -12,13 +12,14 @@ from sqlalchemy import delete, select, update
 
 import auto_clips
 import clip_quality
+import link_import
 import refinement
 import subtitles
 from database_models import Project, QueueLimits, WorkItem
 from transcription_checkpoint import recover_interrupted
 from worker_limits import available_mb, threads
 
-ACTIVE = ("waiting", "running")
+ACTIVE = ("waiting", "running", "cancelling")
 _lock = threading.Lock()
 _changed = threading.Event()
 _stop = threading.Event()
@@ -89,6 +90,16 @@ def cancel(db, item_id):
     item = db.get(WorkItem, item_id)
     if not item:
         raise HTTPException(404, "Pekerjaan tidak ditemukan.")
+    if item.kind == "import":
+        pending = db.execute(update(WorkItem).filter_by(id=item_id, state="waiting").values(state="cancelled"))
+        if pending.rowcount:
+            link_import.finish(db, item, "cancelled")
+        elif not db.execute(update(WorkItem).filter_by(id=item_id, state="running")
+                            .values(state="cancelling")).rowcount:
+            raise HTTPException(409, "Impor sudah berakhir atau sedang dibatalkan.")
+        db.commit()
+        wake()
+        return
     state = "paused" if item.kind == "transcribe" else "cancelled"
     changed = db.execute(update(WorkItem).filter_by(id=item_id, state="waiting").values(
         state=state, finished=time.time()))
@@ -111,9 +122,13 @@ def recover(db):
     pending = select(WorkItem.project_id).where(WorkItem.state == "waiting",
                                                 WorkItem.kind.in_(("transcribe", "focus")))
     recover_interrupted(db, exclude=pending)
-    for item in db.scalars(select(WorkItem).filter_by(state="running")):
-        if item.kind in ("render", "select"):
+    for item in db.scalars(select(WorkItem).where(WorkItem.state.in_(("running", "cancelling")))):
+        if item.kind == "import" and item.state == "cancelling":
+            link_import.finish(db, item, "cancelled")
+        elif item.kind in ("render", "select", "import"):
             item.state, item.started = "waiting", None
+            if item.kind == "import":
+                item.options = dict(item.options, progress={"stage": "waiting", "bytes": 0, "total": None})
         else:
             project = db.get(Project, item.project_id)
             item.state = final_state(project)
@@ -196,6 +211,9 @@ def execute(factory, work_id, project_id, kind, options, count):
     token = threads.set(count)
     error = result = None
     try:
+        if kind == "import":
+            link_import.run(factory, work_id, project_id, options, _stop)
+            return
         if kind == "select":
             auto_clips.select_clips(factory, work_id)
             return
@@ -206,6 +224,16 @@ def execute(factory, work_id, project_id, kind, options, count):
             transcription_service.transcribe_project(
                 project_id, interval, learned_terms=options["terms"], language_mode=options["mode"])
     except Exception as exc:
+        if kind == "import":
+            # Avoid logging exceptions containing signed URLs or SQL parameters.
+            _log.error("Import worker failed for job %s", work_id)
+            with factory.begin() as db:
+                item = db.get(WorkItem, work_id)
+                if item and item.state == "cancelling":
+                    link_import.finish(db, item, "cancelled")
+                elif item and item.state == "running":
+                    link_import.finish(db, item, "failed", "Impor terputus. Periksa ruang disk dan coba lagi.")
+            return
         _log.exception("Failed work item %s", work_id)
         error = str(exc.detail) if isinstance(exc, HTTPException) else "Pemrosesan lokal gagal."
     finally:
@@ -305,7 +333,9 @@ def snapshot(db):
         if not project:
             continue
         eta = None
-        if item.state in ACTIVE:
+        if item.state in ACTIVE and item.kind == "import":
+            cumulative = None
+        elif item.state in ACTIVE:
             rate = unit_cost(item, recent, item.threads or config.threads)
             progress = fraction(project) if item.kind == "transcribe" else 0
             elapsed = max(0, now - item.started) if item.started else 0
@@ -321,6 +351,7 @@ def snapshot(db):
                 eta = max(1, round(cumulative))
         rows.append(dict(id=item.id, project_id=item.project_id, title=project.title,
                          kind=item.kind, state=item.state, eta_seconds=eta, threads=item.threads,
+                         progress=item.options.get("progress") if item.kind == "import" else None,
                          clip_id=item.options.get("clip_id"), error=item.error,
                          export_clip_id=export_id(item),
                          automatic=item.options.get("automatic"), found=item.options.get("found"),

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import subprocess
 from pathlib import Path
@@ -26,6 +27,7 @@ def inspect_video(path: Path) -> tuple[float, int]:
             [
                 ffprobe,
                 "-v", "error",
+                "-protocol_whitelist", "file",
                 "-show_entries", "format=duration",
                 "-show_entries", "stream=codec_type",
                 "-of", "json",
@@ -49,7 +51,7 @@ def inspect_video(path: Path) -> tuple[float, int]:
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=422, detail="Metadata video tidak valid.") from exc
 
-    if not has_video or duration <= 0:
+    if not has_video or not math.isfinite(duration) or duration <= 0:
         raise HTTPException(status_code=422, detail="File tidak memiliki stream video yang valid.")
     if duration > MAX_VIDEO_SECONDS:
         raise HTTPException(status_code=422, detail="Durasi video maksimal 2 jam.")

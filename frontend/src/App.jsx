@@ -4,6 +4,8 @@ import DialogueReview from './DialogueReview'
 import Highlights from './Highlights'
 import JobQueue from './JobQueue'
 import { AutoSettings, ClipResults } from './AutoClips'
+import VideoLink from './VideoLink'
+import { linkSettings, linkError, normalizeLink } from './videoLinkUtils'
 import './App.css'
 
 const API = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
@@ -93,6 +95,9 @@ function App() {
   const [automation, setAutomation] = useState({ enabled: false, count: 3, layout: 'portrait', refine: true })
   const [title, setTitle] = useState('')
   const [sourceUrl, setSourceUrl] = useState('')
+  const [referenceOnly, setReferenceOnly] = useState(false)
+  const [createError, setCreateError] = useState('')
+  const importing = Boolean(sourceUrl.trim()) && !referenceOnly
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [uploadingId, setUploadingId] = useState('')
@@ -121,8 +126,8 @@ function App() {
     return () => controller.abort()
   }, [loadProjects])
 
-  const active = queue?.jobs.filter(job => ['waiting', 'running'].includes(job.state)) || []
-  const running = !!active.length || projects.some(project => project.status === 'transcribing')
+  const active = queue?.jobs.filter(job => ['waiting', 'running', 'cancelling'].includes(job.state)) || []
+  const running = !!active.length || projects.some(project => ['transcribing', 'importing'].includes(project.status))
   useEffect(() => {
     if (!running) return
     const controller = new AbortController()
@@ -145,19 +150,23 @@ function App() {
 
   async function handleCreate(event) {
     event.preventDefault()
-    if (!title.trim()) return
+    if (!title.trim() && !importing) return
     setSaving(true)
+    setCreateError('')
     setError('')
     try {
       await axios.post(`${API}/api/v1/projects`, {
         title: title.trim(),
-        source_url: sourceUrl.trim() || null,
+        source_url: normalizeLink(sourceUrl) || null,
+        import_video: importing,
+        automatic: importing ? linkSettings(automation) : null,
       })
       setTitle('')
       setSourceUrl('')
+      setReferenceOnly(false)
       await loadProjects()
     } catch (err) {
-      setError(err.response?.data?.detail || 'Proyek gagal dibuat. Periksa koneksi backend.')
+      setCreateError(linkError(err))
     } finally {
       setSaving(false)
     }
@@ -280,16 +289,26 @@ function App() {
           <section className="create-panel">
             <div className="panel-heading">
               <div className="step-number">01</div>
-              <div><h2>Buat proyek baru</h2><p>Mulai dengan memberi nama proyek dan menambahkan referensi video.</p></div>
+              <div><h2>Buat proyek baru</h2><p>Tempel tautan video atau buat proyek untuk mengunggah file lokal.</p></div>
             </div>
             <form onSubmit={handleCreate}>
-              <label htmlFor="project-title">NAMA PROYEK</label>
-              <input id="project-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Contoh: Podcast episode 01" maxLength={120} required />
-              <label htmlFor="source-url">URL YOUTUBE <span>OPSIONAL</span></label>
-              <input id="source-url" type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=..." />
+              <label htmlFor="source-url">TAUTAN VIDEO <span>OPSIONAL</span></label>
+              <input id="source-url" type="text" inputMode="url" autoComplete="off" maxLength={2083}
+                value={sourceUrl} onChange={e => { setSourceUrl(e.target.value); setCreateError('') }}
+                placeholder="https://youtu.be/… atau https://…/video.mp4" aria-describedby="link-help" />
+              <p className="link-hint" id="link-help">Satu video YouTube publik, Shorts, atau tautan HTTPS langsung ke MP4, MOV, MKV, WebM dan M4V.</p>
+              {sourceUrl.trim() && <label className="reference-switch">
+                <input type="checkbox" checked={referenceOnly} onChange={e => setReferenceOnly(e.target.checked)} />
+                Simpan tautan sebagai referensi saja
+              </label>}
+              <label htmlFor="project-title">NAMA PROYEK {importing && <span>OPSIONAL</span>}</label>
+              <input id="project-title" value={title} onChange={(e) => setTitle(e.target.value)}
+                placeholder={importing ? 'Gunakan judul video' : 'Contoh: Podcast episode 01'} maxLength={120} required={!importing} />
+              {createError && <div className="error-banner" role="alert">{createError}</div>}
               <div className="form-footer">
-                <p>URL hanya referensi. Upload file video milik sendiri/berizin, maksimal 2 jam dan 500 MB.</p>
-                <button type="submit" disabled={saving || !title.trim()}>{saving ? 'Menyimpan...' : '＋ Buat proyek'}</button>
+                <p>Gunakan video milik sendiri atau yang boleh Anda unduh dan proses. Maksimal 2 jam dan 500 MB.</p>
+                <button type="submit" disabled={saving || (!title.trim() && !importing)}>{saving ? 'Menyimpan…'
+                  : importing ? (automation.enabled ? 'Impor dan buat klip' : 'Impor video') : '＋ Buat proyek'}</button>
               </div>
             </form>
           </section>
@@ -312,7 +331,7 @@ function App() {
                     <div className="project-info"><h3>{project.title}</h3><p>{project.video_filename ? project.video_filename + ' · ' + project.video_duration_seconds + 's · ' + (project.video_size_bytes / (1024 * 1024)).toFixed(1) + ' MB' : (project.source_url || 'Belum ada video yang diunggah')}</p></div>
                     <label className="upload-button">
                       {uploadingId === project.id ? 'Memproses...' : project.video_filename ? 'Ganti video' : 'Upload video'}
-                      <input type="file" accept=".mp4,.mov,.mkv,.webm,.m4v,video/*" disabled={!!uploadingId || project.status === 'transcribing'} onChange={(event) => { handleUpload(project.id, event.target.files?.[0]); event.target.value = '' }} />
+                      <input type="file" accept=".mp4,.mov,.mkv,.webm,.m4v,video/*" disabled={!!uploadingId || active.some(job => job.project_id === project.id) || ['transcribing','importing'].includes(project.status)} onChange={(event) => { handleUpload(project.id, event.target.files?.[0]); event.target.value = '' }} />
                     </label>
                     {project.video_filename && project.status !== 'transcribing' && (
                       <TranscriptionControls project={project} onStart={handleTranscribe}
@@ -328,8 +347,10 @@ function App() {
                         waiting={active.some(job => job.project_id === project.id && job.state === 'waiting')} />}
                     {project.status === 'transcribed' && <a className="transcript-link" href={`${API}/api/v1/projects/${project.id}/transcript`} target="_blank" rel="noreferrer">100% · Lihat transkrip ↗</a>}
                     {project.status === 'transcription_failed' && <span className="failed-tag" title={project.transcription_error || ''}>TRANSKRIPSI GAGAL</span>}
-                    {!project.video_filename && <span className="draft-tag">DRAFT</span>}
-                    <button className="delete-button" disabled={project.status === 'transcribing'} onClick={() => handleDelete(project.id)} aria-label={`Hapus ${project.title}`}>×</button>
+                    {!project.video_filename && <span className="draft-tag">{project.status === 'importing' ? 'IMPOR' : 'DRAFT'}</span>}
+                    <button className="delete-button" disabled={['transcribing','importing'].includes(project.status) || active.some(job => job.project_id === project.id)} onClick={() => handleDelete(project.id)} aria-label={`Hapus ${project.title}`}>×</button>
+                    {!project.video_filename && <VideoLink project={project} jobs={queue?.jobs} automation={automation}
+                      base={`${API}/api/v1`} reload={loadProjects} />}
                     {project.video_filename && project.status !== 'transcribing' && (
                       <StreamerFocus
                         key={project.video_filename}
