@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
+import SocialLogin from './SocialLogin'
+import { Calendar, Insights } from './SocialReports'
 import './SocialPage.css'
 
 const channels = {
   youtube: { name: 'YouTube', mode: 'Video channel', scope: 'youtube.upload dan youtube.readonly',
     help: 'https://developers.google.com/youtube/v3/guides/authentication' },
-  facebook: { name: 'Facebook', mode: 'Reels Halaman · Publik', scope: 'Token Halaman dengan pages_manage_posts, pages_show_list dan pages_read_engagement',
+  facebook: { name: 'Facebook', mode: 'Reels Halaman · Publik', scope: 'pages_manage_posts, pages_show_list, pages_read_engagement dan read_insights',
     help: 'https://developers.facebook.com/docs/video-api/guides/reels-publishing/' },
-  tiktok: { name: 'TikTok', mode: 'Kotak masuk kreator', scope: 'user.info.basic dan video.upload',
+  tiktok: { name: 'TikTok', mode: 'Kotak masuk kreator', scope: 'user.info.basic, video.upload dan video.list',
     help: 'https://developers.tiktok.com/doc/content-posting-api-get-started-upload-content' },
 }
 const labels = {
@@ -27,7 +29,7 @@ function Brand({ platform }) {
   </svg>
 }
 
-function Accounts({ accounts, run, base, busy }) {
+function Accounts({ accounts, run, base, busy, settings }) {
   const [selected, select] = useState('')
   function connect(e) {
     e.preventDefault()
@@ -45,21 +47,22 @@ function Accounts({ accounts, run, base, busy }) {
         title={(accounts[key] ? 'Kelola ' : 'Hubungkan ') + info.name}
         aria-expanded={selected === key} onClick={() => select(key === selected ? '' : key)}>
         <Brand platform={key} /><span><strong>{info.name}</strong>
-          <small>{accounts[key]?.name || info.mode}</small></span>
-        <b>{accounts[key] ? '✓' : '+'}</b>
+          <small>{accounts[key]?.expired ? 'Hubungkan ulang' : accounts[key]?.name || info.mode}</small>
+          {!accounts[key] && <span className="sm-link-account">Hubungkan Akun</span>}</span>
+        <b>{accounts[key]?.expired ? '!' : accounts[key] ? '✓' : '+'}</b>
       </button>)}
     </div>
     {selected && <form key={selected} className="sm-connect" onSubmit={connect}>
       <div><strong>{accounts[selected] ? 'Kelola ' : 'Hubungkan '}{channels[selected].name}</strong>
-        <p>Gunakan token akses OAuth resmi. Izin yang diperlukan mencakup {channels[selected].scope}. <a target="_blank" rel="noreferrer" href={channels[selected].help}>Panduan API ↗</a></p>
-        <p>Token hanya berada di memori backend lokal dan hilang saat backend berhenti. Jangan gunakan kata sandi akun.</p>
+        <p>Izin yang diperlukan meliputi {channels[selected].scope}. <a target="_blank" rel="noreferrer" href={channels[selected].help}>Panduan API ↗</a></p>
       </div>
+      <SocialLogin base={base} platform={selected} account={accounts[selected]} settings={settings} busy={busy} run={run} />
+      <details><summary>Gunakan token manual untuk sesi ini</summary>
+      <p>Token manual menggantikan koneksi OAuth dan tidak diperbarui otomatis. Jangan masukkan kata sandi.</p>
       <div className="sm-row">
         <input type="password" name="token" aria-label="Token akses OAuth" placeholder="Token akses OAuth" required autoComplete="off" />
         <button disabled={busy}>Verifikasi akun</button>
-        {accounts[selected] && <button type="button" disabled={busy}
-          onClick={() => run(() => axios.delete(base + '/accounts/' + selected, config), 'Akun dilepas dari sesi lokal.')}>Lepas akun</button>}
-      </div>
+      </div></details>
     </form>}
   </section>
 }
@@ -71,14 +74,23 @@ function confirmDestinations(targets, accounts, title, visibility, due) {
     title, '', ...summary, '', 'Saya berhak membagikan video dan audio ini.'].join('\n'))
 }
 
-function Editor({ post, base, accounts, run, close, busy }) {
+function plannedTime(post, planned) {
+  if (post.due) {
+    const date = new Date(post.due * 1000)
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+  }
+  if (!planned) return ''
+  return planned + (new Date(planned + 'T18:00') > new Date() ? 'T18:00' : 'T23:59')
+}
+
+function Editor({ post, base, accounts, run, close, busy, planned }) {
   const [content, setContent] = useState(post.content)
   const [revision, setRevision] = useState(post.revision)
-  const [schedule, setSchedule] = useState('')
+  const [schedule, setSchedule] = useState(() => plannedTime(post, planned))
   const [missing, setMissing] = useState(false)
   const url = base + '/posts/' + post.id
   const targets = content.targets
-  const disconnected = targets.some(key => !accounts[key])
+  const disconnected = targets.some(key => !accounts[key] || accounts[key].expired)
   const stale = revision !== post.revision
   const due = schedule ? new Date(schedule).getTime() / 1000 : null
   const invalid = stale || !content.title.trim() || !targets.length || disconnected || missing ||
@@ -90,7 +102,7 @@ function Editor({ post, base, accounts, run, close, busy }) {
     if (send && due && due <= Date.now() / 1000) return window.alert('Pilih waktu yang akan datang.')
     if (send && !confirmDestinations(targets, accounts, content.title, content.visibility, due)) return
     run(async () => {
-      const { data } = await axios.put(url, { content, revision }, config)
+      const { data } = await axios.put(url, { content, revision, planned: due }, config)
       setRevision(data.revision)
       setContent(data.content)
       if (send) {
@@ -103,7 +115,8 @@ function Editor({ post, base, accounts, run, close, busy }) {
   return <section className="sm-panel sm-editor">
     <div className="sm-row"><h2>Edit postingan</h2>
       <button type="button" disabled={busy} onClick={() => {
-        if (JSON.stringify(post.content) === JSON.stringify(content) || window.confirm('Tutup tanpa menyimpan perubahan?')) close()
+        const saved = JSON.stringify(post.content) === JSON.stringify(content) && schedule === plannedTime(post, '')
+        if (saved || window.confirm('Tutup tanpa menyimpan perubahan?')) close()
       }}>Tutup</button>
     </div>
     <div className="sm-compose">
@@ -137,7 +150,7 @@ function Editor({ post, base, accounts, run, close, busy }) {
         {targets.includes('facebook') && <p>Reels akan diterbitkan secara <strong>publik</strong> di Halaman Facebook. Gunakan video 9:16 berdurasi 3–90 detik.</p>}
         {targets.includes('tiktok') && <p>Hanya video dikirim ke kotak masuk TikTok. Buka notifikasi TikTok untuk menambahkan teks dan menerbitkan. Dengan memposting, Anda menyetujui <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noreferrer">konfirmasi penggunaan musik TikTok</a>.</p>}
         <label>Jadwal lokal · kosongkan untuk langsung kirim<input type="datetime-local" value={schedule} onChange={e => setSchedule(e.target.value)} /></label>
-        {schedule && <p>Biarkan komputer dan backend aktif hingga terkirim. Pastikan token masih berlaku. Simpan draf saja tidak mengaktifkan jadwal.</p>}
+        {schedule && <p>Simpan draf untuk mencatat rencana di kalender. Klik Jadwalkan untuk mengaktifkan pengiriman dan biarkan backend tetap aktif.</p>}
         <div className="sm-row">
           <button disabled={stale} onClick={() => save(false)}>Simpan draf</button>
           <button className="sm-primary" disabled={invalid} onClick={() => save(true)}>
@@ -159,10 +172,10 @@ function PostRow({ post, base, accounts, open, run, busy }) {
         destinations: Object.fromEntries(failed.map(p => [p, accounts[p].id])) }, config), 'Tujuan yang gagal masuk antrean.')
     }
   }
-  return <article className="sm-post">
+  return <article className="sm-post" id={'post-' + post.id}>
     <div className="sm-row">
       <strong>{post.content.title || post.source}</strong>
-      <small>{labels[post.state]} · {dateText(post.state === 'queued' ? post.due : post.updated)}</small>
+      <small>{labels[post.state]} · {post.state === 'draft' && post.due ? 'Rencana ' : ''}{dateText(post.due || post.updated)}</small>
     </div>
     <div className="sm-row sm-badges">
       {post.content.targets.map(key => {
@@ -201,6 +214,8 @@ export default function SocialPage({ api }) {
   const [active, setActive] = useState(null)
   const [clip, setClip] = useState('')
   const [filter, setFilter] = useState('')
+  const [tab, setTab] = useState('posts')
+  const [planned, setPlanned] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -251,11 +266,30 @@ export default function SocialPage({ api }) {
       <h1>Media sosial<span>.</span></h1><p>Siapkan satu video, pilih tujuan, lalu pantau setiap kiriman.</p></div>
       <div className="project-count"><strong>{Object.keys(data.accounts).length}/3</strong><span>AKUN TERHUBUNG</span></div>
     </div>
-    <Accounts base={base} accounts={data.accounts} busy={busy} run={run} />
+    <Accounts base={base} accounts={data.accounts} settings={data.oauth} busy={busy} run={run} />
+    <nav className="sm-tabs" aria-label="Kelola media sosial">
+      {Object.entries({ posts: 'Postingan', calendar: 'Kalender', stats: 'Statistik' }).map(([key, title]) =>
+        <button key={key} disabled={busy || !!post} aria-pressed={tab === key} onClick={() => { setTab(key); setNotice('') }}>{title}</button>)}
+    </nav>
+    {post && <p>Tutup editor untuk beralih ke kalender atau statistik.</p>}
     {(notice || error || busy) && <div className="sm-notice" role={error ? 'alert' : 'status'}>{error || (busy ? 'Memproses…' : notice)}</div>}
-    {post ? <Editor key={post.id} post={post} base={base} accounts={data.accounts} close={() => setActive(null)} busy={busy} run={run} />
+    {tab === 'calendar' && <Calendar posts={data.posts} labels={labels} onDate={date => {
+      setPlanned(date)
+      setTab('posts')
+    }} onPost={item => {
+      setTab('posts')
+      setPlanned('')
+      setFilter('')
+      if (item.state === 'draft') setActive(item.id)
+      else requestAnimationFrame(() => document.getElementById('post-' + item.id)?.scrollIntoView({ block: 'center' }))
+    }} />}
+    {tab === 'stats' && <Insights posts={data.posts} base={base} labels={labels} busy={busy} run={run} />}
+    {tab === 'posts' && <>
+    {post ? <Editor key={post.id} post={post} base={base} accounts={data.accounts} planned={planned}
+        close={() => { setActive(null); setPlanned('') }} busy={busy} run={run} />
       : <section className="sm-panel">
         <h2>Postingan baru</h2><p>Gunakan klip beserta draf unggahannya atau pilih satu MP4 dari perangkat.</p>
+        {planned && <p>Rencana tanggal {planned} · <button onClick={() => setPlanned('')}>Hapus tanggal</button></p>}
         <div className="sm-row sm-create">
           <select aria-label="Klip hasil render" value={clip} onChange={e => setClip(e.target.value)}>
             <option value="">Pilih hasil render…</option>
@@ -279,7 +313,8 @@ export default function SocialPage({ api }) {
       </div>
       {!shown.length && <p className="sm-empty">{filter ? 'Belum ada postingan dengan status ini.' : 'Draf, jadwal, dan riwayat pengiriman akan muncul di sini.'}</p>}
       {shown.map(item => <PostRow key={item.id} post={item} base={base} accounts={data.accounts} run={run}
-        busy={busy || !!post} open={id => { setActive(id); window.scrollTo(0, 0) }} />)}
+        busy={busy || !!post} open={id => { setPlanned(''); setActive(id); window.scrollTo(0, 0) }} />)}
     </section>
+    </>}
   </div>
 }

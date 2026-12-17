@@ -1,4 +1,4 @@
-"""Provider adapters. Tokens live only in this local server process."""
+"""Server-side social platform adapters."""
 from dataclasses import dataclass, field
 import json
 import re
@@ -21,6 +21,9 @@ class Account:
     id: str
     name: str
     token: str = field(repr=False)
+    refresh: str = field(default="", repr=False)
+    expires: float = 0
+    oauth: bool = False
 
 
 def request(method, url, token="", *, body=None, payload=None, headers=None, location=False, binary=False):
@@ -42,7 +45,7 @@ def request(method, url, token="", *, body=None, payload=None, headers=None, loc
     if binary or not response.data:
         return {}
     data = json.loads(response.data)
-    if data.get("error") and data["error"].get("code") != "ok":
+    if data.get("error") and (not isinstance(data["error"], dict) or data["error"].get("code") != "ok"):
         raise Rejected("Platform menolak permintaan. Periksa izin akun dan batas unggahan.")
     return data
 

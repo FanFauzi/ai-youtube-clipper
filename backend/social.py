@@ -14,12 +14,14 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from database_models import Project, SocialPost, WorkItem
 import job_queue
+import social_insights
+import social_oauth as oauth
 import social_platforms as providers
 import upload_prep
 import video_service
 
 Platform = Literal["youtube", "facebook", "tiktok"]
-accounts: dict[str, providers.Account] = {}
+accounts = oauth.accounts
 changed = threading.Event()
 
 
@@ -36,6 +38,7 @@ class Content(BaseModel):
 class Edit(BaseModel):
     revision: int
     content: Content
+    planned: float | None = Field(default=None, ge=0, le=253402300799, allow_inf_nan=False)
 
 
 class Submit(BaseModel):
@@ -118,7 +121,7 @@ def enqueue(db, row, command):
     media(db, row)
     deliveries = dict(row.deliveries)
     for target in targets:
-        account = accounts.get(target)
+        account = oauth.current(target)
         if not account or account.id != command.destinations[target]:
             raise HTTPException(409, "Akun tujuan berubah atau belum terhubung. Periksa kembali.")
         deliveries[target] = dict(state="waiting", account=account.id, name=account.name)
@@ -141,9 +144,9 @@ def deliver(factory, post_id):
     for target, record in pending.items():
         if record["state"] != "waiting":
             continue
+        account = oauth.current(target)
         with factory() as db:
             row = load(db, post_id)
-            account = accounts.get(target)
             try:
                 if not account or record["account"] != account.id:
                     raise providers.Rejected("Hubungkan kembali akun tujuan.")
@@ -161,7 +164,7 @@ def deliver(factory, post_id):
                     remote = providers.SEND[target](account, video, path.stat().st_size, content)
                     if not remote:
                         raise ValueError("Missing remote ID")
-                    result = dict(record, state="processing", remote=str(remote))
+                    result = dict(record, state="processing", remote=str(remote), sent_at=time.time())
                 except providers.Rejected as exc:
                     result = dict(record, state="failed", message=str(exc))
                 except Exception:
@@ -179,7 +182,11 @@ def deliver(factory, post_id):
 def recover(factory):
     with factory() as db:
         for row in db.scalars(select(SocialPost).where(SocialPost.state.in_(("queued", "sending")))):
-            # Session tokens have expired on restart. Require renewed confirmation.
+            # Resume future work only with the same restored OAuth identities.
+            if (row.state == "queued" and row.due > time.time() and oauth.cipher
+                    and all(p in accounts and accounts[p].id == d["account"]
+                            for p, d in row.deliveries.items())):
+                continue
             for name, item in list(row.deliveries.items()):
                 if item["state"] in ("waiting", "sending"):
                     state = "uncertain" if item["state"] == "sending" else "failed"
@@ -191,6 +198,7 @@ def recover(factory):
 
 @contextmanager
 def worker(factory):
+    oauth.start_storage(factory)
     recover(factory)
     stopped = threading.Event()
 
@@ -208,6 +216,13 @@ def worker(factory):
             changed.wait(3)
             changed.clear()
 
+    def renew():
+        while not stopped.is_set():
+            oauth.maintain()
+            stopped.wait(60)
+
+    refresh = threading.Thread(target=renew, daemon=True, name="social-tokens")
+    refresh.start()
     thread = threading.Thread(target=run, daemon=True, name="social-outbox")
     thread.start()
     try:
@@ -216,7 +231,19 @@ def worker(factory):
         stopped.set()
         changed.set()
         thread.join(timeout=3)
-        accounts.clear()
+        refresh.join(timeout=3)
+        oauth.stop_storage()
+
+
+class Callback(BaseModel):
+    ticket: str = Field(max_length=128)
+    state: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,128}$")
+    code: str = Field(min_length=1, max_length=4096)
+
+
+class PageChoice(BaseModel):
+    ticket: str = Field(max_length=128)
+    page_id: str = Field(pattern=r"^[0-9]{1,40}$")
 
 
 def router(get_db, origin):
@@ -240,9 +267,24 @@ def router(get_db, origin):
         for item, project in results:
             if project.video_path and job_queue.download_path(project.video_path, item, "best").is_file():
                 clips.append(dict(id=item.id, title=project.title, rank=item.options.get("rank")))
-        return dict(accounts={key: {"id": a.id, "name": a.name} for key, a in accounts.copy().items()},
+        return dict(oauth=oauth.settings(),
+                    accounts={key: dict(id=a.id, name=a.name, oauth=a.oauth, renewable=bool(a.refresh),
+                                        expired=bool(a.expires and a.expires <= time.time()))
+                              for key, a in accounts.copy().items()},
                     clips=clips, posts=[public(row) for row in db.scalars(
                         select(SocialPost).order_by(SocialPost.updated.desc()))])
+
+    @api.post("/oauth/{platform}/start")
+    def begin_login(platform: Platform, request: Request):
+        return oauth.begin(platform, request.headers.get("origin") or origin)
+
+    @api.post("/oauth/{platform}/finish")
+    def finish_login(platform: Platform, payload: Callback):
+        return oauth.finish(platform, payload.ticket, payload.state, payload.code)
+
+    @api.post("/oauth/facebook/page")
+    def select_page(payload: PageChoice):
+        return oauth.choose_page(payload.ticket, payload.page_id)
 
     @api.put("/accounts/{platform}")
     def connect(platform: Platform, payload: dict):
@@ -255,12 +297,12 @@ def router(get_db, origin):
             raise HTTPException(422, str(exc)) from None
         except Exception:
             raise HTTPException(502, "Identitas akun gagal diverifikasi. Periksa koneksi dan izin token.") from None
-        accounts[platform] = account
+        oauth.set_account(platform, account)
         return {"name": account.name, "id": account.id}
 
     @api.delete("/accounts/{platform}", status_code=204)
     def disconnect(platform: Platform):
-        accounts.pop(platform, None)
+        oauth.set_account(platform, None)
 
     @api.post("/clips/{item_id}", status_code=201)
     def create_clip(item_id: int, db=Depends(get_db)):
@@ -299,6 +341,7 @@ def router(get_db, origin):
             raise HTTPException(409, "Hanya draf yang bisa diedit.")
         row.content = payload.content.model_dump()
         row.content["targets"] = list(dict.fromkeys(payload.content.targets))
+        row.due = payload.planned
         return commit(db, row)
 
     @api.post("/posts/{post_id}/send", status_code=202)
@@ -324,7 +367,7 @@ def router(get_db, origin):
         for target, info in results.items():
             if info["state"] not in ("processing", "inbox"):
                 continue
-            account = accounts.get(target)
+            account = oauth.current(target)
             if not account or account.id != info["account"]:
                 info["message"] = "Hubungkan kembali akun yang sama."
                 continue
@@ -336,6 +379,23 @@ def router(get_db, origin):
         row = load(db, post_id, revision)
         row.deliveries = results
         return commit(db, row)
+
+    @api.post("/posts/{post_id}/insights")
+    def insights(post_id: str, platform: Platform | None = None, db=Depends(get_db)):
+        row = load(db, post_id)
+        if row.state != "finished":
+            raise HTTPException(409, "Tunggu pengiriman selesai.")
+        results = {key: dict(item) for key, item in row.deliveries.items()}
+        revision = row.revision
+        db.rollback()
+        social_insights.synchronize({key: info for key, info in results.items() if not platform or key == platform})
+        row = load(db, post_id, revision)
+        row.deliveries = results
+        try:
+            db.commit()
+        except StaleDataError:
+            raise HTTPException(409, "Postingan berubah. Periksa kembali.") from None
+        return public(row)
 
     @api.delete("/posts/{post_id}", status_code=204)
     def delete(post_id: str, revision: int, db=Depends(get_db)):

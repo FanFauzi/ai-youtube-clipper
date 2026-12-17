@@ -60,6 +60,13 @@ class WorkItem(Base):
     error: Mapped[str | None] = mapped_column(String(500))
 
 
+class SocialCredential(Base):
+    __tablename__ = "social_credentials"
+
+    platform: Mapped[str] = mapped_column(String(16), primary_key=True)
+    encrypted: Mapped[str]
+
+
 class SocialPost(Base):
     __tablename__ = "social_posts"
 

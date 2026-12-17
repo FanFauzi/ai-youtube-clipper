@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Clipforge · Konfirmasi akun</title>
+  <style>body{background:#101310;color:#e8ece5;font:16px system-ui;padding:10vw}h1{color:#d7f36a}</style>
+</head>
+<body>
+  <h1>Clipforge</h1><p>Kembali ke tab Media sosial untuk melihat hasil login.</p>
+  <script>
+    const params = new URLSearchParams(location.search)
+    history.replaceState(null, '', location.pathname)
+    const state = params.get('state')
+    if (/^[a-zA-Z0-9_-]{40,64}$/.test(state || '')) {
+      const channel = new BroadcastChannel('clipforge-login-' + state)
+      channel.postMessage({ state, code: params.get('code'), denied: params.has('error') })
+      channel.close()
+      setTimeout(() => window.close(), 500)
+    }
+  </script>
+</body>
+</html>
