@@ -54,7 +54,8 @@ function Accounts({ accounts, run, base, busy, settings }) {
     </div>
     {selected && <form key={selected} className="sm-connect" onSubmit={connect}>
       <div><strong>{accounts[selected] ? 'Kelola ' : 'Hubungkan '}{channels[selected].name}</strong>
-        <p>Izin yang diperlukan meliputi {channels[selected].scope}. <a target="_blank" rel="noreferrer" href={channels[selected].help}>Panduan API ↗</a></p>
+        {!(selected === 'facebook' && accounts.facebook?.oauth) &&
+          <p>Izin yang diperlukan meliputi {channels[selected].scope}. <a target="_blank" rel="noreferrer" href={channels[selected].help}>Panduan API ↗</a></p>}
       </div>
       <SocialLogin base={base} platform={selected} account={accounts[selected]} settings={settings} busy={busy} run={run} />
       <details><summary>Gunakan token manual untuk sesi ini</summary>

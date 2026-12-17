@@ -6,10 +6,23 @@ const config = { headers: { 'X-Clipforge': 'social' } }
 export default function SocialLogin({ base, platform, account, settings, busy, run }) {
   const [note, setNote] = useState('')
   const [pages, setPages] = useState(null)
-  const [access, setAccess] = useState('pages')
+  const [requestedAccess, setAccess] = useState(null)
+  const [editing, setEditing] = useState(false)
+  const linkedPage = platform === 'facebook' && account?.oauth && !account.expired
+  const currentAccess = linkedPage && account.can_publish ? (account.can_insights ? 'insights' : 'publish') : 'pages'
+  const access = requestedAccess ?? currentAccess
   const [waiting, setWaiting] = useState(false)
   const cancel = useRef(null)
   useEffect(() => () => cancel.current?.(), [])
+
+  function resetLogin() {
+    cancel.current?.()
+    setWaiting(false)
+    setPages(null)
+    setNote('')
+    setAccess(null)
+    setEditing(false)
+  }
 
   async function begin(mode) {
     cancel.current?.()
@@ -44,7 +57,7 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
           const result = await axios.post(base + '/oauth/' + platform + '/finish',
             { ticket: data.ticket, state: data.state, code: event.data.code }, config)
           if (result.data.pages) setPages(result.data)
-        }, platform === 'facebook' ? 'Pilih Halaman Facebook untuk melanjutkan.' : 'Akun berhasil dihubungkan.')
+        }, platform === 'facebook' ? '' : 'Akun berhasil dihubungkan.')
       }
       timer = setTimeout(() => {
         stop()
@@ -59,8 +72,40 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
       setNote(typeof detail === 'string' ? detail : 'Login tidak dapat dimulai. Periksa konfigurasi dan backend.')
     }
   }
+  if (pages) return <div className="sm-login" role="group" aria-label="Pilih Halaman Facebook">
+    <p><strong>Pilih Halaman Facebook untuk menyelesaikan koneksi</strong></p>
+    <div className="sm-row">{pages.pages.map(page => <button type="button" key={page.id} disabled={busy}
+      onClick={() => run(async () => {
+        await axios.post(base + '/oauth/facebook/page', { ticket: pages.ticket, page_id: page.id }, config)
+        resetLogin()
+      }, 'Halaman berhasil dihubungkan.')}>Tautkan {page.name} · {page.id}</button>)}
+      <button type="button" disabled={busy} onClick={resetLogin}>Kembali</button>
+    </div>
+  </div>
+
+  const disconnect = account && <button type="button" disabled={busy || waiting} onClick={() => run(async () => {
+    await axios.delete(base + '/accounts/' + platform, config)
+    resetLogin()
+  }, 'Koneksi akun lokal telah dihapus.')}>Lepas akun</button>
+
+  if (linkedPage && !editing) return <div className="sm-login">
+    <div className="sm-linked" role="status">
+      <strong>✓ {account.name} terhubung</strong>
+      <p>{currentAccess === 'insights' ? 'Izin publikasi Reels dan statistik aktif.' :
+        currentAccess === 'publish' ? 'Izin publikasi Reels aktif. Statistik belum diizinkan.' :
+          'Halaman tertaut untuk draf. Ubah akses untuk menerbitkan Reels.'}</p>
+      {account.can_publish && <p>Untuk mengunggah video, buka Postingan baru dan pilih klip atau file MP4.</p>}
+    </div>
+    {settings?.storage_error ? <p role="alert">Periksa SOCIAL_TOKEN_KEY. Data akun tersimpan tidak dapat dibuka.</p> :
+      <p>{settings?.persistent ? 'Koneksi disimpan terenkripsi.' : 'Koneksi berlaku selama backend aktif.'}</p>}
+    <div className="sm-row">
+      <button type="button" disabled={busy} onClick={() => setEditing(true)}>Ubah akses atau hubungkan ulang</button>
+      {disconnect}
+    </div>
+  </div>
+
   return <div className="sm-login">
-    {platform === 'facebook' && !account && !pages && <p>
+    {platform === 'facebook' && !account && <p>
       {settings?.configured.facebook && 'Konfigurasi aplikasi sudah terbaca. '}
       Klik Hubungkan Akun, masuk ke Facebook, lalu pilih Halaman yang Anda kelola di sini.
     </p>}
@@ -71,7 +116,7 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
         ? 'Pilih Terbitkan Reels atau Reels dan statistik untuk mengirim video.'
         : 'Klik Hubungkan ulang, setujui izin di Facebook, lalu tautkan kembali Halaman ini.'}</p>}
       {account?.can_publish && account.can_insights === false && <p>Untuk melihat statistik, pilih Reels dan statistik lalu hubungkan ulang.</p>}
-      {!pages && <><label className="sm-row">Akses Facebook
+      <label className="sm-row">Akses Facebook
         <select value={access} disabled={busy || waiting} onChange={e => setAccess(e.target.value)}>
           <option value="pages">Tautkan Halaman saja</option>
           <option value="publish">Terbitkan Reels</option>
@@ -83,19 +128,19 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
           Aktifkan <code>pages_read_engagement</code> dan <code>pages_manage_posts</code>.
           {access === 'insights' && <> Untuk statistik, aktifkan juga <code>read_insights</code> dan <code>pages_manage_engagement</code>.
             Meta mensyaratkan <code>pages_read_user_content</code> untuk izin terakhir ini. Tambahkan izin tersebut jika muncul Invalid Scopes.</>}</p>}
-      </>}
+      {linkedPage && account.can_publish && access === 'pages' &&
+        <p className="sm-warn">Menautkan Halaman untuk draf saja akan menggantikan akses publikasi yang tersimpan.</p>}
     </>}
     {account?.oauth && account.can_publish !== false && <p>{account.expired ? 'Token kedaluwarsa. Hubungkan ulang akun.' :
       account.renewable ? 'Pembaruan token otomatis aktif.' :
       platform === 'facebook' ? 'Token Halaman jangka panjang aktif.' : 'Login ulang diperlukan saat token kedaluwarsa.'}</p>}
     <p>{settings?.persistent ? 'Koneksi OAuth disimpan terenkripsi.' : 'Login OAuth berlaku selama backend aktif. Atur SOCIAL_TOKEN_KEY untuk menyimpan koneksi terenkripsi.'}</p>
     <div className="sm-row">
-      {waiting ? <button type="button" onClick={() => { cancel.current?.(); setWaiting(false) }}>Batalkan login</button> :
+      {waiting ? <button type="button" onClick={resetLogin}>Batalkan login</button> :
         <button className="sm-primary" type="button" onClick={() => begin(access)} disabled={busy || settings?.storage_error}>
           {account ? 'Hubungkan ulang' : 'Hubungkan Akun'}
         </button>}
-      {account && <button type="button" disabled={busy || waiting} onClick={() => run(
-        () => axios.delete(base + '/accounts/' + platform, config), 'Koneksi akun lokal telah dihapus.')}>Lepas akun</button>}
+      {linkedPage ? !waiting && <button type="button" disabled={busy} onClick={resetLogin}>Kembali</button> : disconnect}
     </div>
     {waiting && <p role="status">Selesaikan login di jendela platform.</p>}
     {waiting && platform === 'facebook' && access === 'insights' && !account?.can_publish &&
@@ -106,12 +151,5 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
         </button>
       </div>}
     {note && <p className="sm-warn" role="status">{note}</p>}
-    {pages && <div role="group" aria-label="Pilih Halaman Facebook">
-      <p><strong>Pilih Halaman Facebook untuk menyelesaikan koneksi</strong></p>
-      <div className="sm-row">{pages.pages.map(page => <button type="button" key={page.id} disabled={busy}
-      onClick={() => run(async () => {
-        await axios.post(base + '/oauth/facebook/page', { ticket: pages.ticket, page_id: page.id }, config)
-        setPages(null)
-      }, 'Halaman berhasil dihubungkan.')}>Tautkan {page.name} · {page.id}</button>)}</div></div>}
   </div>
 }
