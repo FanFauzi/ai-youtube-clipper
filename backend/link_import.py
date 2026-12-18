@@ -1,13 +1,15 @@
 """Durable, single-video imports for draft projects."""
 
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 import time
 
 from fastapi import HTTPException
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from database_models import Project, WorkItem
+import quick_clips
 import video_links
 import video_service
 
@@ -16,10 +18,53 @@ class Cancelled(Exception):
     pass
 
 
-def enqueue(db, project, link, automatic, *, name_from_video=False):
+def local_source(project, url):
+    """Only reuse a completed URL import, never a manually replaced upload."""
+    if not project or project.source_url != url or not project.video_path:
+        return None
+    path = Path(project.video_path)
+    root = video_service.STORAGE_ROOT / project.id
+    if (not re.fullmatch(r"source-\d+\.mp4", path.name) or path.parent != root or not path.is_file()
+            or path.is_symlink() or path.stat().st_size != project.video_size_bytes):
+        return None
+    return path
+
+
+def existing(db, url):
+    for project in db.scalars(select(Project).filter_by(source_url=url).order_by(Project.created_at.desc())):
+        if local_source(project, url):
+            return dict(id=project.id, title=project.title)
+
+
+def reuse(factory, source_id, url, folder, progress):
+    with factory() as db:
+        source = db.get(Project, source_id)
+        path = local_source(source, url)
+        if not path:
+            raise HTTPException(409, "Video lokal sudah berubah. Cari ulang atau pilih unduhan baru.")
+        title, size = Path(source.video_filename).stem, source.video_size_bytes
+    target = folder / "video.mp4"
+    with path.open("rb") as src, target.open("xb") as dst:
+        while chunk := src.read(1024 * 1024):
+            dst.write(chunk)
+            if dst.tell() > min(size, video_service.MAX_VIDEO_BYTES):
+                raise HTTPException(409, "Berkas lokal berubah selama penyalinan.")
+            progress("copying", dst.tell(), size)
+    duration, actual = video_service.inspect_video(target)
+    if actual != size:
+        raise HTTPException(409, "Salinan video lokal tidak lengkap.")
+    return target, title, duration, actual
+
+
+def enqueue(db, project, link, automatic, *, name_from_video=False, quick=None):
     import job_queue
 
     url, kind, _ = video_links.parse(link)
+    if quick and automatic:
+        raise HTTPException(422, "Pilih satu jalur pemrosesan.")
+    plan = quick_clips.resolve(url, quick) if quick else None
+    if quick and quick.reuse_project and not local_source(db.get(Project, quick.reuse_project), url):
+        raise HTTPException(409, "Video lokal tidak cocok. Cari momen ulang.")
     job_queue.assert_unlocked(db, project.id)
     # Keep signed query strings out of project listings and completed job history.
     reference = url if kind == "youtube" else url.split("?", 1)[0]
@@ -30,6 +75,8 @@ def enqueue(db, project, link, automatic, *, name_from_video=False):
         raise HTTPException(409, "Gunakan proyek kosong untuk mengimpor tautan baru.")
     options = dict(url=url, automatic=automatic, name_from_video=name_from_video,
                    progress={"stage": "waiting", "bytes": 0, "total": None})
+    if plan:
+        options["quick"] = plan
     return job_queue.enqueue(db, project, "import", options, 0)
 
 
@@ -51,7 +98,7 @@ def run(factory, job_id, project_id, options, stop):
         now = time.monotonic()
         if stop.is_set():
             raise Cancelled
-        if stage == "downloading" and now-last < .5:
+        if stage in ("downloading", "copying") and now-last < (2 if options.get("quick") else .5):
             return
         last = now
         data = dict(stage=stage, bytes=int(size), total=int(total) if total else None)
@@ -67,7 +114,13 @@ def run(factory, job_id, project_id, options, stop):
         root = video_service.STORAGE_ROOT / project_id
         root.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(prefix="import-", dir=root) as folder:
-            path, title, duration, size = video_links.fetch(options["url"], Path(folder), progress)
+            plan = options.get("quick")
+            download = {"max_resolution": plan["choice"]["max_resolution"]} if plan else {}
+            if plan and plan["choice"].get("reuse_project"):
+                path, title, duration, size = reuse(factory, plan["choice"]["reuse_project"], options["url"],
+                                                   Path(folder), progress)
+            else:
+                path, title, duration, size = video_links.fetch(options["url"], Path(folder), progress, **download)
             progress("checking", size, size)
             with factory.begin() as db:
                 claimed = db.execute(update(WorkItem).filter_by(id=job_id, state="running")
@@ -89,7 +142,9 @@ def run(factory, job_id, project_id, options, stop):
                     project.title = title
                 project.status = "video_uploaded"
                 db.flush()
-                if options["automatic"]:
+                if plan:
+                    quick_clips.schedule(db, project, job_id, plan, duration)
+                elif options["automatic"]:
                     main.schedule_transcription(db, project, automatic=options["automatic"])
             saved = None
         return
@@ -102,6 +157,8 @@ def run(factory, job_id, project_id, options, stop):
         error = "Impor terputus. Periksa koneksi, ruang disk, dan akses ke video lalu coba lagi."
     if saved:
         saved.unlink(missing_ok=True)
+        if options.get("quick"):
+            (saved.parent / "transcript.json").unlink(missing_ok=True)
     with factory.begin() as db:
         item = db.get(WorkItem, job_id)
         if not item or item.state == "done":

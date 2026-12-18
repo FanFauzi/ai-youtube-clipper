@@ -173,7 +173,7 @@ def candidates(data, timeline=None, pinned=(), *, contextual=False):
         text = potential(clip, data["segments"])
         clip["potential"] = timeline.combine(text, timeline.peak(clip["start"], clip["end"])) if timeline else text
         picked.append(clip)
-        if len(picked) == MAX_CLIPS:
+        if len(picked) >= max(MAX_CLIPS, len(pinned)):
             break
     return picked
 

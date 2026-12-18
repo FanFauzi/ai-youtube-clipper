@@ -1,0 +1,44 @@
+# Cari momen cepat dari YouTube
+
+Mode ini memadukan daftar kandidat dan pemilihan banyak klip dari [demo Nalarka](https://www.youtube.com/watch?v=Xu7Y6bV_ZOM&t=169s) dengan [rentang dan SRT](https://www.youtube.com/watch?v=Y7J3vRb-NRU&t=809s), [pencarian momen](https://www.youtube.com/watch?v=Y7J3vRb-NRU&t=993s) dan [pilihan tampilan](https://www.youtube.com/watch?v=Y7J3vRb-NRU&t=1131s) dari Maliki Saputra.
+
+## Memilih alur
+
+| Kondisi | Pilihan |
+|---|---|
+| Ingin memeriksa isi video dulu | Tempel tautan YouTube publik dan pilih **Cari momen cepat**. Tidak ada proyek atau MP4 yang dibuat saat mencari. |
+| Punya transkrip sendiri | Sertakan SRT UTF-8 hingga 1 MB untuk tautan itu. Waktu harus dihitung dari awal video. Pencarian SRT tidak menghubungi YouTube. |
+| Video sudah pernah diimpor | Jika tersedia, gunakan **salinan lokal** agar aplikasi menyalin video ke proyek baru. Periksa apakah video sumber masih sama. Nonaktifkan bila ingin unduhan baru. |
+| Bandwidth terbatas | Pilih **Hemat data** untuk membatasi sisi pendek sumber hingga 480 piksel. Wajah dan teks kecil bisa kurang tajam saat dipotong. |
+| Takarir hilang, tidak tepat, atau momen mengandalkan suara dan ekspresi | Gunakan **Impor biasa · Whisper**, kemudian transkripsikan atau aktifkan **Klip otomatis** untuk pemindaian multimodal. |
+
+## Contoh
+
+1. Tempel tautan Maliki dan pilih target 15 detik. Isi **Mulai** dengan `18:10`, **Sampai** dengan `20:10`, dan kata kunci `subtitle`.
+2. Klik **Cari momen**. Buka kutipan, periksa alasan dan skor, lalu gunakan tautan waktu untuk meninjau sumber. Ubah pilihan klip sebelum impor. Jumlah teratas hanya mengatur pilihan awal.
+3. Untuk rekaman layar gunakan **Layar utuh**. Gunakan **Podcast dua sisi** untuk dua pembicara yang terlihat bersamaan di sisi kiri dan kanan satu gambar lebar. Pemotongan dua sisi memakai posisi tetap. **Vertikal** mengikuti wajah atau gerakan dan **Gaming** menyediakan panel kamera terpisah.
+4. Pilih subtitle **Bersih**, **Pop kapital** atau **Sorot kata**. Sorotan mengikuti perkiraan panjang kata di dalam frasa. Garis progres bersifat opsional. Pengaturan ini juga tersedia di editor vertikal untuk pratinjau dan render ulang. SRT unduhan tetap berupa teks biasa.
+5. Klik **Impor & render**. Aplikasi memeriksa durasi sumber dan membuat pekerjaan terpisah untuk setiap pilihan. Hasil 720 × 1280, SRT dan laporan kualitas tersedia per klip. Gunakan **Siapkan unggahan** untuk mengubah judul, sampul dan deskripsi. Publikasi membutuhkan tindakan terpisah.
+
+## Batasan dan perilaku
+
+- Rentang membatasi pencarian. Unduhan baru tetap mencakup satu video lengkap untuk menjaga ketepatan waktu, pratinjau dan render ulang. Batas impor 2 jam dan 500 MB tetap berlaku.
+- Sumber takarir diprioritaskan menurut ketersediaan bahasa Indonesia, Inggris dan trek asli lain. Periksa kesesuaian takarir dengan bahasa audio. SRT tidak menyediakan bab dan tidak mengonfirmasi kecocokan isi.
+- Pencarian cepat memakai aturan lokal, kata kunci dan kelompok kata seperti lucu, tips, sedih atau senang. Pencocokan bersifat alternatif dengan bobot lebih tinggi untuk kecocokan lebih banyak. Tidak ada model awan. Skor 0–100 membantu peninjauan editorial dan tidak memprediksi jumlah tayangan.
+- Kandidat dijaga di dalam bab bila tersedia. Target durasi mengikuti batas takarir, sekitar 70–125% target dengan maksimum 60 detik. Kandidat yang bertumpuk atau sangat mirip disaring. Jika waktunya meleset, periksa subtitle atau pilih jalur Whisper.
+- Cache dalam memori mempertahankan hingga 12 sesi hasil pencarian selama 15 menit per sesi. Jika kedaluwarsa atau server dimulai ulang sebelum mengimpor, cari kembali. Sesudah konfirmasi, data yang diperlukan masuk ke antrean lokal agar proses bisa dilanjutkan setelah restart. Mode cepat melewati Whisper, pemindaian multimodal penuh, pemeringkatan model dan render ulang otomatis. Pemeriksaan kualitas MP4 tetap berjalan.
+- API lokal memakai `POST /api/v1/moments/preview` dengan `source_url`, `seconds`, `topic`, `start`, `end` dan `srt` opsional. Setelah meninjau hasil, gunakan `quick` berisi `ticket` dan `ids` pada pembuatan proyek dengan `import_video=true` atau endpoint impor proyek kosong. Tiket harus cocok dengan URL dan kandidat dari server.
+
+## Uji lokal 18 Desember 2026
+
+Video Maliki berdurasi 22 menit 46 detik. Impor lama sampai pemeriksaan berkas memerlukan 55,91 detik, belum termasuk transkripsi, pencarian dan render. Uji awal tanpa kata kunci memberi 20 kandidat dalam 4,45 detik. Pencarian ulang kata `subtitle` memerlukan 0,16 detik dengan cache. Video Nalarka menghasilkan 19 kandidat dalam 3,05 detik. Angka dan isi kandidat bergantung pada takarir yang tersedia.
+
+| Percobaan pada rentang 18:10–20:10 | Pratinjau | Transfer video | Selesai satu MP4 + SRT |
+|---|---:|---:|---:|
+| Standar, podcast dua sisi, sorot kata | 4,00 dtk | 133,49 MB dalam 54,41 dtk | 69,97 dtk |
+| Hemat data, vertikal, pop kapital | 5,42 dtk | 80,58 MB dalam 38,65 dtk | 59,64 dtk |
+| Salinan lokal, layar utuh, sorot kata | 3,83 dtk | Tanpa unduhan video | 16,89 dtk |
+
+Pengukuran menggunakan salinan sementara, metadata langsung dan satu klip 13,6 detik dengan audio per percobaan. Tata letak berbeda dan kondisi jaringan berubah sehingga angka hanya menggambarkan percobaan di perangkat ini.
+
+Pada uji terpisah dengan salinan lokal, pencarian seluruh video dan render 10 kandidat teratas selesai dalam 86,22 detik, termasuk 4,39 detik pencarian. Semua pekerjaan selesai. Pemeriksaan berkas menemukan 10 MP4 berukuran 720 × 1280 dengan trek audio dan 10 SRT berisi teks. Durasi klip 14,33–15,60 detik dengan tata letak Layar utuh, Sorot kata dan garis progres. Belum ada pembandingan akurasi takarir terhadap transkripsi manusia atau publikasi ke media sosial.

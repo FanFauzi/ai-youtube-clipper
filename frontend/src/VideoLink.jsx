@@ -2,15 +2,16 @@ import { useState } from 'react'
 import axios from 'axios'
 import './VideoLink.css'
 
-import { linkSettings, linkError, normalizeLink } from './videoLinkUtils'
+import { linkSettings, linkError, normalizeLink, isYouTube } from './videoLinkUtils'
+import QuickMoments from './QuickMoments'
 
 export function ImportProgress({ progress }) {
   const { stage, bytes = 0, total } = progress || {}
   const percent = total ? Math.min(99, Math.floor(100 * bytes / total)) : null
   const mb = (bytes / 1048576).toFixed(1)
   return <div className="import-progress" role="status">
-    {stage === 'downloading' ? <>
-      <span>Mengunduh · {mb} MB {percent != null && `· ${percent}%`}</span>
+    {['downloading', 'copying'].includes(stage) ? <>
+      <span>{stage === 'copying' ? 'Menyalin' : 'Mengunduh'} · {mb} MB {percent != null && `· ${percent}%`}</span>
       <progress aria-label="Progres unduhan" max="100" value={percent ?? undefined} />
     </> : <span>{({ waiting: 'Menunggu giliran impor', checking: 'Memeriksa video…' })[stage] || 'Menghubungkan ke sumber…'}</span>}
   </div>
@@ -26,13 +27,12 @@ export default function VideoLink({ project, jobs, automation, base, reload }) {
   const active = project.status === 'importing' || ['waiting', 'running', 'cancelling'].includes(job?.state)
   const failed = project.status === 'import_failed'
 
-  async function submit(event) {
-    event.preventDefault()
+  async function submit(quick = null) {
     setError('')
     setBusy(true)
     try {
       await axios.post(`${base}/projects/${project.id}/import`, {
-        source_url: normalizeLink(link), automatic: linkSettings(automation),
+        source_url: normalizeLink(link), automatic: quick ? null : linkSettings(automation), quick,
       })
       setOpen(false)
       await reload()
@@ -51,12 +51,17 @@ export default function VideoLink({ project, jobs, automation, base, reload }) {
     <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
       {open ? 'Tutup' : failed ? 'Coba lagi / edit tautan' : 'Impor dari tautan'}
     </button>
-    {open && <form onSubmit={submit}>
+    {open && <form onSubmit={e => { e.preventDefault(); submit() }}>
       <input type="text" inputMode="url" autoComplete="off" aria-label={`Tautan video ${project.title}`}
         value={link} maxLength={2083} placeholder="https://youtu.be/… atau https://…/video.mp4"
         onChange={e => setLink(e.target.value)} required />
       <button type="submit" disabled={busy || !link.trim()}>{automation.enabled ? 'Impor dan buat klip' : 'Mulai impor'}</button>
       {error && <p role="alert">{error}</p>}
     </form>}
+    {open && isYouTube(link) && <details className="quick-panel">
+      <summary>Cari momen cepat sebelum impor</summary>
+      <QuickMoments key={normalizeLink(link)} link={link} base={base}
+        saving={busy} initialLayout={automation.layout} onImport={submit} />
+    </details>}
   </div>
 }

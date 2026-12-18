@@ -1,3 +1,11 @@
+export function isYouTube(value) {
+  try {
+    return /^(?:(?:www|m|music)\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(new URL(normalizeLink(value)).hostname)
+  } catch {
+    return false
+  }
+}
+
 export function linkSettings(automation) {
   const { count, layout, refine } = automation
   return automation.enabled ? { count, layout, refine } : null

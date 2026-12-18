@@ -70,15 +70,20 @@ def _keywords(text):
             if w in acronyms or (counts[w] >= 2 and len(w) >= 4)][:5]
 
 
-def prepare(project_title: str, srt: Path, saved: dict | None):
-    text = _excerpt(srt.read_text(encoding="utf-8")) if srt.is_file() else ""
-    project = " ".join(project_title.split()).replace("<", "").replace(">", "") or "Klip pilihan"
+def suggest_titles(text, project):
     tags = _keywords(text)
     sentences = re.split(r"(?<=[.!?])\s+", text)
     hooks = [s for s in sentences if len(set(s.lower().split())) >= 4]
     hooks.sort(key=lambda s: (len(s) > 95, not any(tag.lower() in s.lower() for tag in tags),
                               not s.endswith(("?", "!")), len(s) < 24))
     titles = list(dict.fromkeys(_short(s, 100) for s in [*hooks[:3], project]))
+    return titles, tags, sentences
+
+
+def prepare(project_title: str, srt: Path, saved: dict | None):
+    text = _excerpt(srt.read_text(encoding="utf-8")) if srt.is_file() else ""
+    project = " ".join(project_title.split()).replace("<", "").replace(">", "") or "Klip pilihan"
+    titles, tags, sentences = suggest_titles(text, project)
     # End the excerpt at a sentence boundary when possible.
     excerpt = ""
     for sentence in sentences:

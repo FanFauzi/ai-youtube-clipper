@@ -23,6 +23,7 @@ import dialogue_review as review
 import highlights
 import job_queue as queue
 import link_import
+import quick_clips
 import social
 import subtitles
 import transcription_checkpoint as checkpoints
@@ -78,6 +79,7 @@ if engine.dialect.name == "sqlite":
 class LinkRequest(BaseModel):
     source_url: HttpUrl | None = None
     automatic: auto_clips.Settings | None = None
+    quick: quick_clips.Choice | None = None
 
 
 class ProjectCreate(LinkRequest):
@@ -96,7 +98,7 @@ class DictionarySetting(BaseModel):
 
 class HighlightChoice(BaseModel):
     revision: str = Field(pattern=r"^[a-f0-9]{64}$")
-    clip_ids: list[str] = Field(max_length=highlights.MAX_CLIPS)
+    clip_ids: list[str] = Field(max_length=quick_clips.MAX_RESULTS)
 
 
 class ProgressRead(BaseModel):
@@ -246,8 +248,17 @@ def list_projects(db: Session = Depends(get_db)):
     return list(db.scalars(select(Project).order_by(Project.created_at.desc())).all())
 
 
+@app.post("/api/v1/moments/preview")
+def preview_moments(payload: quick_clips.Search, db: Session = Depends(get_db)):
+    result = quick_clips.preview(payload)
+    result["local"] = link_import.existing(db, result["url"])
+    return result
+
+
 @app.post("/api/v1/projects", response_model=ProjectRead, status_code=status.HTTP_201_CREATED)
 def create_project(payload: ProjectCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    if payload.quick and not payload.import_video:
+        raise HTTPException(422, "Aktifkan impor untuk merender pilihan.")
     url = str(payload.source_url or "")
     title = payload.title.strip()
     if payload.import_video:
@@ -263,7 +274,7 @@ def create_project(payload: ProjectCreate, background_tasks: BackgroundTasks, db
     if payload.import_video:
         db.flush()
         link_import.enqueue(db, project, url, payload.automatic.model_dump() if payload.automatic else None,
-                            name_from_video=not payload.title.strip())
+                            name_from_video=not payload.title.strip(), quick=payload.quick)
         background_tasks.add_task(queue.wake)
     db.commit()
     db.refresh(project)
@@ -277,7 +288,8 @@ def import_project_video(project_id: str, payload: LinkRequest, background_tasks
     if not project:
         raise HTTPException(404, "Proyek tidak ditemukan.")
     link = str(payload.source_url or project.source_url or "")
-    job_id = link_import.enqueue(db, project, link, payload.automatic.model_dump() if payload.automatic else None)
+    job_id = link_import.enqueue(db, project, link, payload.automatic.model_dump() if payload.automatic else None,
+                                 quick=payload.quick)
     db.commit()
     background_tasks.add_task(queue.wake)
     return {"id": job_id}

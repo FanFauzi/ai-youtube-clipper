@@ -1,0 +1,187 @@
+from unittest import TestCase
+from unittest.mock import patch
+
+from fastapi import HTTPException
+
+import quick_clips as quick
+import subtitles
+import video_links
+from test_dialogue_review import ProjectTestCase, main
+
+URL = "https://youtu.be/Y7J3vRb-NRU"
+SRT = """1
+00:00:00,000 --> 00:00:14,000
+Mengapa kita perlu memilih judul yang tepat untuk podcast?
+
+2
+00:00:16,000 --> 00:00:30,000
+Subtitle yang jelas membantu penonton membaca saat menonton video.
+"""
+
+
+class DiscoveryTests(TestCase):
+    def test_rolling_captions_exclude_window_and_newlines(self):
+        def line(start, text):
+            return dict(tStartMs=start, dDurationMs=5100, segs=[dict(utf8=text)])
+        data = dict(events=[dict(id=1), line(0, "Kalimat pertama"), line(1100, "\n"), line(2000, "Kedua")])
+        rows = quick.read_json3(data, "id", 5, True)
+        self.assertEqual([(r["start"], r["end"]) for r in rows], [(0, 2), (2, 5)])
+        self.assertEqual(quick.read_json3(data, "id", 5, False)[0]["end"], 5)
+
+    def test_direct_url_and_bad_srt(self):
+        for bad in ["", "abc", SRT.replace("14,000", "00,000"), SRT.replace("16,000", "65,000")]:
+            with self.assertRaises(HTTPException):
+                quick.read_srt(bad)
+        with self.assertRaises(HTTPException):
+            quick.preview(quick.Search(source_url="https://example.org/sample.mp4", srt=SRT))
+
+    def test_chapters_ranges_repetitions_and_limit(self):
+        rows = [(i*15000, (i+1)*15000, " ".join(f"kata{i}_{k}" for k in range(12))) for i in range(30)]
+        data = dict(segments=quick.normalize(rows, "id"), duration=450, chapters=[15, 45])
+        choice = quick.Search(source_url=URL, seconds=15)
+        clips = quick.candidates(data, choice)
+        self.assertEqual(len(clips), 20)
+        self.assertTrue(all(a["end"] <= b["start"] for a, b in zip(clips, clips[1:])))
+        choice.seconds, choice.end = 30, 60
+        found = quick.candidates(data, choice)
+        self.assertEqual([(r["start"], r["end"]) for r in found], [(15, 45)])
+        data["segments"] = quick.normalize([(a, b, rows[0][2]) for a, b, _ in rows], "id")
+        choice.seconds = 15
+        self.assertEqual(len(quick.candidates(data, choice)), 1)
+
+    def test_templates_escape_caption_formatting(self):
+        cue = subtitles.Cue(2000, 3000, r"teks {\pos(0,0)}")
+        for style in ("karaoke", "pop"):
+            output = subtitles.styled([cue], style, 1000)
+            self.assertNotIn(r"\pos", output)
+            self.assertIn("0:00:01.00,0:00:02.00", output)
+
+    def test_data_saver_prefers_smaller_stream(self):
+        base = dict(ext="mp4", protocol="https", vcodec="avc1.4", acodec="mp4a", filesize=10)
+        formats = [dict(base, height=h) for h in (360, 480, 720)]
+        self.assertEqual(video_links.youtube_tracks(formats, 480)[0][0]["height"], 480)
+        self.assertEqual(video_links.youtube_tracks(formats)[0][0]["height"], 720)
+
+    def test_intent_uses_spoken_terms_and_title_is_local(self):
+        segments = quick.read_srt(SRT.replace("Mengapa", "Tertawa"))
+        matches = quick.candidates(dict(segments=segments, duration=30, chapters=[]),
+                                   quick.Search(source_url=URL, seconds=15, topic="cari momen yang lucu"))
+        self.assertEqual(len(matches), 1)
+        self.assertIn("Tertawa", matches[0]["title"])
+        self.assertIn("tertawa", matches[0]["reasons"][0])
+
+    def test_private_or_live_metadata_never_fetches_captions(self):
+        with patch("yt_dlp.YoutubeDL") as client:
+            extractor = client.return_value.__enter__.return_value
+            for flag in [dict(availability="private"), dict(is_live=True), dict(duration=8000)]:
+                extractor.extract_info.return_value = flag
+                with self.assertRaises(HTTPException):
+                    quick.youtube_source(URL)
+            extractor.urlopen.assert_not_called()
+            self.assertFalse(extractor.extract_info.call_args.kwargs["download"])
+
+
+class QuickFlowTests(ProjectTestCase):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.dict(quick._previews, clear=True))
+        self.enterContext(patch.object(main, "SessionLocal", self.session))
+        self.enterContext(patch("video_service.STORAGE_ROOT", self.video.parent / "projects"))
+        self.fetch = self.enterContext(patch("video_links.fetch", side_effect=self.download))
+        self.preview = "/api/v1/moments/preview"
+        self.projects = "/api/v1/projects"
+        self.payload = dict(source_url=URL, srt=SRT, seconds=15)
+        self.enterContext(patch("quick_clips.youtube_source", side_effect=AssertionError("network")))
+
+    def download(self, url, folder, progress, max_resolution):
+        path = folder / "video.mp4"
+        path.write_bytes(b"test")
+        return path, "Test", 30, 4
+
+    def test_cached_search_and_expiry(self):
+        source = dict(segments=quick.read_srt(SRT), duration=30, language="id",
+                      chapters=[], title="demo", source="YouTube")
+        with patch.object(quick, "youtube_source", return_value=source) as fetch:
+            req = dict(self.payload, srt=None)
+            first = self.client.post(self.preview, json=req).json()
+            next_page = self.client.post(self.preview, json=dict(req, topic="subtitle")).json()
+            self.assertFalse(first["cached"])
+            self.assertTrue(next_page["cached"])
+            self.assertEqual(len(next_page["clips"]), 1)
+            fetch.assert_called_once()
+        with patch("quick_clips.TTL", -1):
+            expired = self.client.post(self.preview, json=self.payload).json()
+        self.assertEqual(self.create(expired, [expired["clips"][0]["id"]]).status_code, 409)
+
+    def create(self, result, ids, link=URL):
+        return self.client.post(self.projects, json=dict(source_url=link, import_video=True,
+            quick=dict(ticket=result["ticket"], ids=ids, style="pop", layout="split", max_resolution=480)))
+
+    def test_reject_unknown_duplicate_wrong_video_and_empty_selection(self):
+        page = self.client.post(self.preview, json=self.payload).raise_for_status().json()
+        key = page["clips"][0]["id"]
+        for ids in [[], ["unknown"], [key, key], [key]*11]:
+            self.assertEqual(self.create(page, ids).status_code, 422)
+        self.assertEqual(self.create(page, [key], "https://youtu.be/Xu7Y6bV_ZOM").status_code, 409)
+        self.fetch.assert_not_called()
+
+    def test_selected_clips_skip_asr_and_multimodal_and_keep_sidecars(self):
+        result = self.client.post(self.preview, json=dict(self.payload, start=15, end=30, topic="subtitle")).json()
+        self.assertEqual(len(result["clips"]), 1)
+        self.fetch.assert_not_called()
+
+        def render(video, revision, clip, segments, settings, destination):
+            self.assertEqual((clip["start"], clip["end"]), (16, 30))
+            self.assertEqual((settings.layout, settings.style), ("split", "pop"))
+            destination.write_bytes(b"test")
+            return main.vertical.Camera("split", ((.25, .5),), 1), destination
+
+        with patch("transcription_service.transcribe_project") as asr, patch("moments.scan") as scan, \
+                patch("vertical.produce", side_effect=render) as produce, \
+                patch("clip_quality.inspect", return_value=dict(status="ready", score=85, checks={}, errors=[])):
+            resp = self.create(result, [result["clips"][0]["id"]]).raise_for_status().json()
+            produce.assert_called_once()
+            asr.assert_not_called()
+            scan.assert_not_called()
+        self.assertEqual(self.fetch.call_args.kwargs["max_resolution"], 480)
+        page = self.client.get(self.projects + "/" + resp["id"] + "/highlights").json()
+        self.assertEqual(page["selected"], ["16000-30000"])
+        jobs = self.client.get("/api/v1/queue").json()["jobs"]
+        self.assertEqual({j["kind"] for j in jobs}, {"import", "render"})
+        job = next(j for j in jobs if j["kind"] == "render")
+        self.assertEqual(job["state"], "done")
+        self.assertIn("Subtitle", self.client.get(f"/api/v1/queue/{job['id']}/subtitles.srt").text)
+
+    def test_mismatched_subtitles_rollback(self):
+        result = self.client.post(self.preview, json=dict(self.payload, srt=SRT.replace("30,000", "42,000"))).json()
+        resp = self.create(result, [result["clips"][0]["id"]]).raise_for_status().json()
+        self.assertEqual(self.client.get(self.projects + "/" + resp["id"]).json()["status"], "import_failed")
+        self.assertFalse(list((self.video.parent / "projects" / resp["id"]).iterdir()))
+
+    def test_reuse_only_original_import_and_batch_of_ten(self):
+        root = self.video.parent / "projects" / "demo"
+        root.mkdir(parents=True)
+        src = root / "source-9.mp4"
+        src.write_bytes(b"old")
+        with self.session.begin() as db:
+            project = db.get(main.Project, "demo")
+            project.source_url = video_links.parse(URL)[0]
+            project.video_path = str(src)
+            project.video_filename = "demo.mp4"
+            project.video_size_bytes = 3
+        def stamp(n):
+            return f"00:{n//60:02}:{n%60:02},000"
+        srt = "\n\n".join(f"{i}\n{stamp(i*16)} --> {stamp(i*16+14)}\n" +
+                          " ".join(f"word{i}_{k}" for k in range(9)) for i in range(10))
+        result = self.client.post(self.preview, json=dict(self.payload, srt=srt)).raise_for_status().json()
+        self.assertEqual(result["local"]["id"], "demo")
+        quick_choice = dict(ticket=result["ticket"], ids=[r["id"] for r in result["clips"]], reuse_project="demo")
+        body = dict(source_url=URL, import_video=True, quick=quick_choice)
+        with patch("video_service.inspect_video", return_value=(160, 3)), \
+                patch("job_queue.render", side_effect=lambda factory, work_id, pid, opts: opts) as render:
+            self.client.post(self.projects, json=body).raise_for_status()
+            self.assertEqual(render.call_count, 10)
+        self.fetch.assert_not_called()
+        src.write_bytes(b"changed")
+        self.assertEqual(self.client.post(self.projects, json=body).status_code, 409)
+        self.fetch.assert_not_called()

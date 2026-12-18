@@ -126,7 +126,7 @@ class Quiet:
     warning = error = debug
 
 
-def youtube_tracks(formats):
+def youtube_tracks(formats, max_resolution=720):
     """yt-dlp supplies formats ranked from worst to best. Prefer the best pair that fits."""
     streams = [f for f in reversed(formats) if f.get("protocol") == "https" and not f.get("has_drm")]
     audio = [f for f in streams if f.get("ext") == "m4a" and f.get("vcodec") == "none"]
@@ -136,7 +136,7 @@ def youtube_tracks(formats):
             continue
         # The shorter side is the resolution label for portrait Shorts.
         resolution = min(stream.get("width") or 9999, stream.get("height") or 9999)
-        if resolution > 720:
+        if resolution > max_resolution:
             continue
         for sound in audio if stream.get("acodec") == "none" else [None]:
             tracks = [stream, sound] if sound else [stream]
@@ -149,7 +149,20 @@ def youtube_tracks(formats):
     raise HTTPException(422, "YouTube tidak menyediakan format MP4 yang sesuai. Unggah file dari perangkat.")
 
 
-def youtube(url, folder, progress):
+def validate_youtube(info, *, incomplete=False):
+    if info.get("is_live") or info.get("live_status") in ("is_live", "is_upcoming", "post_live"):
+        raise HTTPException(422, "Siaran aktif atau terjadwal belum bisa diimpor. Tunggu rekaman selesai.")
+    if info.get("duration") and info["duration"] > video.MAX_VIDEO_SECONDS:
+        raise HTTPException(422, TOO_LONG)
+    if info.get("availability") in ("private", "premium_only", "subscriber_only", "needs_auth", "unlisted"):
+        raise HTTPException(422, "Video memerlukan akses khusus. Gunakan file video berizin dari perangkat.")
+
+
+# Only direct HTTPS streams are eligible. Skip unused manifests and translations.
+YOUTUBE_ARGS = {"youtube": {"skip": ["hls", "dash", "translated_subs"]}}
+
+
+def youtube(url, folder, progress, max_resolution=720):
     try:
         from yt_dlp import YoutubeDL
         from yt_dlp.utils import DownloadError
@@ -157,28 +170,16 @@ def youtube(url, folder, progress):
         raise HTTPException(503, "Pasang dependensi yt-dlp di backend lalu mulai ulang aplikasi.") from None
 
     sizes = {}
-    rejection = None
     expected = None
 
     def select_format(context):
         nonlocal expected
-        tracks, expected = youtube_tracks(context["formats"])
+        tracks, expected = youtube_tracks(context["formats"], max_resolution)
         if len(tracks) == 1:
             yield tracks[0]
         else:
             yield {"format_id": "+".join(f["format_id"] for f in tracks), "ext": "mp4",
                    "protocol": "https+https", "requested_formats": tracks}
-
-    def validate(info, *, incomplete=False):
-        nonlocal rejection
-        if info.get("is_live") or info.get("live_status") in ("is_live", "is_upcoming", "post_live"):
-            rejection = "Siaran aktif atau terjadwal belum bisa diimpor. Tunggu rekaman selesai."
-        elif info.get("duration") and info["duration"] > video.MAX_VIDEO_SECONDS:
-            rejection = TOO_LONG
-        elif info.get("availability") in ("private", "premium_only", "subscriber_only", "needs_auth", "unlisted"):
-            rejection = "Video memerlukan akses khusus. Gunakan file video berizin dari perangkat."
-        if rejection:
-            raise HTTPException(422, rejection)
 
     def hook(event):
         if event.get("status") not in ("downloading", "finished"):
@@ -195,13 +196,14 @@ def youtube(url, folder, progress):
         "js_runtimes": {"node": {}}, "socket_timeout": 20, "retries": 2, "extractor_retries": 1,
         "format": select_format,
         "merge_output_format": "mp4", "max_filesize": video.MAX_VIDEO_BYTES,
-        "match_filter": validate, "progress_hooks": [hook], "overwrites": True,
+        "match_filter": validate_youtube, "progress_hooks": [hook], "overwrites": True,
+        "extractor_args": YOUTUBE_ARGS,
     }
     try:
         with YoutubeDL(options) as client:
             info = client.extract_info(url, download=True, ie_key="Youtube")
     except DownloadError:
-        raise HTTPException(422, rejection or "YouTube tidak menyediakan video ini untuk diimpor. "
+        raise HTTPException(422, "YouTube tidak menyediakan video ini untuk diimpor. "
                             "Periksa akses publik atau unggah file dari perangkat.") from None
     target = folder / "video.mp4"
     if not info or info.get("_type") == "playlist" or not target.is_file():
@@ -209,7 +211,7 @@ def youtube(url, folder, progress):
     return target, clean_title(info.get("title") or "YouTube")
 
 
-def fetch(value, folder, progress):
+def fetch(value, folder, progress, *, max_resolution=720):
     url, kind, title = parse(value)
     started = time.monotonic()
 
@@ -221,7 +223,7 @@ def fetch(value, folder, progress):
         progress("downloading", size, total)
 
     if kind == "youtube":
-        target, title = youtube(url, folder, tick)
+        target, title = youtube(url, folder, tick, max_resolution)
     else:
         target = folder / ("video" + kind)
         direct(url, target, tick)

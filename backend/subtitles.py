@@ -133,6 +133,46 @@ def cues(segments, clip):
     return result
 
 
+def styled(items, style, offset_ms):
+    """Burn-only ASS. Keep sidecars as ordinary text. Never interpolate raw override tags."""
+    def clock(cs):
+        minutes, seconds = divmod(cs // 100, 60)
+        return f"{minutes // 60}:{minutes % 60:02}:{seconds:02}.{cs % 100:02}"
+
+    lines = [
+        "[Script Info]", "ScriptType: v4.00+", "PlayResX: 720", "PlayResY: 1280",
+        "ScaledBorderAndShadow: yes", "[V4+ Styles]",
+        "Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,"
+        "Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,"
+        "Alignment,MarginL,MarginR,MarginV,Encoding",
+        "Style: Main,Arial,42,&H003CE8FF,&H00FFFFFF,&H00111111,&H99000000,"
+        "-1,0,0,0,100,100,0,0,1,3,2,2,45,45,250,1",
+        "[Events]", "Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text",
+    ]
+    for cue in items:
+        start = max(0, round((cue.start - offset_ms) / 10))
+        end = max(start + 1, round((cue.end - offset_ms) / 10))
+        text = cue.text.translate(str.maketrans({"\\": "＼", "{": "｛", "}": "｝"}))
+        if style == "pop":
+            body = r"{\fscx85\fscy85\t(0,110,\fscx100\fscy100)}" + text.upper().replace("\n", r"\N")
+        else:
+            # Cue times may be estimated. Allocate the exact cue duration by token length.
+            total = sum(map(len, text.split())) or 1
+            used = previous = 0
+            rows = []
+            for line in text.splitlines():
+                row = []
+                for token in line.split():
+                    used += len(token)
+                    at = round((end - start) * used / total)
+                    row.append(r"{\k" + str(at - previous) + "}" + token)
+                    previous = at
+                rows.append(" ".join(row))
+            body = r"\N".join(rows)
+        lines.append(f"Dialogue: 0,{clock(start)},{clock(end)},Main,,0,0,0,,{body}")
+    return "\n".join(lines) + "\n"
+
+
 def _timestamp(ms, separator):
     seconds, fraction = divmod(ms, 1000)
     minutes, seconds = divmod(seconds, 60)

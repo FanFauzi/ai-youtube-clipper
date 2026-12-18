@@ -6,7 +6,8 @@ import Refinement from './Refinement'
 import './AutoClips.css'
 
 const cameraNames = {
-  face: 'Wajah', activity: 'Gerakan', center: 'Tengah', corner: 'Sudut kiri atas',
+  screen: 'Layar utuh',
+  face: 'Wajah', activity: 'Gerakan', center: 'Tengah', corner: 'Sudut kiri atas', split: 'Podcast dua sisi',
 }
 
 function timestamp(value) {

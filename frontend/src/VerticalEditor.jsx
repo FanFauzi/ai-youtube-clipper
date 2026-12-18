@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import ClipQuality from './ClipQuality'
 import PrepareUpload from './PrepareUpload'
+import { RenderOptions } from './QuickMoments'
 
 const modes = {
+  screen: 'Layar utuh dengan latar buram',
+  split: 'Sisi kiri di atas, sisi kanan di bawah',
   face: 'Mengikuti wajah',
   activity: 'Mengikuti area kontras atau bergerak',
   center: 'Fokus tengah',
@@ -13,7 +16,7 @@ const modes = {
 
 const initial = {
   layout: 'portrait', auto: true, x: 0.5, y: 0.5, zoom: 1,
-  full_game: true, game_x: 0.5, burn: true, compact: false,
+  full_game: true, game_x: 0.5, burn: true, compact: false, style: 'clean', progress_bar: false,
 }
 
 function Slider({ name, value, onChange, min = 0, max = 1, step = 0.01, unit = '%' }) {
@@ -38,6 +41,8 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
   const request = useRef(null)
   const player = useRef(null)
   const gaming = settings.layout === 'gaming'
+  const split = settings.layout === 'split'
+  const screen = settings.layout === 'screen'
   const current = preview && preview.settings === settings && at === preview.at
 
   const job = jobs?.find(item => item.id === render?.id)
@@ -109,12 +114,16 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
           <fieldset disabled={blocked}>
             <legend>Tata letak · 720 × 1280</legend>
             <div className="crop-modes">
-              <button aria-pressed={!gaming} onClick={() => change({ layout: 'portrait', auto: true })}>Vertikal</button>
+              <button aria-pressed={settings.layout === 'portrait'} onClick={() => change({ layout: 'portrait', auto: true })}>Vertikal</button>
+              <button aria-pressed={screen} onClick={() => change({ layout: 'screen', auto: true })}>Layar utuh</button>
               <button aria-pressed={gaming} onClick={() => change({ layout: 'gaming', auto: true })}>Gaming</button>
+              <button aria-pressed={split} onClick={() => change({ layout: 'split', auto: true })}>Podcast</button>
             </div>
             {gaming && <p>Kamera di atas, gameplay di bawah. Sesuaikan posisi kamera jika letaknya berbeda.</p>}
-            <label><input type="checkbox" checked={settings.auto} onChange={e => focus(e.target.checked)} />
-              {gaming ? 'Cari wajah untuk panel kamera' : 'Ikuti wajah atau gerakan'}</label>
+            {screen ? <p>Seluruh tampilan video dipertahankan untuk tutorial atau presentasi.</p> :
+              split ? <p>Untuk dua pembicara dalam satu gambar lebar. Potongan kiri di atas, kanan di bawah.</p> :
+              <label><input type="checkbox" checked={settings.auto} onChange={e => focus(e.target.checked)} />
+                {gaming ? 'Cari wajah untuk panel kamera' : 'Ikuti wajah atau gerakan'}</label>}
             {!settings.auto && <>
               <Slider name="Posisi horizontal" value={settings.x} onChange={x => change({ x })} />
               <Slider name="Posisi vertikal" value={settings.y} onChange={y => change({ y })} />
@@ -129,6 +138,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
             </>}
             <label><input type="checkbox" checked={settings.burn}
               onChange={e => change({ burn: e.target.checked })} />Tanam subtitle di video</label>
+            <RenderOptions settings={settings} change={change} />
             <label><input type="checkbox" checked={settings.compact}
               onChange={e => change({ compact: e.target.checked })} />Utamakan MP4 lebih kecil (render lebih lama)</label>
             <Slider name="Waktu pratinjau" value={at} max={Math.floor((clip.end - clip.start - .1) * 10) / 10}

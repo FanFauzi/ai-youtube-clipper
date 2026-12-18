@@ -18,7 +18,9 @@ from worker_limits import threads
 
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-    layout: Literal["portrait", "gaming"] = "portrait"
+    layout: Literal["portrait", "gaming", "split", "screen"] = "portrait"
+    style: Literal["clean", "pop", "karaoke"] = "clean"
+    progress_bar: bool = False
     auto: bool = True
     x: float = Field(default=.5, ge=0, le=1)
     y: float = Field(default=.5, ge=0, le=1)
@@ -162,6 +164,10 @@ def analyze(path, revision, start, duration):
 
 
 def camera_for(path, revision, clip, settings):
+    if settings.layout == "screen":
+        return Camera("screen", ((.5, .5),), 1)
+    if settings.layout == "split":
+        return Camera("split", ((.25, .5),), 1)
     if not settings.auto:
         return Camera("manual", ((settings.x, settings.y),), settings.zoom)
     camera = analyze(path, revision, clip["start"], clip["end"] - clip["start"])
@@ -193,12 +199,21 @@ def _crop(camera, height, *, divisor=1):
             f"scale={720 // divisor}:{height // divisor},setsar=1")
 
 
-def _graph(settings, camera, offset):
+def _graph(settings, camera, offset, duration=None):
     # Use clip time for both a single preview frame and the full render.
     filters = (f"[0:v:0]fps=30:start_time=0,setpts=PTS+{offset}/TB,"
                "scale='max(2,trunc(iw*sar/2)*2)':ih,setsar=1,format=yuv420p,")
     if settings.layout == "portrait":
         filters += _crop(camera, 1280)
+    elif settings.layout == "screen":
+        filters += ("split[bg][fg];[bg]" + _crop(camera, 1280, divisor=4)
+                    + ",boxblur=6:2,scale=720:1280:flags=bilinear[blur];"
+                    "[fg]scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1[full];"
+                    "[blur][full]overlay=(W-w)/2:(H-h)/2")
+    elif settings.layout == "split":
+        right = Camera("split", ((.75, .5),), 1)
+        filters += ("split[left][right];[left]" + _crop(camera, 640) + "[top];[right]"
+                    + _crop(right, 640) + "[bottom];[top][bottom]vstack")
     else:
         filters += "split[cam][game];[cam]" + _crop(camera, 400) + "[top];"
         game = Camera("game", ((settings.game_x, .5),), 1)
@@ -211,7 +226,12 @@ def _graph(settings, camera, offset):
         else:
             filters += "[game]" + _crop(game, 880)
         filters += "[bottom];[top][bottom]vstack"
-    if settings.burn:
+    if settings.progress_bar and duration:
+        filters += (f"[base];color=c=0xd7f36a:s=720x8:r=30:d={duration + 1}[bar];"
+                    f"[base][bar]overlay=x='-w+w*clip(t/{duration},0,1)':y=H-h:shortest=1")
+    if settings.burn and settings.style != "clean":
+        filters += ",ass=captions.ass"
+    elif settings.burn:
         filters += (",subtitles=captions.srt:force_style='FontName=Arial,FontSize=10,Bold=1,"
                     "Outline=1,Shadow=0,MarginV=30,MarginL=12,MarginR=12,Alignment=2'")
     return filters + "[out]"
@@ -233,10 +253,15 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, destin
         if settings.burn:
             if not items:
                 raise HTTPException(409, "Tidak ada subtitle pada highlight ini.")
-            text = subtitles.render(items, "srt", offset_ms=round(clip["start"] * 1000))
-            Path(directory, "captions.srt").write_text(text, encoding="utf-8")
+            origin = round(clip["start"] * 1000)
+            if settings.style == "clean":
+                text = subtitles.render(items, "srt", offset_ms=origin)
+                Path(directory, "captions.srt").write_text(text, encoding="utf-8")
+            else:
+                text = subtitles.styled(items, settings.style, origin)
+                Path(directory, "captions.ass").write_text(text, encoding="utf-8")
         args = ["-ss", f"{clip['start'] + offset:.3f}", "-t", f"{duration - offset:.3f}",
-                "-i", path, "-filter_complex", _graph(settings, camera, offset), "-map", "[out]"]
+                "-i", path, "-filter_complex", _graph(settings, camera, offset, duration), "-map", "[out]"]
         if preview:
             args += ["-frames:v", "1", "-fps_mode", "passthrough", "-c:v", "mjpeg",
                      "-q:v", "3", "-f", "image2pipe", "pipe:1"]

@@ -1,0 +1,297 @@
+"""Caption-first discovery. Keep media downloads and rendering behind explicit selection."""
+from bisect import bisect_right
+from hashlib import sha256
+from pathlib import Path
+import json
+import re
+import secrets
+from threading import BoundedSemaphore, Lock
+import time
+from typing import Literal
+from urllib.parse import urlsplit
+
+from fastapi import HTTPException
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+
+import highlights
+import upload_prep
+import video_links
+from video_service import MAX_VIDEO_SECONDS
+
+MAX_RESULTS = 20
+MAX_RENDER = 10
+TTL = 900
+_lock = Lock()
+_slots = BoundedSemaphore(2)
+_previews = {}
+NO_CAPTIONS = "Takarir tidak tersedia. Pilih SRT atau gunakan impor biasa dengan Whisper."
+INTENTS = {
+    "lucu": {"lucu", "ngakak", "tertawa", "ketawa", "kocak", "wkwk", "hahaha"},
+    "tips": {"tips", "tip", "caranya", "trik", "langkah", "saran", "solusi"},
+    "sedih": {"sedih", "menangis", "nangis", "kecewa", "kehilangan"},
+    "senang": {"senang", "bahagia", "gembira", "bersyukur"},
+}
+STAMP = r"(\d{1,2}):([0-5]\d):([0-5]\d)[,.](\d{3})"
+TIMES = re.compile(STAMP + r"\s*-->\s*" + STAMP)
+
+
+class Search(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_url: HttpUrl
+    srt: str | None = Field(None, max_length=1_000_000)
+    start: int = Field(0, ge=0, lt=MAX_VIDEO_SECONDS)
+    end: int | None = Field(None, gt=0, le=MAX_VIDEO_SECONDS)
+    seconds: Literal[15, 30, 60] = 30
+    topic: str = Field("", max_length=100)
+
+
+class Choice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ticket: str = Field(max_length=64)
+    ids: list[str] = Field(min_length=1, max_length=MAX_RENDER)
+    layout: Literal["portrait", "gaming", "split", "screen"] = "portrait"
+    style: Literal["clean", "pop", "karaoke"] = "clean"
+    progress_bar: bool = False
+    max_resolution: Literal[480, 720] = 720
+    reuse_project: str | None = Field(None, max_length=36)
+
+
+def _stamp(parts):
+    h, m, s, ms = map(int, parts)
+    return ((h * 60 + m) * 60 + s) * 1000 + ms
+
+
+def read_srt(raw):
+    rows = []
+    for block in re.split(r"\n[ \t]*\n", raw.lstrip("\ufeff").replace("\r\n", "\n").strip()):
+        lines = block.strip().splitlines()
+        if lines and lines[0].isdigit():
+            lines.pop(0)
+        timing = TIMES.fullmatch(lines[0].strip()) if len(lines) > 1 else None
+        if not timing:
+            raise HTTPException(422, "Format SRT tidak valid. Periksa nomor, waktu, dan teks tiap blok.")
+        a, b = _stamp(timing.groups()[:4]), _stamp(timing.groups()[4:])
+        text = re.sub(r"<[^<>\n]*>", "", " ".join(lines[1:]))
+        rows.append((a, b, text))
+    return normalize(rows, "und")
+
+
+def normalize(rows, lang):
+    if not rows or len(rows) > 12000:
+        raise HTTPException(422, "Gunakan 1–12.000 baris takarir.")
+    result = []
+    for start, end, text in rows:
+        text = " ".join(text.replace("\x00", "").split())
+        if not text or len(text) > 1200 or not 0 <= start < end <= MAX_VIDEO_SECONDS * 1000:
+            raise HTTPException(422, "Teks atau waktu takarir tidak valid.")
+        result.append(dict(id=len(result), start=start / 1000, end=end / 1000, language=lang, text=text))
+    if sum(len(s["text"]) for s in result) > 1_000_000:
+        raise HTTPException(422, "Teks takarir terlalu panjang.")
+    return result
+
+
+def read_json3(data, lang, duration, automatic):
+    rows = []
+    for event in data["events"]:
+        text = "".join(t.get("utf8", "") for t in event.get("segs", [])).strip()
+        if not text or "dDurationMs" not in event:
+            continue
+        a = int(event["tStartMs"])
+        b = min(a + int(event["dDurationMs"]), int(duration * 1000))
+        if a < b:
+            # Rolling ASR captions include the display time of the next line.
+            if automatic and rows and rows[-1][0] < a < rows[-1][1]:
+                rows[-1] = (rows[-1][0], a, rows[-1][2])
+            rows.append((a, b, text))
+    return normalize(rows, lang)
+
+
+def youtube_source(url):
+    from yt_dlp import YoutubeDL
+    options = dict(quiet=True, logger=video_links.Quiet(), no_warnings=True, noplaylist=True,
+                   cachedir=False, proxy="", socket_timeout=10, retries=0, extractor_retries=0,
+                   ignore_no_formats_error=True, extractor_args=video_links.YOUTUBE_ARGS)
+    try:
+        with YoutubeDL(options) as client:
+            info = client.extract_info(url, download=False, process=False, ie_key="Youtube")
+            video_links.validate_youtube(info)
+            duration = float(info.get("duration") or 0)
+            if not 0 < duration <= MAX_VIDEO_SECONDS or info.get("availability") != "public":
+                raise HTTPException(422, "Gunakan video YouTube publik dengan durasi yang diketahui.")
+            manual = info.get("subtitles") or {}
+            auto = info.get("automatic_captions") or {}
+            tracks = [(manual, "id"), (auto, "id-orig"), (manual, "en"), (auto, "en-orig")]
+            tracks.extend((auto, k) for k in auto if k.endswith("-orig"))
+            tracks.extend((manual, k) for k in manual if k != "live_chat")
+            for group, key in tracks:
+                link = next((t.get("url") for t in group.get(key, []) if t["ext"] == "json3"), None)
+                if not link:
+                    continue
+                parts = urlsplit(link)
+                if parts.scheme != "https" or parts.hostname not in video_links.YOUTUBE or parts.path != "/api/timedtext":
+                    continue
+                with client.urlopen(link) as response:
+                    raw = response.read(8_000_001)
+                if len(raw) > 8_000_000:
+                    raise HTTPException(422, "Takarir terlalu besar. Gunakan SRT atau impor biasa.")
+                lang = key.split("-")[0][:10]
+                segments = read_json3(json.loads(raw), lang, duration, group is auto)
+                return dict(segments=segments, duration=duration, language=lang,
+                            source="YouTube otomatis" if group is auto else "YouTube",
+                            chapters=[float(c["start_time"]) for c in info.get("chapters") or []],
+                            title=video_links.clean_title(info["title"]))
+    except HTTPException:
+        raise
+    except Exception:
+        # Never expose signed caption URLs or untrusted extractor messages.
+        raise HTTPException(422, NO_CAPTIONS) from None
+    raise HTTPException(422, NO_CAPTIONS)
+
+
+def candidates(source, query):
+    left = query.start
+    right = min(query.end or source["duration"], source["duration"])
+    if left >= right:
+        raise HTTPException(422, "Rentang pencarian berada di luar video atau terbalik.")
+    target = query.seconds
+    terms = set(highlights.WORD.findall(query.topic.casefold()))
+    terms = terms - {"cari", "momen", "yang", "bagian", "tentang", "dan", "atau", "tolong", "klip"} or terms
+    targets = [INTENTS.get(term, {term}) for term in terms]
+    cuts = sorted(c for c in source["chapters"] if left < c < right) + [right]
+    groups = highlights._groups(source["segments"], source["duration"])
+    windows = []
+    for i, first in enumerate(groups):
+        start = first["start"] / 1000
+        if start < left or start >= right:
+            continue
+        limit = min(cuts[bisect_right(cuts, start)], start + min(target * 1.25, 60))
+        end, speech, lines, characters = start, 0, [], 0
+        # Bound pathological subtitle density and keep individual sentences intact.
+        for group in groups[i:i+100]:
+            if group["start"] / 1000 - end > 4.5 or group["end"] / 1000 > limit:
+                break
+            end = group["end"] / 1000
+            speech += (group["end"] - group["start"]) / 1000
+            characters += sum(map(len, group["lines"]))
+            if characters > 3000:
+                break
+            lines.extend(group["lines"])
+            length = end - start
+            if length < target * .7 or speech < length * .5:
+                continue
+            text = " ".join(lines)
+            words = highlights.WORD.findall(text.casefold())
+            seen = set(words)
+            matches = [term for term in targets if seen & term]
+            if len(seen) < 6 or (terms and not matches):
+                continue
+            potential = highlights._dialogue(text, words, seen, length, speech / length)
+            factors = potential["factors"]
+            factors["Durasi"] = round(10 * max(0, 1 - abs(length-target) / (.3 * target)))
+            potential["score"] = sum(factors.values())
+            weight = potential["score"] + 40 * len(matches) / max(1, len(terms))
+            if i == 0 or groups[i-1]["lines"][-1].endswith((".", "?", "!")):
+                weight += 8
+            windows.append((weight, first["start"], group["end"], potential,
+                            sorted(w for match in matches for w in seen & match)))
+    picked, fingerprints = [], []
+    for _, a, b, potential, matches in sorted(windows, key=lambda row: -row[0]):
+        if any(a < round(c["end"]*1000) and b > round(c["start"]*1000) for c in picked):
+            continue
+        text = " ".join(line for g in groups if a <= g["start"] and g["end"] <= b for line in g["lines"])
+        words = highlights.WORD.findall(text.casefold())
+        triples = set(zip(words, words[1:], words[2:]))
+        if any(len(triples & other) >= .75 * min(len(triples), len(other)) for other in fingerprints):
+            continue
+        fingerprints.append(triples)
+        reasons = (["Kata kunci: " + ", ".join(matches)] if matches else []) + list(potential["factors"])[:2]
+        titles, _, _ = upload_prep.suggest_titles(text, text)
+        picked.append(dict(id=f"{a}-{b}", start=a/1000, end=b/1000, title=titles[0], potential=potential,
+                           reasons=reasons, reviewed=False, text=text))
+        if len(picked) == MAX_RESULTS:
+            break
+    return picked
+
+
+def preview(query):
+    url, kind, title = video_links.parse(str(query.source_url))
+    if kind != "youtube":
+        raise HTTPException(422, "Cari momen cepat membutuhkan tautan YouTube.")
+    key = url, sha256(query.srt.encode()).digest() if query.srt is not None else None
+    with _lock:
+        now = time.monotonic()
+        for ticket in list(_previews):
+            if _previews[ticket][0] <= now:
+                del _previews[ticket]
+        source = next((s for _, k, s, _ in _previews.values() if k == key), None)
+    cached = source is not None
+    if not _slots.acquire(blocking=False):
+        raise HTTPException(429, "Analisis lain sedang berjalan. Coba lagi sebentar.")
+    try:
+        if not cached:
+            if query.srt is not None:
+                segments = read_srt(query.srt)
+                source = dict(segments=segments, duration=max(s["end"] for s in segments),
+                              source="SRT", language="und", chapters=[], title=title)
+            else:
+                source = youtube_source(url)
+        clips = candidates(source, query)
+    finally:
+        _slots.release()
+    ticket = secrets.token_urlsafe(24)
+    with _lock:
+        if len(_previews) >= 12:
+            del _previews[next(iter(_previews))]
+        _previews[ticket] = time.monotonic() + TTL, key, source, clips
+    return dict(ticket=ticket, clips=clips, cached=cached, url=url, title=source["title"],
+                source=source["source"], language=source["language"], duration=source["duration"])
+
+
+def resolve(url, choice):
+    with _lock:
+        entry = _previews.get(choice.ticket)
+    if not entry or entry[0] <= time.monotonic() or entry[1][0] != url:
+        raise HTTPException(409, "Pratinjau kedaluwarsa atau tautan berubah. Cari momen lagi.")
+    _, _, source, clips = entry
+    ids = set(choice.ids)
+    if len(ids) != len(choice.ids) or not ids.issubset(c["id"] for c in clips):
+        raise HTTPException(422, "Pilih kandidat dari hasil pencarian ini.")
+    return dict(source=source, clips=[{k: v for k, v in c.items() if k not in ("text", "title")} for c in clips],
+                choice=choice.model_dump())
+
+
+def schedule(db, project, batch, plan, duration):
+    """Persist precisely the previewed intervals and queue only the selected renders."""
+    import dialogue_review
+    import job_queue
+    import vertical
+    from database_models import HighlightSelection, MomentAnalysis
+
+    source, choice = plan["source"], plan["choice"]
+    if source["duration"] > duration + 1 or (source["source"] != "SRT" and abs(source["duration"] - duration) > 1):
+        raise HTTPException(409, "Durasi video dan takarir berbeda. Periksa SRT atau cari momen lagi.")
+    segments = [dict(s, end=min(s["end"], duration)) for s in source["segments"] if s["start"] < duration]
+    language = source["language"]
+    clips = plan["clips"]
+    # The platform rounds duration to whole seconds. Never change a chosen interval silently.
+    if any(c["end"] > duration and c["id"] in choice["ids"] for c in clips):
+        raise HTTPException(409, "Akhir klip melewati video. Kurangi batas akhir dan cari lagi.")
+    clips = [c for c in clips if c["end"] <= duration]
+    data = dict(segments=segments, duration=duration, language=language, language_probability=None,
+                detected_languages=[language], language_segment_counts={language: len(segments)},
+                transcription_method=source["source"], partial=source["source"] == "SRT")
+    path = Path(project.video_path).parent / "transcript.json"
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    project.transcript_path = str(path)
+    project.transcription_language = language
+    project.status = "transcribed"
+    _, revision = dialogue_review.snapshot(project, media_only=True)
+    db.merge(MomentAnalysis(project_id=project.id, revision=revision, channels=[], clips=clips))
+    db.merge(HighlightSelection(project_id=project.id, revision=revision, clip_ids=choice["ids"]))
+    settings = vertical.Settings(layout=choice["layout"], style=choice["style"], progress_bar=choice["progress_bar"])
+    selected = {c["id"]: c for c in clips}
+    for rank, key in enumerate(choice["ids"], 1):
+        clip = selected[key]
+        opts = dict(clip_id=key, revision=revision, settings=settings.model_dump(), batch=batch, rank=rank,
+                    refine=False, potential=clip["potential"], start=clip["start"], end=clip["end"])
+        job_queue.enqueue(db, project, "render", opts, clip["end"] - clip["start"])

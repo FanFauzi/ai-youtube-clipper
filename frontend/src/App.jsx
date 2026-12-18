@@ -6,7 +6,8 @@ import JobQueue from './JobQueue'
 import SocialPage from './SocialPage'
 import { AutoSettings, ClipResults } from './AutoClips'
 import VideoLink from './VideoLink'
-import { linkSettings, linkError, normalizeLink } from './videoLinkUtils'
+import QuickMoments from './QuickMoments'
+import { linkSettings, linkError, normalizeLink, isYouTube } from './videoLinkUtils'
 import './App.css'
 
 const API = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
@@ -108,6 +109,9 @@ function App() {
   const [referenceOnly, setReferenceOnly] = useState(false)
   const [createError, setCreateError] = useState('')
   const importing = Boolean(sourceUrl.trim()) && !referenceOnly
+  const [quick, setQuick] = useState(true)
+  const youtube = importing && isYouTube(sourceUrl)
+  const previewFirst = youtube && quick
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [uploadingId, setUploadingId] = useState('')
@@ -158,8 +162,7 @@ function App() {
     loadProjects()
   }
 
-  async function handleCreate(event) {
-    event.preventDefault()
+  async function handleCreate(choice = null) {
     if (!title.trim() && !importing) return
     setSaving(true)
     setCreateError('')
@@ -169,7 +172,8 @@ function App() {
         title: title.trim(),
         source_url: normalizeLink(sourceUrl) || null,
         import_video: importing,
-        automatic: importing ? linkSettings(automation) : null,
+        automatic: importing && !choice ? linkSettings(automation) : null,
+        quick: choice,
       })
       setTitle('')
       setSourceUrl('')
@@ -302,7 +306,7 @@ function App() {
               <div className="step-number">01</div>
               <div><h2>Buat proyek baru</h2><p>Tempel tautan video atau buat proyek untuk mengunggah file lokal.</p></div>
             </div>
-            <form onSubmit={handleCreate}>
+            <form onSubmit={e => { e.preventDefault(); if (!previewFirst) handleCreate() }}>
               <label htmlFor="source-url">TAUTAN VIDEO <span>OPSIONAL</span></label>
               <input id="source-url" type="text" inputMode="url" autoComplete="off" maxLength={2083}
                 value={sourceUrl} onChange={e => { setSourceUrl(e.target.value); setCreateError('') }}
@@ -316,12 +320,18 @@ function App() {
               <input id="project-title" value={title} onChange={(e) => setTitle(e.target.value)}
                 placeholder={importing ? 'Gunakan judul video' : 'Contoh: Podcast episode 01'} maxLength={120} required={!importing} />
               {createError && <div className="error-banner" role="alert">{createError}</div>}
-              <div className="form-footer">
+              {youtube && <div className="quick-switch" role="group" aria-label="Cara memproses YouTube">
+                <button type="button" aria-pressed={quick} disabled={saving} onClick={() => setQuick(true)}>Cari momen cepat</button>
+                <button type="button" aria-pressed={!quick} disabled={saving} onClick={() => setQuick(false)}>Impor biasa · Whisper</button>
+              </div>}
+              {!previewFirst && <div className="form-footer">
                 <p>Gunakan video milik sendiri atau yang boleh Anda unduh dan proses. Maksimal 2 jam dan 500 MB.</p>
                 <button type="submit" disabled={saving || (!title.trim() && !importing)}>{saving ? 'Menyimpan…'
                   : importing ? (automation.enabled ? 'Impor dan buat klip' : 'Impor video') : '＋ Buat proyek'}</button>
-              </div>
+              </div>}
             </form>
+            {previewFirst && <QuickMoments key={normalizeLink(sourceUrl)} link={sourceUrl} base={API + '/api/v1'}
+              saving={saving} onImport={handleCreate} initialLayout={automation.layout} />}
           </section>
 
           {error && <div className="error-banner" role="alert">{error}</div>}
