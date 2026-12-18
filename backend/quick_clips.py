@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
 import highlights
+import humor_hooks
 import upload_prep
 import video_links
 from video_service import MAX_VIDEO_SECONDS
@@ -43,6 +44,7 @@ class Search(BaseModel):
     end: int | None = Field(None, gt=0, le=MAX_VIDEO_SECONDS)
     seconds: Literal[15, 30, 60] = 30
     topic: str = Field("", max_length=100)
+    hook: Literal["general", "auto", "humor"] = "general"
 
 
 class Choice(BaseModel):
@@ -159,6 +161,11 @@ def youtube_source(url):
     raise HTTPException(422, NO_CAPTIONS)
 
 
+def humor_mode(query):
+    return query.hook == "humor" or (query.hook == "auto" and
+                                    bool(humor_hooks.TOPICS.intersection(highlights.WORD.findall(query.topic.casefold()))))
+
+
 def candidates(source, query):
     left = query.start
     right = min(query.end or source["duration"], source["duration"])
@@ -171,9 +178,20 @@ def candidates(source, query):
     target = query.seconds
     terms = set(highlights.WORD.findall(query.topic.casefold()))
     terms = terms - {"cari", "momen", "yang", "bagian", "tentang", "dan", "atau", "tolong", "klip"} or terms
-    targets = [INTENTS.get(term, {term}) for term in terms]
     cuts = sorted(c for c in source["chapters"] if left < c < right) + [right]
     groups = highlights._groups(source["segments"], source["duration"])
+    if humor_mode(query):
+        extra = terms - humor_hooks.TOPICS
+        targets = [INTENTS.get(term, {term}) for term in extra]
+        windows = humor_hooks.windows(groups, cuts, left, right, target, targets,
+                                      require_topic=bool(extra and extra == terms))
+    else:
+        targets = [INTENTS.get(term, {term}) for term in terms]
+        windows = general_windows(groups, cuts, left, right, target, targets)
+    return select_clips(groups, windows)
+
+
+def general_windows(groups, cuts, left, right, target, targets):
     windows = []
     for i, first in enumerate(groups):
         start = first["start"] / 1000
@@ -198,19 +216,23 @@ def candidates(source, query):
             words = highlights.WORD.findall(text.casefold())
             seen = set(words)
             matches = [term for term in targets if seen & term]
-            if len(seen) < 6 or (terms and not matches):
+            if len(seen) < 6 or (targets and not matches):
                 continue
             potential = highlights._dialogue(text, words, seen, length, speech / length)
             factors = potential["factors"]
             factors["Durasi"] = round(10 * max(0, 1 - abs(length-target) / (.3 * target)))
             potential["score"] = sum(factors.values())
-            weight = potential["score"] + 40 * len(matches) / max(1, len(terms))
+            weight = potential["score"] + 40 * len(matches) / max(1, len(targets))
             if i == 0 or groups[i-1]["lines"][-1].endswith((".", "?", "!")):
                 weight += 8
             windows.append((weight, first["start"], group["end"], potential,
-                            sorted(w for match in matches for w in seen & match)))
+                            sorted(w for match in matches for w in seen & match), None))
+    return windows
+
+
+def select_clips(groups, windows):
     picked, fingerprints = [], []
-    for _, a, b, potential, matches in sorted(windows, key=lambda row: -row[0]):
+    for _, a, b, potential, matches, hook in sorted(windows, key=lambda row: -row[0]):
         if any(a < round(c["end"]*1000) and b > round(c["start"]*1000) for c in picked):
             continue
         text = " ".join(line for g in groups if a <= g["start"] and g["end"] <= b for line in g["lines"])
@@ -223,6 +245,8 @@ def candidates(source, query):
         titles, _, _ = upload_prep.suggest_titles(text, text)
         picked.append(dict(id=f"{a}-{b}", start=a/1000, end=b/1000, title=titles[0], potential=potential,
                            reasons=reasons, reviewed=False, text=text))
+        if hook:
+            picked[-1]["hook"] = hook
         if len(picked) == MAX_RESULTS:
             break
     return picked
@@ -258,7 +282,7 @@ def preview(query):
         if len(_previews) >= 12:
             del _previews[next(iter(_previews))]
         _previews[ticket] = time.monotonic() + TTL, key, source, clips
-    return dict(ticket=ticket, clips=clips, cached=cached, url=url, title=source["title"],
+    return dict(ticket=ticket, clips=clips, cached=cached, humor=humor_mode(query), url=url, title=source["title"],
                 source=source["source"], language=source["language"], duration=source["duration"])
 
 
@@ -271,7 +295,7 @@ def resolve(url, choice):
     ids = set(choice.ids)
     if len(ids) != len(choice.ids) or not ids.issubset(c["id"] for c in clips):
         raise HTTPException(422, "Pilih kandidat dari hasil pencarian ini.")
-    return dict(source=source, clips=[{k: v for k, v in c.items() if k not in ("text", "title")} for c in clips],
+    return dict(source=source, clips=[{k: v for k, v in c.items() if k not in ("text", "title", "hook")} for c in clips],
                 choice=choice.model_dump())
 
 

@@ -20,17 +20,31 @@ Mode ini memadukan daftar kandidat dan pemilihan banyak klip dari [demo Nalarka]
 4. Pilih subtitle **Bersih**, **Pop kapital** atau **Sorot kata**. Sorotan mengikuti perkiraan panjang kata di dalam frasa. Garis progres bersifat opsional. Pengaturan ini juga tersedia di editor vertikal untuk pratinjau dan render ulang. SRT unduhan tetap berupa teks biasa.
 5. Klik **Impor & render**. Aplikasi memeriksa durasi sumber dan membuat pekerjaan terpisah untuk setiap pilihan. Hasil 720 × 1280, SRT dan laporan kualitas tersedia per klip. Gunakan **Siapkan unggahan** untuk mengubah judul, sampul dan deskripsi. Publikasi membutuhkan tindakan terpisah.
 
+## Mencari humor dengan konteks
+
+Pilih **Humor · konteks dan punchline** untuk mencari lelucon. Pilihan **Otomatis dari kata kunci** mengaktifkannya saat mendeteksi kata seperti `lucu`, `komedi` atau `ngakak`. **Umum** mempertahankan pencarian sebelumnya.
+
+- Untuk humor tentang subjek tertentu, pilih **Humor** dan isi subjeknya saja, misalnya `kantor`. Setidaknya satu kata kunci harus cocok. Jika kata `lucu` juga disertakan, kata lain hanya menambah skor.
+- Pencarian menelusuri dialog sebelum tanda tawa atau perubahan arah cerita. Pembuka pendek yang memberikan konteks, pertanyaan dan kata yang muncul kembali mendapat nilai tambahan. Tanpa tanda tawa, diperlukan pertanyaan diikuti perubahan arah yang jelas. Lelucon tanpa petunjuk tertulis bisa terlewat.
+- Dalam mode ini, 15, 30 atau 60 detik menjadi batas maksimum. Durasi minimum 5 detik. Klip bisa selesai lebih awal agar percakapan selanjutnya tidak ikut terpotong. Hasil bisa kurang dari 20 dan pilihan awal bisa kurang dari jumlah yang diminta.
+- Periksa kutipan pembuka dan bagian akhir di kartu, lalu dengarkan sumber melalui tautan waktu. Waktu reaksi mengikuti awal kelompok takarir. Penanda tawa dapat berasal dari penonton atau latar. Aplikasi tidak menambahkan ucapan, memindahkan punchline atau menjalankan model tambahan.
+- API menerima `hook` bernilai `auto`, `humor`, atau `general` pada permintaan pratinjau. Antarmuka memilih `auto`. Klien lama yang tidak mengirim nilai tetap memakai `general`. Perubahan fokus dapat memakai kembali takarir yang tersimpan di cache.
+
 ## Batasan dan perilaku
 
 - Rentang membatasi pencarian. Unduhan baru tetap mencakup satu video lengkap untuk menjaga ketepatan waktu, pratinjau dan render ulang. Batas impor 2 jam dan 500 MB tetap berlaku.
 - Sumber takarir diprioritaskan menurut ketersediaan bahasa Indonesia, Inggris dan trek asli lain. Periksa kesesuaian takarir dengan bahasa audio. SRT tidak menyediakan bab dan tidak mengonfirmasi kecocokan isi.
 - Catatan dalam tanda kurung dengan waktu mulai dan akhir yang sama dilewati. Dialog dan keterangan berdurasi positif tetap dibaca. Bila SRT hanya mencakup sebagian video, pencarian berhenti pada akhir takarir terakhir. Untuk mencari lebih jauh, gunakan SRT lengkap, coba takarir YouTube tanpa SRT, atau pilih impor biasa dengan Whisper.
 - Pencarian cepat memakai aturan lokal, kata kunci dan kelompok kata seperti lucu, tips, sedih atau senang. Pencocokan bersifat alternatif dengan bobot lebih tinggi untuk kecocokan lebih banyak. Tidak ada model awan. Skor 0–100 membantu peninjauan editorial dan tidak memprediksi jumlah tayangan.
-- Kandidat dijaga di dalam bab bila tersedia. Target durasi mengikuti batas takarir, sekitar 70–125% target dengan maksimum 60 detik. Kandidat yang bertumpuk atau sangat mirip disaring. Jika waktunya meleset, periksa subtitle atau pilih jalur Whisper.
+- Kandidat dijaga di dalam bab bila tersedia. Pada fokus Umum, durasi mengikuti batas takarir, sekitar 70–125% target dengan maksimum 60 detik. Kandidat yang bertumpuk atau sangat mirip disaring. Jika waktunya meleset, periksa subtitle atau pilih jalur Whisper.
 - Cache dalam memori mempertahankan hingga 12 sesi hasil pencarian selama 15 menit per sesi. Jika kedaluwarsa atau server dimulai ulang sebelum mengimpor, cari kembali. Sesudah konfirmasi, data yang diperlukan masuk ke antrean lokal agar proses bisa dilanjutkan setelah restart. Mode cepat melewati Whisper, pemindaian multimodal penuh, pemeringkatan model dan render ulang otomatis. Pemeriksaan kualitas MP4 tetap berjalan.
 - API lokal memakai `POST /api/v1/moments/preview` dengan `source_url`, `seconds`, `topic`, `start`, `end` dan `srt` opsional. Setelah meninjau hasil, gunakan `quick` berisi `ticket` dan `ids` pada pembuatan proyek dengan `import_video=true` atau endpoint impor proyek kosong. Tiket harus cocok dengan URL dan kandidat dari server.
 
 ## Uji lokal 18 Desember 2026
+
+Pada satu SRT podcast Indonesia berdurasi 30 menit dengan 510 blok dialog, kata kunci `lucu, tips hidup, informasi kesehatan` dan setelan 60 detik menghasilkan 20 kandidat umum dan 7 kandidat humor. Dari lima teratas, 0 klip umum dan 5 klip humor berakhir pada kelompok takarir yang menandai tawa. Ini menguji batas potongan sesuai aturan, tanpa penilaian manusia atas kelucuan atau data retensi penonton.
+
+Median waktu CPU fungsi `candidates` adalah 0,234 detik untuk Umum dan 0,047 detik untuk Humor. Pengukuran menggunakan `time.process_time()` dengan satu pemanasan dan tujuh ulangan bergantian per mode setelah pembacaan SRT. Angka ini tidak mencakup unduhan atau render dan bergantung pada frekuensi penanda tawa.
 
 Video Maliki berdurasi 22 menit 46 detik. Impor lama sampai pemeriksaan berkas memerlukan 55,91 detik, belum termasuk transkripsi, pencarian dan render. Uji awal tanpa kata kunci memberi 20 kandidat dalam 4,45 detik. Pencarian ulang kata `subtitle` memerlukan 0,16 detik dengan cache. Video Nalarka menghasilkan 19 kandidat dalam 3,05 detik. Angka dan isi kandidat bergantung pada takarir yang tersedia.
 

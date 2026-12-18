@@ -20,6 +20,10 @@
 .quick-item:has(input:checked) { background: #202b1a; }
 .quick-item label { cursor: pointer; display: grid; grid-template-columns: 20px 1fr; align-items: center; }
 .quick-panel .quick-item label strong { grid-column: 1/-1; margin: 0; font-size: 14px; font-weight: 600; letter-spacing: normal; color: #e5ecdf; line-height: 1.5; overflow-wrap: anywhere; }
+.quick-panel fieldset p.quick-topic { align-self: center; margin: 0; }
+.quick-payoff { grid-column: 1/-1; display: grid; gap: 3px; padding-left: 10px; border-left: 2px solid #607443; overflow-wrap: anywhere; }
+.quick-payoff b { font-size: 11px; }
+.quick-payoff span { font-size: 13px; color: #ccd5c7; }
 .quick-item details { grid-column: 1/-1; overflow-wrap: anywhere; }
 .quick-item summary { cursor: pointer; font-size: 12px; color: #b9d3af; }
 .quick-item small { grid-column: 1/-1; color: #afbea3; }

@@ -59,7 +59,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
       const before = performance.now()
       const result = await axios.post(base + '/moments/preview', {
         source_url: normalizeLink(link), seconds: Number(fields.get('duration')),
-        start, end, topic: fields.get('topic'), srt,
+        start, end, topic: fields.get('topic'), hook: fields.get('hook'), srt,
       }, { signal: controller.signal })
       setData({ ...result.data, requestedEnd: end, elapsed: ((performance.now() - before) / 1000).toFixed(1) })
       setReuse(Boolean(result.data.local))
@@ -87,6 +87,15 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
         <label>Mulai<input name="start" placeholder="00:00" maxLength={8} /></label>
         <label>Sampai<input name="end" placeholder="Akhir" maxLength={8} /></label>
         <label className="quick-file">SRT sendiri · opsional<input name="srt" type="file" accept=".srt" /></label>
+        <label className="quick-topic">Fokus pembuka
+          <select name="hook" defaultValue="auto">
+            <option value="auto">Otomatis dari kata kunci</option>
+            <option value="humor">Humor · konteks dan punchline</option>
+            <option value="general">Umum · mendekati target durasi</option>
+          </select>
+        </label>
+        <p className="quick-topic">Kata seperti “lucu” mengaktifkan humor secara otomatis. Dalam mode humor,
+          durasi menjadi batas maksimum agar klip bisa selesai setelah lelucon.</p>
       </fieldset>
       <div className="form-footer">
         <p>Gunakan video yang boleh Anda proses. Batas 2 jam dan 500 MB. Waktu boleh diisi dalam menit:detik.</p>
@@ -103,23 +112,31 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
         {data.requestedEnd > data.duration && <> Bagian setelahnya hingga {timestamp(data.requestedEnd)} belum dicari.
           Gunakan SRT lengkap, kosongkan pilihan SRT untuk mencoba takarir YouTube, atau pilih impor biasa dengan Whisper.</>}
       </p>}
-      {data.clips.length === 0 ? <p>Belum ada momen yang sesuai. Coba kata lain, rentang lebih panjang, atau durasi lebih pendek.</p> : <>
-        <p>Skor editorial dari teks. Periksa konteks dan waktu di YouTube sebelum memilih hingga 10 klip.</p>
+      {data.humor && <p>Fokus humor · Kandidat memerlukan pengantar dan indikasi tawa atau perubahan arah cerita.
+        Periksa dialog aslinya melalui tautan waktu. Tanda tawa bisa keliru.</p>}
+      {data.clips.length === 0 ? <p>{data.humor
+        ? 'Belum ada lelucon dengan konteks yang cukup. Coba perluas rentang, longgarkan kata kunci, atau pilih fokus Umum.'
+        : 'Belum ada momen yang sesuai. Coba kata lain, rentang lebih panjang, atau durasi lebih pendek.'}</p> : <>
+        <p>Skor editorial dari teks. Pilih hingga 10 klip.</p>
         <div className="quick-list">
           {data.clips.map((clip, index) => <div key={clip.id} className="quick-item">
             <label><input type="checkbox" checked={ids.includes(clip.id)}
               disabled={saving || (ids.length >= 10 && !ids.includes(clip.id))}
               onChange={e => setIds(e.target.checked ? [...ids, clip.id] : ids.filter(id => id !== clip.id))} />
               <b>#{index+1} · {clip.potential.score}/100 · {Math.round(clip.end - clip.start)} dtk</b>
-              <strong>{clip.title}</strong>
+              <strong>{clip.hook ? '“' + clip.hook.opening + '”' : clip.title}</strong>
             </label>
             <a href={data.url + '&t=' + Math.floor(clip.start)} target="_blank" rel="noreferrer">
               {timestamp(clip.start)} – {timestamp(clip.end)} ↗
             </a>
+            {clip.hook && <div className="quick-payoff">
+              <b>{clip.hook.laughter ? 'Indikasi tawa' : 'Perubahan arah'} · {timestamp(clip.hook.at)}</b>
+              <span>{clip.hook.reaction}</span>
+            </div>}
             <small>{clip.reasons.join(' · ')}</small>
             <details><summary>Baca kutipan dan rincian skor</summary>
               <p>{clip.text}</p>
-              <small>{Object.entries(clip.potential.factors).map(([name, value]) => name + ' +' + value).join(' · ')}</small>
+              <small>{Object.entries(clip.potential.factors).filter(([, value]) => value > 0).map(([name, value]) => name + ' +' + value).join(' · ')}</small>
             </details>
           </div>)}
         </div>

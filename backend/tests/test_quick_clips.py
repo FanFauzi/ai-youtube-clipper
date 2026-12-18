@@ -177,6 +177,25 @@ class QuickFlowTests(ProjectTestCase):
         self.assertEqual(job["state"], "done")
         self.assertIn("Subtitle", self.client.get(f"/api/v1/queue/{job['id']}/subtitles.srt").text)
 
+    def test_humor_uses_cached_captions_and_queues_exact_reviewed_interval(self):
+        raw = SRT.replace("Mengapa kita perlu memilih judul yang tepat untuk podcast?", "Kenapa bawa payung ke kantor?")
+        raw = raw.replace("Subtitle yang jelas membantu penonton membaca saat menonton video.",
+                          "Katanya mau hujan pekerjaan. [tertawa]")
+        body = dict(self.payload, srt=raw, seconds=60, topic="lucu")
+        self.client.post(self.preview, json=body).raise_for_status()
+        result = self.client.post(self.preview, json=dict(body, hook="auto")).raise_for_status().json()
+        self.assertTrue(result["cached"])
+        self.assertTrue(result["humor"])
+        clip, = result["clips"]
+        self.assertEqual(clip["hook"]["opening"], "Kenapa bawa payung ke kantor?")
+        with patch("transcription_service.transcribe_project") as asr, patch("moments.scan") as scan, \
+                patch("job_queue.render", side_effect=lambda factory, work_id, pid, opts: opts) as render:
+            self.create(result, [clip["id"]]).raise_for_status()
+            asr.assert_not_called()
+            scan.assert_not_called()
+            opts = render.call_args.args[3]
+            self.assertEqual((opts["start"], opts["end"]), (clip["start"], clip["end"]))
+
     def test_mismatched_subtitles_rollback(self):
         result = self.client.post(self.preview, json=dict(self.payload, srt=SRT.replace("30,000", "42,000"))).json()
         resp = self.create(result, [result["clips"][0]["id"]]).raise_for_status().json()
