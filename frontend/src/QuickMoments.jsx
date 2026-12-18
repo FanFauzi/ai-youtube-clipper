@@ -61,7 +61,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
         source_url: normalizeLink(link), seconds: Number(fields.get('duration')),
         start, end, topic: fields.get('topic'), srt,
       }, { signal: controller.signal })
-      setData({ ...result.data, elapsed: ((performance.now() - before) / 1000).toFixed(1) })
+      setData({ ...result.data, requestedEnd: end, elapsed: ((performance.now() - before) / 1000).toFixed(1) })
       setReuse(Boolean(result.data.local))
       setIds(result.data.clips.slice(0, Number(fields.get('count'))).map(clip => clip.id))
     } catch (err) {
@@ -98,6 +98,11 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
     {error && <p className="error-banner" role="alert">{error}</p>}
     {data && <div className="quick-results">
       <strong role="status">{data.clips.length} kandidat · {data.elapsed} dtk · {data.source}{data.cached && ' · dari cache'}</strong>
+      {data.source === 'SRT' && <p className={data.requestedEnd > data.duration ? 'quick-warning' : undefined}>
+        SRT berakhir pada {timestamp(data.duration)}.
+        {data.requestedEnd > data.duration && <> Bagian setelahnya hingga {timestamp(data.requestedEnd)} belum dicari.
+          Gunakan SRT lengkap, kosongkan pilihan SRT untuk mencoba takarir YouTube, atau pilih impor biasa dengan Whisper.</>}
+      </p>}
       {data.clips.length === 0 ? <p>Belum ada momen yang sesuai. Coba kata lain, rentang lebih panjang, atau durasi lebih pendek.</p> : <>
         <p>Skor editorial dari teks. Periksa konteks dan waktu di YouTube sebelum memilih hingga 10 klip.</p>
         <div className="quick-list">

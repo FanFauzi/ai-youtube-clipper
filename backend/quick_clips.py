@@ -63,16 +63,27 @@ def _stamp(parts):
 
 def read_srt(raw):
     rows = []
-    for block in re.split(r"\n[ \t]*\n", raw.lstrip("\ufeff").replace("\r\n", "\n").strip()):
+    blocks = re.split(r"\n[ \t]*\n", raw.lstrip("\ufeff").replace("\r\n", "\n").strip())
+    for number, block in enumerate(blocks, 1):
         lines = block.strip().splitlines()
         if lines and lines[0].isdigit():
             lines.pop(0)
         timing = TIMES.fullmatch(lines[0].strip()) if len(lines) > 1 else None
         if not timing:
-            raise HTTPException(422, "Format SRT tidak valid. Periksa nomor, waktu, dan teks tiap blok.")
+            raise HTTPException(422, f"Format blok SRT ke-{number} tidak valid. Periksa waktu dan teks.")
         a, b = _stamp(timing.groups()[:4]), _stamp(timing.groups()[4:])
-        text = re.sub(r"<[^<>\n]*>", "", " ".join(lines[1:]))
+        text = re.sub(r"<[^<>\n]*>", "", " ".join(lines[1:])).strip()
+        # Some SRT exporters put parenthesized notices at a single instant.
+        # They have no display interval and must not extend the searchable timeline.
+        if a == b and text.startswith("(") and text.endswith(")"):
+            continue
+        if b <= a:
+            raise HTTPException(422, f"Waktu akhir blok SRT ke-{number} harus lebih besar dari waktu mulai.")
+        if b > MAX_VIDEO_SECONDS * 1000:
+            raise HTTPException(422, f"Waktu blok SRT ke-{number} melewati batas 2 jam.")
         rows.append((a, b, text))
+    if not rows:
+        raise HTTPException(422, "SRT tidak berisi takarir berdurasi positif. Pilih SRT lain atau impor biasa.")
     return normalize(rows, "und")
 
 
@@ -151,6 +162,10 @@ def youtube_source(url):
 def candidates(source, query):
     left = query.start
     right = min(query.end or source["duration"], source["duration"])
+    if query.srt is not None and left >= source["duration"]:
+        minutes, seconds = divmod(int(source["duration"]), 60)
+        raise HTTPException(422, f"SRT berakhir pada {minutes:02d}:{seconds:02d}. "
+                                 "Majukan waktu mulai atau gunakan SRT yang lebih lengkap.")
     if left >= right:
         raise HTTPException(422, "Rentang pencarian berada di luar video atau terbalik.")
     target = query.seconds

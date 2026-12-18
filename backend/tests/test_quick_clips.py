@@ -35,6 +35,31 @@ class DiscoveryTests(TestCase):
         with self.assertRaises(HTTPException):
             quick.preview(quick.Search(source_url="https://example.org/sample.mp4", srt=SRT))
 
+    def test_srt_ignores_only_untimed_notes_and_keeps_original_timeline(self):
+        intro = "1\n00:00:00,000 --> 00:00:00,000\n(Transcribed by Example (https://example.org).)\n\n"
+        tail = "\n\n4\n00:30:00,000 --> 00:30:00,000\n(Free transcription limit.)"
+        raw = (intro + SRT.replace("Mengapa", "(Tertawa) Mengapa") + tail + tail).replace("\n", "\r\n")
+        rows = quick.read_srt(raw)
+        self.assertEqual([r["id"] for r in rows], [0, 1])
+        self.assertTrue(rows[0]["text"].startswith("(Tertawa)"))
+        query = quick.Search(source_url=URL, srt=raw, seconds=15, end=3060, topic="lucu")
+        result = quick.preview(query)
+        self.assertEqual(result["duration"], 30)
+        self.assertEqual(len(result["clips"]), 1)
+        self.assertEqual(result["clips"][0]["start"], 0)
+        with self.assertRaises(HTTPException) as error:
+            quick.preview(query.model_copy(update={"start": 30}))
+        self.assertIn("00:30", error.exception.detail)
+
+    def test_srt_notes_alone_and_reversed_times_are_invalid(self):
+        note = "12\n00:00:05,000 --> 00:00:05,000\n(Catatan)"
+        with self.assertRaises(HTTPException):
+            quick.read_srt(note)
+        with self.assertRaises(HTTPException) as error:
+            quick.read_srt(SRT + "\n" + note.replace("05,000", "06,000", 1))
+        self.assertIn("ke-3", error.exception.detail)
+        self.assertEqual(quick.read_srt(note.replace("05,000", "04,000", 1))[0]["text"], "(Catatan)")
+
     def test_chapters_ranges_repetitions_and_limit(self):
         rows = [(i*15000, (i+1)*15000, " ".join(f"kata{i}_{k}" for k in range(12))) for i in range(30)]
         data = dict(segments=quick.normalize(rows, "id"), duration=450, chapters=[15, 45])

@@ -5,6 +5,7 @@
 .quick-panel { font-size: 13px; line-height: 1.5; margin-top: 14px; min-width: 0; color: #eef5ea; }
 .quick-panel p { color: #b0beaa; margin: 9px 0; font-size: 12px; }
 .quick-panel .error-banner { color: #ffb496; }
+.quick-panel .quick-warning { color: #ffd58c; }
 .quick-panel fieldset { border: none; padding: 0; margin: 0; min-width: 0; }
 .quick-panel form fieldset { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 12px; }
 .quick-panel label, .quick-render label { display: grid; font-size: 12px; font-weight: 500; color: #c1ceb9; gap: 5px; min-width: 0; letter-spacing: normal; }
