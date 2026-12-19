@@ -177,6 +177,18 @@ Pada highlight yang sudah disimpan, klik **Atur video 9:16 dan render MP4**. Pil
 
 Render bawaan mengutamakan kecepatan. Centang **Utamakan MP4 lebih kecil** jika ruang penyimpanan terbatas. [Uji rekaman streamer nyata](backend/STREAMER_E2E.md) memuat perbandingan waktu, RAM, kualitas gambar dan ukuran berkas.
 
+### AI Editor dengan perintah teks
+
+Di **Cari highlight**, simpan pilihan lalu buka **Atur video 9:16 dan render MP4**. Tulis perintah di **AI Editor** atau klik tombol contoh untuk menyusun beberapa perubahan.
+
+> Zoom 12% detik 3-5, subtitle podcast kuning di bawah, transisi hitam 0,5 detik dan musik santai 15%.
+
+1. Periksa **Usulan perubahan**. Editor membaca pola perintah dalam bahasa Indonesia di peramban. Teks tetap lokal. Jika ada bagian yang belum dikenali, perbaiki bagian itu sebelum menerapkan usulan.
+2. Klik **Lihat bingkai** untuk satu gambar atau putar cuplikan 720p dengan audio hingga empat detik. Pilih bagian awal, sekitar zoom, akhir atau posisi saat ini. Waktu dihitung dari awal klip. Jika RAM terbatas, coba satu bingkai. Tunggu antrean aktif selesai untuk mencoba cuplikan.
+3. Klik **Terapkan perubahan** atau **Batal**. **Urungkan perintah** memulihkan pengaturan sebelumnya hingga Anda melakukan penyuntingan manual berikutnya. Periksa hasilnya lalu klik **Antrekan render MP4**. Urungkan tidak membatalkan pekerjaan yang sudah masuk antrean.
+
+Lihat [pola perintah dan batas pengaturan](backend/VERTICAL_RENDER.md#perintah-teks) untuk contoh lain.
+
 ## Kamus adaptif
 Saat menyunting draf di **Pulihkan dialog**, centang kata yang perlu diingat. Whisper akan memakai hingga enam istilah sebagai petunjuk pada transkripsi berikutnya. Secara bawaan, istilah hanya berlaku di proyek yang sama. Buka **Kamus adaptif** untuk melihat, melupakan, atau menonaktifkan istilah. Lihat [cara kerja dan hasil uji](backend/ADAPTIVE_VOCABULARY.md).
 

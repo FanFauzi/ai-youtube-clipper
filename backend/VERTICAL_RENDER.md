@@ -35,6 +35,24 @@ Gunakan 720p untuk pemrosesan ringan. Pilihan 1080p menerapkan skala langsung pa
 
 Pada Klip otomatis dan Cari momen cepat, `render_plan.resolution` berlaku untuk satu kelompok. Batas unduhan YouTube pada jalur cepat diatur terpisah melalui `max_resolution`. Antrean memakai riwayat resolusi yang sama untuk estimasi waktu. Estimasi awal tanpa riwayat mengalikan waktu 720p dengan 2,25 berdasarkan jumlah piksel. Batas laju video x264 adalah 4 Mbit/detik pada 720p dan 8 Mbit/detik pada 1080p.
 
+## Perintah teks
+
+Panel **AI Editor** bekerja pada satu highlight tersimpan. Pembaca pola di `frontend/src/editorCommands.js` mengubah perintah bahasa Indonesia menjadi pengaturan yang sama dengan kontrol manual. Gunakan maksimal 400 karakter. Gabungkan satu instruksi per jenis dengan koma, baris baru, “dan” atau “lalu”. Semua bagian harus dikenali sebelum ada perubahan. Klik **Batal** jika ingin melanjutkan dengan pengaturan semula.
+
+| Perintah | Hasil dan batas |
+|---|---|
+| `Pakai subtitle kuning dan zoom perlahan pada detik 3–5` | Subtitle kuning dan zoom dinamis 6% yang mendekat lalu kembali. Waktu relatif terhadap klip. |
+| `Zoom 12% dari detik 2,5 sampai 5` | Rentang minimal 0,3 detik dengan langkah 0,1 detik. Kekuatan 3–25%. Bisa juga `zoom otomatis 10%`. Pada Gaming hanya panel kamera yang bergerak. Layar utuh dan Podcast tidak mendukung zoom dinamis. |
+| `Subtitle podcast font Georgia ukuran 46 di bawah` | Template Podcast, Gaming atau Edukasi. Ukuran 32–64. Posisi atas, tengah atau bawah. Template subtitle tidak mengubah tata letak kamera. |
+| `Subtitle karaoke warna #FFE83C di tengah` | Gaya karaoke, bersih atau pop. Warna teks utama bisa memakai nama atau kode heksadesimal enam digit. |
+| `Transisi pudar putih 0,35 detik` | Pudar hitam atau putih di kedua ujung klip, masing-masing 0,1–1 detik dengan langkah 0,05 detik. |
+| `Musik energik 20% redam saat dialog` | Trek bawaan Santai atau Energik menggantikan musik sebelumnya. Gunakan `volume musik 12%` untuk mempertahankan trek lokal. Batas volume 0–60%. |
+| `Matikan musik dan tanpa subtitle` | Mematikan musik dan teks yang ditanam pada video. Berkas SRT tetap terpisah. |
+
+Periksa **Usulan perubahan**, lalu gunakan **Lihat bingkai** untuk melihat satu gambar di posisi penggeser atau tombol putar untuk mendengar hingga empat detik. Editor menawarkan bagian sekitar zoom manual, awal, akhir dan posisi saat ini jika waktu mulainya berbeda. Cuplikan memakai 720p dan mengikuti batas RAM serta antrean. Permintaan ke backend hanya terjadi saat meminta pratinjau atau memakai kontrol editor. Mengetik tidak memulai inferensi atau render.
+
+**Terapkan perubahan** memindahkan usulan ke kontrol manual. **Urungkan perintah** memulihkan satu langkah termasuk waktu pratinjau. Mengubah pengaturan secara manual menutup kesempatan mengurungkan langkah sebelumnya. Gunakan **Antrekan render MP4** secara terpisah setelah meninjau hasil. Editor teks tidak memulai publikasi.
+
 ## Pemrosesan dan batasan
 
 - OpenCV membaca sampel abu-abu satu kali per detik dengan sisi terpanjang 480 piksel. Detektor wajah frontal Haar mengutamakan wajah besar dan dekat posisi sebelumnya. Agar dipakai, wajah harus ditemukan pada sedikitnya dua sampel dan 15% dari keseluruhan sampel. Saat deteksi hilang, posisi terakhir dipertahankan. Filter median, peredaman gerak kecil, dan interpolasi menghaluskan perpindahan antarsampel.

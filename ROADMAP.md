@@ -1,8 +1,8 @@
 # Prioritas pengembangan Clipforge
 
-Diperbarui 19 Desember 2026. Acuan implementasi `5188c79`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
+Diperbarui 19 Desember 2026. Acuan implementasi `22a179c`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
 
-**Prioritas berikutnya adalah editor berbasis perintah teks.** Mulai dari kontrol yang sudah tersedia, seperti mengatur rentang zoom, memilih template dan mengubah volume musik. Tampilkan perubahan sebelum menerapkannya. Pertahankan 720p sebagai pilihan ringan.
+**Prioritas berikutnya adalah grafis bergerak.** Mulai dari judul pendek dan label nama yang bisa dipratinjau bersama subtitle di editor per klip. Periksa keterbacaan dan biaya render pada 720p.
 
 ## Urutan pengembangan
 
@@ -15,7 +15,7 @@ Prioritas dan kompleksitas mengikuti usulan pengguna. Urutan dalam setiap kelomp
 | 3 | Batch generation hingga 10 klip | Tinggi | Sedang | Jalur cepat dan [Klip otomatis](backend/AUTO_CLIPS.md) mendukung hingga 10 klip, template per klip, mode hemat dan pengulangan render yang gagal. Uji berikutnya mencakup video panjang dengan gerakan kamera nyata. |
 | 4 | Render 1080p dan smart reframing | Tinggi | Sedang | [Render vertikal](backend/VERTICAL_RENDER.md) tersedia pada 720 × 1280 dan 1080 × 1920. Pelacakan membedakan pergantian adegan dan editor menerima hingga 12 titik fokus manual. Evaluasi lebih lanjut pada dialog nyata. |
 | 5 | Auto zoom, transisi, musik dan SFX | Menengah | Sedang | [Gerak dan audio](backend/CLIP_EFFECTS.md) mendukung zoom otomatis atau terjadwal, transisi awal dan akhir, musik dengan peredaman, serta satu efek suara per klip. Tinjau hasil pada percakapan nyata. |
-| 6 | AI Editor berbasis perintah teks | Menengah | Tinggi | Mulai dengan perintah Indonesia untuk kontrol yang sudah tersedia. Tampilkan perubahan pada pratinjau dan sediakan pembatalan sebelum render. |
+| 6 | AI Editor berbasis perintah teks | Menengah | Tinggi | [Editor per klip](backend/VERTICAL_RENDER.md#perintah-teks) mendukung perintah Indonesia untuk zoom, subtitle, transisi dan musik. Tersedia pratinjau satu bingkai, video dengan audio dan urungkan. Uji variasi kalimat dari pengguna. |
 | 7 | AI Motion Graphic | Menengah | Tinggi | Sarankan judul bergerak, label nama atau penekanan kata dari transkrip dan waktu dialog. Gunakan template ringan yang bisa disunting. |
 | 8 | Reference Style Editing | Menengah | Tinggi | Analisis contoh berizin secara terbatas. Petakan warna, tipografi, tempo potongan dan gerakan ke preset editor yang dapat ditinjau dan disimpan. |
 | 9 | Optimasi skor berdasarkan performa postingan | Lanjutan | Tinggi | [Siapkan unggahan](README.md#siapkan-unggahan) menyarankan pembuka, deskripsi, hashtag dan tag dari subtitle. Statistik per kiriman tersedia sesuai izin. Kaitkan pilihan pembuka dan kandidat dengan hasil aktual, lalu uji pada episode terpisah. Dampak pada respons penonton belum diukur. |
@@ -58,7 +58,7 @@ Prioritas dan kompleksitas mengikuti usulan pengguna. Urutan dalam setiap kelomp
 ## Prioritas menengah — penyuntingan kreatif
 
 5. **Efek dan audio.** Pratinjau 4 detik dan kombinasi efek dalam satu render sudah diuji pada sumber sintetis. Kontrol efek telah diuji di Chrome. Bandingkan kejelasan ucapan pada video dengan takarir rapat, jeda panjang dan pergantian pembicara. Periksa sambungan musik pendek dan ketepatan penekanan otomatis.
-6. **Perintah teks.** Uji contoh “pakai subtitle kuning dan zoom perlahan pada detik 3–5”. Terjemahkan hanya ke parameter editor yang didukung. Tandai perintah ambigu, batasi waktu pada panjang klip dan sediakan urungkan. Jangan menjalankan teks sebagai perintah terminal atau memicu publikasi.
+6. **Perintah teks.** Contoh “pakai subtitle kuning dan zoom perlahan pada detik 3–5” sudah diuji. Pembaca pola lokal membatasi perubahan pada parameter yang didukung dan memeriksa durasi klip. Selanjutnya kumpulkan variasi perintah yang sering gagal dipahami dan pertahankan pengujian bahwa perintah tidak memulai render atau publikasi.
 7. **Grafis bergerak.** Mulai dari teks dan bentuk yang bisa dirender secara lokal. Uji tabrakan dengan subtitle, wajah dan area penting gameplay. Ukur tambahan waktu render saat efek aktif dan pertahankan opsi tanpa efek.
 8. **Gaya referensi.** Ambil sampel terbatas dari referensi yang boleh digunakan. Tampilkan parameter hasil analisis untuk disetujui. Uji penerapan preset ke klip berbeda tanpa perlu membaca ulang referensi atau menyalin media sumber.
 

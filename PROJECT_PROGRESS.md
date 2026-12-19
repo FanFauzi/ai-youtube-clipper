@@ -9,9 +9,9 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pemeriksaan | Keadaan saat serah terima |
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
-| Versi kode acuan | [`5188c79`](https://github.com/FanFauzi/ai-youtube-clipper/commit/5188c79) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
-| Perubahan terakhir pada aplikasi | [Siapkan unggahan](README.md#siapkan-unggahan) menawarkan sampai tiga pilihan pembuka, deskripsi dengan pertanyaan jika sesuai, hashtag dan tag yang bisa dipilih. Draf yang disimpan tetap dipertahankan. |
-| Pekerjaan berikut yang disarankan | Dengarkan campuran audio pada percakapan nyata. Berikutnya tambahkan kontrol editor berbasis perintah teks dengan pratinjau dan urungkan. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
+| Versi kode acuan | [`22a179c`](https://github.com/FanFauzi/ai-youtube-clipper/commit/22a179c) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
+| Perubahan terakhir pada aplikasi | [AI Editor](backend/VERTICAL_RENDER.md#perintah-teks) menerima perintah teks untuk zoom, subtitle, transisi dan musik di editor 9:16. Tinjau satu bingkai atau MP4 singkat dengan audio sebelum menerapkan. |
+| Pekerjaan berikut yang disarankan | Uji variasi perintah dari pengguna dan kejelasan campuran audio. Berikutnya tambahkan grafis bergerak ringan dengan pemeriksaan posisi terhadap subtitle. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
 Nama cabang dan angka di atas adalah catatan pada tanggal tersebut. Periksa Git untuk perubahan sesudahnya. Dokumen ini merangkum kode dan keputusan yang dapat ditelusuri. Riwayat percakapan akun lama, media dan kredensial pribadi tidak diperlukan untuk membaca panduan.
@@ -151,6 +151,7 @@ Commit di bawah adalah penanda perubahan terpilih. Gunakan `git show --stat <has
 | 19 | `9b31b2a` | Pilihan 1080p pada empat tata letak. Batas unduhan cepat terpisah. Pelacakan memisahkan adegan dan menyaring lonjakan deteksi. Titik fokus manual tersimpan pada pekerjaan render. |
 | 19 | `c9d30c5` | `clip_effects.py` dan `ClipEffects.jsx` menyediakan efek pilihan dengan waktu relatif klip. Semua efek awalnya mati. Jalur kelompok memakai `render_plan.effects`. Editor menyimpan `effects` pada pengaturan render. |
 | 19 | `5188c79` | `upload_copy.py` memproses takarir hasil render secara lokal. `PrepareUpload.jsx` menyediakan pratinjau saran, penerapan judul atau empat isian, urungkan, dan pemeriksaan duplikasi. Saran menggunakan aturan teks tanpa menjalankan ulang Whisper. |
+| 19 | `22a179c` | `editorCommands.js` membaca perintah di peramban. `CommandEditor.jsx` menampilkan usulan dan `VerticalEditor.jsx` memakai rute pratinjau yang sama dengan kontrol manual. Perubahan berlaku per klip dengan satu langkah urungkan. |
 
 ## Transkripsi dan eksperimen
 
@@ -221,12 +222,16 @@ Pada satu putaran sintetis `testsrc2` 640 × 360, 30 fps, awal 0,5 detik dengan 
 
 Untuk mengukur biaya penyusunan teks, panggil `upload_prep.prepare` tanpa draf tersimpan pada SRT sintetis dengan enam kalimat berulang dalam 30 takarir berdurasi dua detik. Setelah lima pemanasan, 100 panggilan menghasilkan median 12,08 ms, persentil ke-95 sebesar 23,42 ms dan rata-rata 13,44 ms waktu CPU per panggilan. Pengukuran terpisah dengan `tracemalloc` mencatat puncak alokasi Python tambahan 26,92 KiB. Pengukuran ini hanya mencakup fungsi penyusunan draf. Waktu pemuatan video dan memori keseluruhan proses perlu diukur terpisah.
 
+**Uji AI Editor pada 19 Desember 2026.** Sebanyak 328 tes backend, 19 tes frontend, ESLint dan build Vite lulus. Chrome pada lebar 1366 dan 390 piksel memeriksa perintah gabungan, gambar JPEG, cuplikan 720 × 1280 selama empat detik pada klip lokal, penerapan dan urungkan. Data untuk antrean yang dicegat sama dengan pengaturan cuplikan. Uji simulasi antrean aktif memastikan perintah tetap bisa disusun tanpa meminta pratinjau. Jika RAM di bawah batas cadangan, pilih satu bingkai atau tunggu hingga RAM tersedia.
+
+Uji FFmpeg terpisah memakai sumber sintetis abu-abu dengan kotak putih, 360 × 640 pada 30 fps selama enam detik. Perintah zoom 20% detik 2–4, subtitle Edukasi kuning di bawah, transisi hitam 0,5 detik dan musik Santai 20% menghasilkan MP4 penuh 180 bingkai serta cuplikan 120 bingkai dari detik pertama. Pemeriksaan mencakup lebar kotak, warna teks, pudar di kedua ujung hasil penuh, keberadaan audio dan isi SRT. Penilaian kualitas campuran pada percakapan nyata masih terbuka.
+
 Dari akar repositori pada Git Bash, jalankan pemeriksaan berikut. Setiap baris memakai subshell independen.
 
 ```bash
 (cd backend && source .venv312/Scripts/activate && python -m pip check)
 (cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python -m unittest discover -s tests)
-(cd frontend && node --test tests/batchPlan.test.mjs tests/focusPoints.test.mjs tests/momentRatings.test.mjs tests/subtitleTemplates.test.mjs tests/uploadCopy.test.mjs && npm run lint && npm run build)
+(cd frontend && node --test tests/batchPlan.test.mjs tests/editorCommands.test.mjs tests/focusPoints.test.mjs tests/momentRatings.test.mjs tests/subtitleTemplates.test.mjs tests/uploadCopy.test.mjs && npm run lint && npm run build)
 git diff --check
 ```
 
