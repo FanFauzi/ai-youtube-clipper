@@ -218,6 +218,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
             <select value={settings.max_resolution} onChange={e => change({ max_resolution: Number(e.target.value) })}>
               <option value="720">Standar · maks. 720p</option>
               <option value="480">Hemat data · maks. 480p</option>
+              <option value="1080">Detail tinggi · maks. 1080p</option>
             </select>
           </label>}
           <label>Tata letak
@@ -234,13 +235,16 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
             return { id, label: timestamp(clip.start) + ' – ' + timestamp(clip.end) }
           })} captions={settings} {...batch} change={fields => setBatch(old => ({ ...old, ...fields }))} />
         </fieldset>
+        {!reuse && settings.max_resolution === 1080 && <p>Unduhan dapat lebih lama. Jika 1080p tidak tersedia atau melebihi batas ukuran, aplikasi mencari versi lebih kecil.</p>}
+        {!reuse && batch.resolution === 1080 && settings.max_resolution < 1080 &&
+          <p>Unduhan dibatasi hingga {settings.max_resolution}p. Pilih maksimal 1080p di Unduhan untuk mencari sumber yang lebih tajam.</p>}
         {!reuse && settings.max_resolution === 480 && <p>Unduhan lebih kecil dapat mengurangi ketajaman wajah dan teks saat dipotong vertikal.</p>}
         {settings.layout === 'split' && <p>Cocok untuk dua orang dalam satu bingkai lebar. Sisi kiri di atas, sisi kanan di bawah.</p>}
         <div className="form-footer">
           <p>{reuse ? 'Video disalin dari proyek lama dengan kualitas yang sama.' : 'Video lengkap diunduh satu kali untuk render.'} Takarir dipakai tanpa Whisper. Tidak ada publikasi otomatis.</p>
           <button type="button" disabled={!ids.length || saving}
             onClick={() => onImport({ ticket: data.ticket, ids, ...settings, reuse_project: reuse ? data.local.id : null,
-              render_plan: renderPlan(ids, batch.overrides, batch.economy) })}>
+              render_plan: renderPlan(ids, batch.overrides, batch.economy, batch.resolution) })}>
             {saving ? 'Menyimpan…' : 'Impor & render ' + ids.length + ' klip' +
               (data.clips[0].fixed_seconds ? ' × ' + data.clips[0].fixed_seconds + ' dtk' : '')}
           </button>

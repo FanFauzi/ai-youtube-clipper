@@ -11,6 +11,7 @@ MAX_RENDER = 10
 class Plan(BaseModel):
     model_config = ConfigDict(extra="forbid")
     economy: bool = Field(default=False, strict=True)
+    resolution: vertical.Resolution = 720
     templates: list[subtitles.Options | None] = Field(default_factory=list, max_length=MAX_RENDER)
 
     def check_count(self, count):
@@ -21,6 +22,6 @@ class Plan(BaseModel):
         # Rank is the initial selection order, independent of post-render quality.
         override = self.templates[rank - 1] if rank <= len(self.templates) else None
         captions = override or default or subtitles.Options()
-        settings = vertical.Settings(layout=layout, **captions.model_dump())
+        settings = vertical.Settings(layout=layout, resolution=self.resolution, **captions.model_dump())
         return dict(settings=settings.model_dump(), economy=self.economy,
                     custom_template=override is not None)

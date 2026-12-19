@@ -325,7 +325,9 @@ def worker(factory):
 
 def unit_cost(item, history, count):
     # Seconds of processing per second of source media, split by mode and threads.
+    resolution = item.options.get("settings", {}).get("resolution", 720)
     samples = [row for row in history if row.kind == item.kind and row.threads == count
+               and row.options.get("settings", {}).get("resolution", 720) == resolution
                and row.options.get("mode") == item.options.get("mode")
                and row.options.get("settings", {}).get("compact") == item.options.get("settings", {}).get("compact")
                and row.state == "done" and row.started and row.finished
@@ -333,7 +335,8 @@ def unit_cost(item, history, count):
     if samples:
         return (sum(r.finished - r.started for r in samples) /
                 sum(r.seconds * (1 - r.start_fraction) for r in samples))
-    default = {"select": .25, "focus": 5, "render": 1, "transcribe": 4 if item.options.get("mode") == "dual" else 2}
+    default = {"select": .25, "focus": 5, "render": (resolution / 720) ** 2,
+               "transcribe": 4 if item.options.get("mode") == "dual" else 2}
     return default[item.kind] * 2 / count
 
 
@@ -379,6 +382,7 @@ def snapshot(db):
         rows.append(dict(id=item.id, project_id=item.project_id, title=project.title,
                          kind=item.kind, state=item.state, eta_seconds=eta, threads=item.threads,
                          economy=bool(item.options.get("economy")),
+                         resolution=item.options.get("settings", {}).get("resolution", 720) if item.kind == "render" else None,
                          custom_template=bool(item.options.get("custom_template")),
                          requested=item.options.get("requested"),
                          progress=item.options.get("progress") if item.kind == "import" else None,

@@ -8,9 +8,11 @@ export function isYouTube(value) {
   }
 }
 
-export function automaticSettings({ count, layout, refine, captions, overrides, economy }) {
+export function automaticSettings({ count, layout, refine, captions, overrides, economy, resolution }) {
   const settings = { count, layout, refine, captions }
-  if (economy !== undefined || overrides) settings.render_plan = renderPlan(ranks(count), overrides, economy)
+  if (economy !== undefined || overrides || resolution) {
+    settings.render_plan = renderPlan(ranks(count), overrides, economy, resolution)
+  }
   return settings
 }
 

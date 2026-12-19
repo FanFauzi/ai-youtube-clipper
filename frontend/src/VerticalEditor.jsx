@@ -3,6 +3,8 @@ import axios from 'axios'
 import ClipQuality from './ClipQuality'
 import PrepareUpload from './PrepareUpload'
 import SubtitleOptions from './SubtitleOptions'
+import OutputResolution from './OutputResolution'
+import { focusAt, maxPoints, setFocus } from './focusPoints'
 import { defaults } from './subtitleTemplates'
 
 const modes = {
@@ -17,7 +19,7 @@ const modes = {
 
 const initial = {
   layout: 'portrait', auto: true, x: 0.5, y: 0.5, zoom: 1,
-  full_game: true, game_x: 0.5, burn: true, compact: false, ...defaults,
+  full_game: true, game_x: 0.5, burn: true, compact: false, resolution: 720, focus_points: [], ...defaults,
 }
 
 function Slider({ name, value, onChange, min = 0, max = 1, step = 0.01, unit = '%' }) {
@@ -45,6 +47,10 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
   const split = settings.layout === 'split'
   const screen = settings.layout === 'screen'
   const current = preview && preview.settings === settings && at === preview.at
+  const points = settings.focus_points
+  const position = focusAt(points, at, settings)
+  const marked = points.some(point => point.at === at)
+  const full = points.length >= maxPoints && !marked
 
   const job = jobs?.find(item => item.id === render?.id)
   const downloading = job?.download && `${queueUrl}/${job.id}/video`
@@ -65,6 +71,11 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
     }
   }
 
+  function move(fields) {
+    if (!points.length) return change(fields)
+    change({ focus_points: setFocus(points, at, { ...position, ...fields }) })
+  }
+
   async function processVideo(action) {
     const exporting = action === 'render'
     request.current = new AbortController()
@@ -72,7 +83,8 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
     onProcessing(action)
     setError('')
     try {
-      const { data } = await axios.post(`${url}/${exporting ? 'queue' : action}`, settings, {
+      const payload = settings.auto ? { ...settings, focus_points: [] } : settings
+      const { data } = await axios.post(`${url}/${exporting ? 'queue' : action}`, payload, {
         signal: request.current.signal,
         params: { revision, at: exporting ? undefined : at },
       })
@@ -110,10 +122,12 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
               {preview ? <img alt={`Pratinjau vertikal pada detik ${preview.at}`}
                 src={`data:image/jpeg;base64,${preview.image}`} /> : '9:16'}
             </div>
-            {preview && <p>{current ? modes[preview.kind] : 'Pengaturan berubah. Perbarui pratinjau.'}</p>}
+            {preview && <p>{current ? (preview.kind === 'manual' && points.length > 1
+              ? 'Mengikuti titik fokus manual' : modes[preview.kind]) : 'Pengaturan berubah. Perbarui pratinjau.'}</p>}
           </div>
           <fieldset disabled={blocked}>
-            <legend>Tata letak · 720 × 1280</legend>
+            <legend>Tata letak · 9:16</legend>
+            <OutputResolution resolution={settings.resolution} change={change} />
             <div className="crop-modes">
               <button aria-pressed={settings.layout === 'portrait'} onClick={() => change({ layout: 'portrait', auto: true })}>Vertikal</button>
               <button aria-pressed={screen} onClick={() => change({ layout: 'screen', auto: true })}>Layar utuh</button>
@@ -125,9 +139,29 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
               split ? <p>Untuk dua pembicara dalam satu gambar lebar. Potongan kiri di atas, kanan di bawah.</p> :
               <label><input type="checkbox" checked={settings.auto} onChange={e => focus(e.target.checked)} />
                 {gaming ? 'Cari wajah untuk panel kamera' : 'Ikuti wajah atau gerakan'}</label>}
+            <Slider name="Waktu pratinjau" value={at} max={Math.floor((clip.end - clip.start - .1) * 10) / 10}
+              step={0.1} unit=" dtk" onChange={setAt} />
             {!settings.auto && <>
-              <Slider name="Posisi horizontal" value={settings.x} onChange={x => change({ x })} />
-              <Slider name="Posisi vertikal" value={settings.y} onChange={y => change({ y })} />
+              <fieldset disabled={full}>
+                <Slider name="Posisi horizontal" value={position.x} onChange={x => move({ x })} />
+                <Slider name="Posisi vertikal" value={position.y} onChange={y => move({ y })} />
+              </fieldset>
+              <div className="focus-timeline">
+                <strong>Titik fokus · {points.length}/{maxPoints}</strong>
+                <p>{full ? 'Pilih titik yang sudah ada atau hapus satu titik untuk mengatur posisi baru.'
+                  : points.length ? 'Geser waktu lalu atur posisi untuk menyimpan titik berikutnya. Kamera bergerak di antara titik.'
+                  : 'Atur posisi tetap atau tandai posisi pertama untuk mengikuti perpindahan subjek.'}</p>
+                <div className="crop-modes">
+                  {points.map(point => <button type="button" key={point.at} aria-pressed={point.at === at}
+                    onClick={() => setAt(point.at)}>{point.at.toFixed(1)} dtk</button>)}
+                </div>
+                {marked ? <button type="button" onClick={() => change({
+                  ...position, focus_points: points.filter(p => p.at !== at),
+                })}>Hapus titik ini</button> :
+                  <button type="button" disabled={full} onClick={() => change({
+                    focus_points: setFocus(points, at, position),
+                  })}>Tandai posisi pada {at.toFixed(1)} dtk</button>}
+              </div>
               <Slider name="Perbesaran" min={1} max={8} step={0.01} value={settings.zoom} unit="×"
                 onChange={zoom => change({ zoom })} />
             </>}
@@ -142,8 +176,6 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
             <SubtitleOptions settings={settings} change={change} />
             <label><input type="checkbox" checked={settings.compact}
               onChange={e => change({ compact: e.target.checked })} />Utamakan MP4 lebih kecil (render lebih lama)</label>
-            <Slider name="Waktu pratinjau" value={at} max={Math.floor((clip.end - clip.start - .1) * 10) / 10}
-              step={0.1} unit=" dtk" onChange={setAt} />
             <div className="crop-actions">
               <button onClick={() => processVideo('preview')}>Perbarui pratinjau</button>
               <button className="highlight-save" onClick={() => processVideo('render')}>Antrekan render MP4</button>

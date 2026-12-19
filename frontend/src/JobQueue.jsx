@@ -74,7 +74,7 @@ export default function JobQueue({ url, data, reload, videos, automation }) {
     return <li key={job.id} className={`work-row work-${job.state}`}>
       <span className="work-index">{waiting || job.state === 'running' ? index + 1 : `#${job.id}`}</span>
       <div className="work-name"><strong>{job.title}</strong>
-        <span>{titles[job.kind]} {job.clip_id && `· ${job.export_clip_id || job.clip_id}`} · {states[job.state]} {job.threads && `· ${job.threads} thread`}</span>
+        <span>{titles[job.kind]} {job.resolution && `${job.resolution}p `}{job.clip_id && `· ${job.export_clip_id || job.clip_id}`} · {states[job.state]} {job.threads && `· ${job.threads} thread`}</span>
         {job.automatic && <span>Klip otomatis · {job.found ?? job.automatic.count} klip · {job.automatic.layout === 'gaming' ? 'Gaming' : 'Vertikal'}</span>}
         {job.potential && <span>Klip {job.rank} · Potensi viral {job.potential.score}/100</span>}
         {job.economy && <span>Mode hemat · 1 thread render</span>}

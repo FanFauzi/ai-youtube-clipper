@@ -68,6 +68,11 @@ class URLTests(TestCase):
         audio = dict(ext="m4a", protocol="https", vcodec="none", filesize=10)
         small = dict(ext="mp4", protocol="https", vcodec="avc1.42", acodec="none", filesize=40, height=360)
         short = dict(small, width=720, height=1280, filesize=65)
+        hd = dict(short, width=1080, height=1920, filesize=85)
+        self.assertEqual(links.youtube_tracks([audio, short, hd])[0], [short, audio])
+        self.assertEqual(links.youtube_tracks([audio, short, hd], 1080)[0], [hd, audio])
+        with patch("video_service.MAX_VIDEO_BYTES", 90):
+            self.assertEqual(links.youtube_tracks([audio, short, hd], 1080)[0], [short, audio])
         for cap, selected in [(75, short), (70, small)]:
             with patch("video_service.MAX_VIDEO_BYTES", cap):
                 tracks, total = links.youtube_tracks([audio, small, short, dict(short, protocol="m3u8")])

@@ -585,6 +585,7 @@ def queue_render(project_id: str, clip_id: str, revision: str, settings: vertica
                  .where(WorkItem.state.in_(queue.ACTIVE))):
         raise HTTPException(409, "Tunggu pemilihan klip otomatis selesai.")
     _, _, clip = saved_highlight(db, project_id, clip_id, revision)
+    settings.check_duration(clip)
     options = dict(clip_id=clip_id, revision=revision, settings=settings.model_dump())
     active = select(WorkItem).filter_by(project_id=project_id, kind="render").where(
         WorkItem.state.in_(queue.ACTIVE))

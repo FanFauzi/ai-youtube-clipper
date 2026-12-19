@@ -108,6 +108,25 @@ class QueueTests(ProjectTestCase):
         jobs.available_mb.return_value = 1024
         self.assertEqual(self.rows()[0]["eta_seconds"], 45)
 
+    def test_render_eta_separates_resolutions_and_manual_points_are_checked_before_queue(self):
+        url = self.base + "demo/highlights/1000-31000/vertical/queue?revision=rev"
+        with patch.object(main, "saved_highlight", return_value=(str(self.video), {}, dict(start=1, end=31))):
+            payload = dict(auto=False, resolution=1080, focus_points=[dict(at=30, x=.6, y=.5)])
+            self.assertEqual(self.client.post(url, json=payload).status_code, 422)
+            self.assertFalse(self.rows())
+            payload["focus_points"][0]["at"] = 15
+            self.assertEqual(self.client.post(url, json=payload).status_code, 202)
+            self.assertEqual(self.client.post(url, json=dict(payload, resolution=720)).status_code, 202)
+        with self.session.begin() as db:
+            db.add(WorkItem(project_id="next", kind="render", options={"settings": {"compact": False}},
+                            state="done", threads=2, seconds=20, started=10, finished=20))
+        jobs.available_mb.return_value = 1024
+        hd, standard = self.rows()[:2]
+        self.assertEqual((hd["resolution"], standard["resolution"]), (1080, 720))
+        # ETA rounds cumulative time, so compare each total before taking differences.
+        self.assertEqual(hd["eta_seconds"], round(30 * 2.25))
+        self.assertEqual(standard["eta_seconds"], round(30 * 2.25 + 15))
+
     def test_queue_render_uses_destination_and_keeps_output_after_refresh(self):
         url = self.base + "demo/highlights/1000-31000/vertical/queue?revision=rev"
         clip = dict(start=1, end=31)

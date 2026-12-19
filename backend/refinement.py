@@ -139,7 +139,8 @@ def track_face(video, clip, settings, original):
         points.append((cx, min(1, cy + (.05 if settings.layout == "portrait" else -.08)*fh/h)))
     if len(zooms) < max(2, .25*len(points)):
         return None
-    return vertical.Camera("face", vertical._smooth(points), max(1, min(8, median(zooms))))
+    return vertical.Camera("face", vertical._smooth(points, original.cuts),
+                           max(1, min(8, median(zooms))), original.cuts)
 
 
 def better(before, after):

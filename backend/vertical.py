@@ -1,5 +1,6 @@
 """Local 9:16 camera planning, frame preview and hard-subtitled MP4 rendering."""
 
+from bisect import bisect_right
 from functools import lru_cache
 from pathlib import Path
 import re
@@ -10,10 +11,20 @@ from tempfile import TemporaryDirectory
 from typing import Literal, NamedTuple
 
 from fastapi import HTTPException
-from pydantic import ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 import subtitles
 from worker_limits import threads
+
+
+Resolution = Literal[720, 1080]
+
+
+class FocusPoint(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    at: float = Field(ge=0, le=60)
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
 
 
 class Settings(subtitles.Options):
@@ -27,18 +38,42 @@ class Settings(subtitles.Options):
     game_x: float = Field(default=.5, ge=0, le=1)
     burn: bool = True
     compact: bool = False
+    resolution: Resolution = 720
+    focus_points: list[FocusPoint] = Field(default_factory=list, max_length=12)
+
+    @property
+    def height(self):
+        return self.resolution * 16 // 9
+
+    @model_validator(mode="after")
+    def validate_focus(self):
+        if self.focus_points and (self.auto or self.layout not in ("portrait", "gaming")):
+            raise ValueError("Titik fokus memerlukan kamera manual Vertikal atau Gaming.")
+        if any(b.at - a.at < .09999 for a, b in zip(self.focus_points, self.focus_points[1:])):
+            raise ValueError("Urutkan titik fokus dengan jarak minimal 0,1 detik.")
+        return self
+
+    def check_duration(self, clip):
+        if self.focus_points and self.focus_points[-1].at >= round(clip["end"] - clip["start"], 3):
+            raise HTTPException(422, "Titik fokus berada di luar klip.")
 
 
 class Camera(NamedTuple):
     kind: str
     positions: tuple[tuple[float, float], ...]
     zoom: float
+    cuts: tuple[int, ...] = ()
+    times: tuple[float, ...] = ()
 
     def at(self, seconds):
-        t = min(len(self.positions) - 1, max(0, seconds - .5))
-        i = int(t)
-        a, b = self.positions[i], self.positions[min(i + 1, len(self.positions) - 1)]
-        return [round(x + (y - x) * (t - i), 3) for x, y in zip(a, b)]
+        times = self.times or tuple(i + .5 for i in range(len(self.positions)))
+        i = max(0, bisect_right(times, seconds) - 1)
+        j = min(i + 1, len(times) - 1)
+        if j in self.cuts:
+            fraction = float(seconds >= j)
+        else:
+            fraction = max(0, seconds - times[i]) / (times[j] - times[i]) if j != i else 0
+        return [round(x + (y - x) * fraction, 3) for x, y in zip(self.positions[i], self.positions[j])]
 
 
 def _run(args, *, cwd=None, timeout=90):
@@ -99,16 +134,29 @@ def _subject(frame, previous):
     return (m["m10"] / m["m00"] / w, m["m01"] / m["m00"] / h), gray
 
 
-def _smooth(points):
+def _smooth(points, cuts=()):
     """Hold missing detections and reject single-frame spikes before interpolation."""
-    held = next(p for p in points if p is not None)
+    if cuts:
+        bounds = (0, *cuts, len(points))
+        return tuple(p for a, b in zip(bounds, bounds[1:]) for p in _smooth(points[a:b]))
+    if not any(points):
+        return ((.5, .5),) * len(points)
+    # Reject an isolated jump before holding the last position through a gap.
+    # Otherwise one false detection followed by missing frames becomes a long pan.
+    observed = [i for i, point in enumerate(points) if point is not None]
+    held = points[observed[0]]
+    rejected = set()
+    for a, b, c in zip(observed, observed[1:], observed[2:]):
+        if c - a <= 4 and abs(points[a][0] - points[c][0]) < .08 and abs(points[b][0] - points[a][0]) > .25:
+            rejected.add(b)
     filled = []
-    for point in points:
-        held = point or held
+    for i, point in enumerate(points):
+        if point and i not in rejected:
+            held = point
         filled.append(held)
     result = []
     for i in range(len(filled)):
-        window = filled[max(i - 1, 0):i + 2]
+        window = (filled[max(0, i - 1)], filled[i], filled[min(i + 1, len(filled) - 1)])
         target = tuple(median(axis) for axis in zip(*window))
         if result:
             target = tuple(old if abs(new - old) < .015 else old + .7 * (new - old)
@@ -131,9 +179,16 @@ def analyze(path, revision, start, duration):
     # Each array is a view into the same PGM buffer. Defer motion and contrast
     # analysis until face tracking has actually failed.
     frames = list(_frames(path, start, duration))
-    faces, sizes = [], []
+    faces, sizes, cuts = [], [], []
     last = None
-    for frame in frames:
+    for index, frame in enumerate(frames):
+        # Compare small samples already decoded for tracking. A scene change
+        # releases the previous face and stops interpolation across the cut.
+        if index:
+            diff = cv2.absdiff(frame[::4, ::4], frames[index - 1][::4, ::4])
+            if (diff > 32).mean() > .55:
+                cuts.append(index)
+                last = None
         h, w = frame.shape
         boxes = detector.detectMultiScale(cv2.equalizeHist(frame), scaleFactor=1.12,
                                           minNeighbors=5, minSize=(24, 24))
@@ -151,13 +206,13 @@ def analyze(path, revision, start, duration):
         else:
             faces.append(None)
     if len(sizes) >= max(2, len(faces) * .15):
-        return Camera("face", _smooth(faces), max(1, min(8, 1 / median(sizes))))
+        return Camera("face", _smooth(faces, cuts), max(1, min(8, 1 / median(sizes))), tuple(cuts))
     subjects, previous = [], None
-    for frame in frames:
-        subject, previous = _subject(frame, previous)
+    for index, frame in enumerate(frames):
+        subject, previous = _subject(frame, None if index in cuts else previous)
         subjects.append(subject)
     if any(subjects):
-        return Camera("activity", _smooth(subjects), 1)
+        return Camera("activity", _smooth(subjects, cuts), 1, tuple(cuts))
     return Camera("center", ((.5, .5),), 1)
 
 
@@ -167,65 +222,78 @@ def camera_for(path, revision, clip, settings):
     if settings.layout == "split":
         return Camera("split", ((.25, .5),), 1)
     if not settings.auto:
+        if settings.focus_points:
+            points = settings.focus_points
+            return Camera("manual", tuple((p.x, p.y) for p in points), settings.zoom,
+                          times=tuple(p.at for p in points))
         return Camera("manual", ((settings.x, settings.y),), settings.zoom)
     camera = analyze(path, revision, clip["start"], clip["end"] - clip["start"])
     if settings.layout == "gaming":
         if camera.kind == "face":
             # A frontal face box excludes the hairline. Leave room above the eyes.
             headroom = .09 / camera.zoom
-            return Camera("face", tuple((x, max(0, y - headroom)) for x, y in camera.positions),
-                          camera.zoom)
+            return camera._replace(positions=tuple((x, max(0, y - headroom)) for x, y in camera.positions))
         return Camera("corner", ((.15, .15),), 3.5)
     return camera._replace(zoom=1)
 
 
-def _axis(values):
+def _axis(values, camera):
     # Samples are centered on one-second bins. Piecewise linear, constant beyond the ends.
     expression = f"{values[0]:.5f}"
     for i, (a, b) in enumerate(zip(values, values[1:])):
         if abs(b - a) > .00001:
-            expression += f"{b - a:+.5f}*clip(t-{i + .5},0,1)"
+            if i + 1 in camera.cuts:
+                weight = f"gte(t,{i + 1})"
+            elif camera.times:
+                start, end = camera.times[i:i + 2]
+                weight = f"clip((t-{start:.6f})/{end - start:.6f},0,1)"
+            else:
+                weight = f"clip(t-{i + .5},0,1)"
+            expression += f"{b - a:+.6f}*{weight}"
     return expression
 
 
-def _crop(camera, height, *, divisor=1):
-    x, y = (_axis(values) for values in zip(*camera.positions))
-    ratio = 720 / height
+def _crop(camera, width, height):
+    x, y = (_axis(values, camera) for values in zip(*camera.positions))
+    ratio = width / height
     return (f"crop=w='max(2,trunc(min(iw,ih*{ratio})/{camera.zoom}/2)*2)':"
             f"h='max(2,trunc(min(ih,iw/{ratio})/{camera.zoom}/2)*2)':"
             f"x='clip(iw*({x})-ow/2,0,iw-ow)':y='clip(ih*({y})-oh/2,0,ih-oh)',"
-            f"scale={720 // divisor}:{height // divisor},setsar=1")
+            f"scale={width}:{height},setsar=1")
+
+
+def _fit(camera, width, height, blur):
+    # Keep the blurred layer small even for 1080p. Scale the foreground directly from source.
+    return ("split[bg][fg];[bg]" + _crop(camera, width // 4, height // 4)
+            + f",boxblur={blur}:2,scale={width}:{height}:flags=bilinear[blur];"
+            f"[fg]scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1[full];"
+            "[blur][full]overlay=(W-w)/2:(H-h)/2")
 
 
 def _graph(settings, camera, offset, duration=None):
     # Use clip time for both a single preview frame and the full render.
     filters = (f"[0:v:0]fps=30:start_time=0,setpts=PTS+{offset}/TB,"
                "scale='max(2,trunc(iw*sar/2)*2)':ih,setsar=1,format=yuv420p,")
+    width, height = settings.resolution, settings.height
     if settings.layout == "portrait":
-        filters += _crop(camera, 1280)
+        filters += _crop(camera, width, height)
     elif settings.layout == "screen":
-        filters += ("split[bg][fg];[bg]" + _crop(camera, 1280, divisor=4)
-                    + ",boxblur=6:2,scale=720:1280:flags=bilinear[blur];"
-                    "[fg]scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1[full];"
-                    "[blur][full]overlay=(W-w)/2:(H-h)/2")
+        filters += _fit(camera, width, height, 6)
     elif settings.layout == "split":
         right = Camera("split", ((.75, .5),), 1)
-        filters += ("split[left][right];[left]" + _crop(camera, 640) + "[top];[right]"
-                    + _crop(right, 640) + "[bottom];[top][bottom]vstack")
+        filters += ("split[left][right];[left]" + _crop(camera, width, height // 2) + "[top];[right]"
+                    + _crop(right, width, height // 2) + "[bottom];[top][bottom]vstack")
     else:
-        filters += "split[cam][game];[cam]" + _crop(camera, 400) + "[top];"
+        top = height * 5 // 16
+        filters += "split[cam][game];[cam]" + _crop(camera, width, top) + "[top];"
         game = Camera("game", ((settings.game_x, .5),), 1)
         if settings.full_game:
-            # Only the background is blurred. Scale radius and image by the same factor.
-            filters += ("[game]split[bg][fg];[bg]" + _crop(game, 880, divisor=4)
-                        + ",boxblur=5:2,scale=720:880:flags=bilinear[blur];"
-                        "[fg]scale=720:880:force_original_aspect_ratio=decrease:"
-                        "force_divisible_by=2,setsar=1[full];[blur][full]overlay=(W-w)/2:(H-h)/2")
+            filters += "[game]" + _fit(game, width, height - top, 5)
         else:
-            filters += "[game]" + _crop(game, 880)
+            filters += "[game]" + _crop(game, width, height - top)
         filters += "[bottom];[top][bottom]vstack"
     if settings.progress_bar and duration:
-        filters += (f"[base];color=c=0xd7f36a:s=720x8:r=30:d={duration + 1}[bar];"
+        filters += (f"[base];color=c=0xd7f36a:s={width}x{width // 90}:r=30:d={duration + 1}[bar];"
                     f"[base][bar]overlay=x='-w+w*clip(t/{duration},0,1)':y=H-h:shortest=1")
     if settings.burn and (settings.style != "clean" or settings.subtitle):
         filters += ",ass=captions.ass"
@@ -240,6 +308,7 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, destin
     """Render to disk for queued jobs, or return bytes for synchronous callers."""
     path = str(Path(path).resolve())
     duration = round(clip["end"] - clip["start"], 3)
+    settings.check_duration(clip)
     preview = preview_at is not None
     offset = preview_at if preview else 0
     if not 0 <= offset < duration:
@@ -275,7 +344,8 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, destin
                 args += ["-af", f"volume={gain_db:.1f}dB,alimiter=limit=0.90:level=false:latency=1"]
             args += ["-map", "0:a:0?", "-map_metadata", "-1", "-c:v", "libx264", "-threads", str(threads.get()),
                      "-preset", "veryfast" if settings.compact else "superfast", "-crf", "21",
-                     "-maxrate", "4M", "-bufsize", "8M",
+                     "-maxrate", "8M" if settings.resolution == 1080 else "4M",
+                     "-bufsize", "16M" if settings.resolution == 1080 else "8M",
                      "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ac", "2",
                      "-movflags", "+faststart", "-t", str(duration)]
             if destination is not None:

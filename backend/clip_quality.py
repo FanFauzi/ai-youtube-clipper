@@ -211,7 +211,7 @@ def faces(path, gaming, camera):
 
     cv2.setNumThreads(threads.get())
     width, height = 288, 160 if gaming else 512
-    crop = "crop=720:400:0:0," if gaming else ""
+    crop = "crop=iw:ih*5/16:0:0," if gaming else ""
     raw = vertical._run(["-i", str(path), "-an", "-t", "61", "-vf", f"fps=1/2,{crop}scale={width}:{height}",
                          "-pix_fmt", "bgr24", "-f", "rawvideo", "pipe:1"])
     if not raw:
@@ -253,9 +253,10 @@ def inspect(path, clip, segments, cues, settings, camera):
         audio = next(iter(container.streams.audio), None)
         duration = clip["end"] - clip["start"]
         errors = []
-        if (not video or (video.width, video.height) != (720, 1280) or video.codec_context.name != "h264"
+        if (not video or (video.width, video.height) != (settings.resolution, settings.height)
+                or video.codec_context.name != "h264"
                 or not video.average_rate or abs(float(video.average_rate)-30) > .1):
-            errors.append("Periksa format video 720 × 1280 H.264 30 fps.")
+            errors.append(f"Periksa format video {settings.resolution} × {settings.height} H.264 30 fps.")
         if not audio or audio.codec_context.name != "aac":
             errors.append("Audio AAC tidak tersedia.")
         for stream in (video, audio):

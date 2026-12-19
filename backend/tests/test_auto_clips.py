@@ -284,11 +284,12 @@ class AutomaticClipTests(ProjectTestCase):
         for count in (1, 5, 10):
             self.render.reset_mock()
             config = dict(count=count, refine=False, captions=dict(style="pop"),
-                          render_plan=dict(economy=True, templates=[None] * (count-1) +
+                          render_plan=dict(economy=True, resolution=1080, templates=[None] * (count-1) +
                                            [dict(style="karaoke", subtitle=dict(font="Georgia"))]))
             batch = self.client.post(self.auto, json=config).raise_for_status().json()["id"]
             jobs = [j for j in self.jobs("render") if j["batch"] == batch]
             self.assertEqual([j["rank"] for j in jobs], list(range(1, count+1)))
+            self.assertTrue(all(j["resolution"] == 1080 for j in jobs))
             self.assertEqual(self.render.call_count, count)
             self.assertTrue(all(j["state"] == "done" and j["threads"] == 1 for j in jobs))
             for number, call in enumerate(self.render.call_args_list, 1):

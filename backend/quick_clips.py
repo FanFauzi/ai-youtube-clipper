@@ -56,7 +56,7 @@ class Choice(subtitles.Options):
     ticket: str = Field(max_length=64)
     ids: list[str] = Field(min_length=1, max_length=MAX_RENDER)
     layout: Literal["portrait", "gaming", "split", "screen"] = "portrait"
-    max_resolution: Literal[480, 720] = 720
+    max_resolution: Literal[480, 720, 1080] = 720
     reuse_project: str | None = Field(None, max_length=36)
     render_plan: batch_render.Plan | None = None
 

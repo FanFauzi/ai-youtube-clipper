@@ -55,7 +55,8 @@ export function AutoSettings({ config, onChange }) {
       <SubtitleOptions settings={captions} change={fields => update({ captions: { ...captions, ...fields } })} />
     </details>
     <BatchOptions automatic items={ranks(config.count).map(id => ({ id }))}
-      captions={captions} overrides={config.overrides} economy={config.economy} change={update} />
+      captions={captions} overrides={config.overrides} economy={config.economy}
+      resolution={config.resolution} change={update} />
   </section>
 }
 
@@ -74,7 +75,7 @@ function ClipCard({ job, url, reload }) {
     {job.best && <span className="quality-best">{job.quality.status === 'ready'
       ? 'Rekomendasi terbaik' : 'Prioritas tinjauan'}</span>}
     <div className="auto-clip-top">
-      <strong>Klip {job.rank}</strong>
+      <strong>Klip {job.rank} · {job.resolution ?? 720}p</strong>
       <span>{timestamp(job.start)} – {timestamp(job.end)}</span>
       <span>{Math.round(job.end - job.start)} dtk</span>
     </div>

@@ -9,7 +9,14 @@ test('quick overrides follow interval IDs through reselection and reordering', (
   const overrides = { [b]: gaming }
   assert.deepEqual(renderPlan([a, b, c], overrides).templates, [null, gaming])
   assert.deepEqual(renderPlan([c, a], overrides).templates, [])
-  assert.deepEqual(renderPlan([b, a], overrides, false), { economy: false, templates: [gaming] })
+  assert.deepEqual(renderPlan([b, a], overrides, false), { economy: false, templates: [gaming], resolution: 720 })
+})
+
+test('output resolution follows the batch independently of the source download limit', () => {
+  assert.equal(renderPlan(['clip'], {}, true, 1080).resolution, 1080)
+  const automatic = linkSettings({ count: 5, resolution: 1080, enabled: true })
+  assert.equal(automatic.render_plan.resolution, 1080)
+  assert.equal(automatic.max_resolution, undefined)
 })
 
 test('automatic overrides use original ranks and skip slots outside the batch', () => {

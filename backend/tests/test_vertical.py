@@ -15,6 +15,38 @@ import vertical as video
 
 
 class CameraTests(unittest.TestCase):
+    def test_manual_timed_focus_is_bounded_and_interpolates(self):
+        points = [dict(at=.5, x=.2, y=.4), dict(at=2.5, x=.8, y=.6)]
+        clip = dict(start=30, end=33)
+        settings = video.Settings(auto=False, focus_points=points, resolution=1080)
+        camera = video.camera_for("unused", "rev", clip, settings)
+        self.assertEqual(camera.at(0), [.2, .4])
+        self.assertEqual(camera.at(1.5), [.5, .5])
+        self.assertEqual(camera.at(2.8), [.8, .6])
+        with self.assertRaises(HTTPException):
+            settings.check_duration(dict(start=30, end=32.5))
+        for fields in (dict(resolution=2160), dict(focus_points=points),
+                       dict(auto=False, focus_points=points[::-1]),
+                       dict(auto=False, focus_points=points, layout="split"),
+                       dict(auto=False, focus_points=[dict(at=0, x=float("nan"), y=.1)])):
+            with self.assertRaises(ValidationError):
+                video.Settings(**fields)
+
+    @patch("vertical._frames")
+    @patch("cv2.CascadeClassifier")
+    def test_new_shot_releases_old_face_without_panning_across_frame(self, detector, frames):
+        self.addCleanup(video.analyze.cache_clear)
+        detector.return_value.empty.return_value = False
+        dark = np.zeros((240, 420), np.uint8)
+        frames.return_value = [dark, dark, dark + 200, dark + 200]
+        left, right = (42, 60, 42, 42), (294, 60, 84, 84)
+        detector.return_value.detectMultiScale.side_effect = [[left], [left], [left, right], [right]]
+        camera = video.analyze("cut", "rev", 0, 4)
+        self.assertEqual(camera.cuts, (2,))
+        self.assertAlmostEqual(camera.at(1.99)[0], .15)
+        self.assertAlmostEqual(camera.at(2)[0], .8)
+        self.assertIn("gte(t,2)", video._graph(video.Settings(), camera, 0))
+
     def test_reject_non_finite_unknown_options_and_injected_filters(self):
         for fields in ({"layout": "gaming;scale"}, {"zoom": .1}, {"x": 1.5}, {"game_x": -1},
                        {"y": float("nan")}, {"filter": "untrusted"}):
@@ -33,6 +65,7 @@ class CameraTests(unittest.TestCase):
     def test_hold_missing_and_suppress_spikes(self):
         center = (.5, .5)
         self.assertEqual(video._smooth([None, center, (.2, .4), center, None]), (center,) * 5)
+        self.assertEqual(video._smooth([center, center, (.9, .4), None, center]), (center,) * 5)
         camera = video.Camera("face", ((.2, .4), (.6, .4)), 1)
         self.assertEqual(camera.at(0), [.2, .4])
         self.assertEqual(camera.at(1), [.4, .4])
@@ -105,6 +138,44 @@ class CameraTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
 class RenderTests(unittest.TestCase):
+    def test_full_hd_layouts_preview_timed_crop_and_quality(self):
+        import clip_quality
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "source.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                            "color=black:s=640x360:r=30:d=3,drawbox=x=465:y=165:w=30:h=30:c=red:t=fill",
+                            "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+                            "-c:v", "libx264", "-c:a", "aac", str(source)], check=True)
+            clip = dict(start=.5, end=2.5)
+            segments = [dict(start=.5, end=2.5, text="Titik fokus kedua")]
+            output = Path(directory) / "test.mp4"
+            for layout in ("gaming", "split", "screen", "portrait"):
+                points = [dict(at=0, x=.25, y=.5), dict(at=1, x=.75, y=.5)] if layout == "portrait" else []
+                settings = video.Settings(auto=False, resolution=1080, layout=layout, focus_points=points,
+                                          progress_bar=True, subtitle=dict(color="#00FF00", position=80))
+                args = (source, "rev", clip, segments, settings)
+                _, jpeg = video.produce(*args, preview_at=1.5)
+                preview = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+                self.assertEqual(preview.shape, (1920, 1080, 3))
+                self.assertGreater(preview[1450:1630, :, 1].max(), 150)
+                self.assertGreater(preview[-6, 300, 1], 180)
+            video.produce(*args, destination=output)
+            report = clip_quality.inspect(output, clip, segments, video.subtitles.cues(segments, clip),
+                                          settings, "manual")
+            self.assertEqual(report["errors"], [])
+            decoder = cv2.VideoCapture(str(output))
+            try:
+                self.assertEqual(decoder.get(cv2.CAP_PROP_FRAME_COUNT), 60)
+                for index in (0, 45):
+                    decoder.set(cv2.CAP_PROP_POS_FRAMES, index)
+                    ok, frame = decoder.read()
+                    self.assertTrue(ok)
+                    self.assertEqual(frame.shape, preview.shape)
+                    self.assertEqual(frame[960, 540, 2] > 160, index == 45)
+                self.assertGreater(preview[960, 540, 2], 160)
+            finally:
+                decoder.release()
+
     def test_template_colors_position_and_preview_match_export(self):
         with TemporaryDirectory() as directory:
             source = Path(directory) / "source.mp4"
