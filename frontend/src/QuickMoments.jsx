@@ -4,6 +4,8 @@ import { linkError, normalizeLink } from './videoLinkUtils'
 import { byRating, readRatings, reasons, updateRating } from './momentRatings'
 import SubtitleOptions from './SubtitleOptions'
 import { defaults } from './subtitleTemplates'
+import BatchOptions from './BatchOptions'
+import { maxBatch, ranks, renderPlan } from './batchPlan'
 import './QuickMoments.css'
 
 function timestamp(seconds) {
@@ -55,6 +57,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [ids, setIds] = useState([])
+  const [batch, setBatch] = useState({ economy: true, overrides: {} })
   const [reuse, setReuse] = useState(false)
   const [playing, setPlaying] = useState(null)
   const [ratings, setRatings] = useState(readRatings)
@@ -79,6 +82,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
     setBusy(true)
     setData(null)
     setPlaying(null)
+    setBatch(old => ({ ...old, overrides: {} }))
     setError('')
     try {
       const start = seconds(fields.get('start')) ?? 0
@@ -117,7 +121,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           <select name="duration" defaultValue="30">{[15, 30, 60].map(n => <option key={n} value={n}>{n} detik</option>)}</select>
         </label>
         <label>Pilih teratas
-          <select name="count" defaultValue="3">{Array.from({ length: 10 }, (_, i) => <option key={i} value={i+1}>{i+1} klip</option>)}</select>
+          <select name="count" defaultValue="3">{ranks(maxBatch).map(n => <option key={n} value={n}>{n} klip</option>)}</select>
         </label>
         <label>Mulai<input name="start" placeholder="00:00" maxLength={8} /></label>
         <label>Sampai<input name="end" placeholder="Akhir" maxLength={8} /></label>
@@ -176,7 +180,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
         <div className="quick-list">
           {data.clips.map((clip, index) => <div key={clip.id} className="quick-item">
             <label><input type="checkbox" checked={ids.includes(clip.id)}
-              disabled={saving || (ids.length >= 10 && !ids.includes(clip.id))}
+              disabled={saving || (ids.length >= maxBatch && !ids.includes(clip.id))}
               onChange={e => setIds(e.target.checked ? [...ids, clip.id] : ids.filter(id => id !== clip.id))} />
               <b>#{index+1} · {clip.potential.score}/100 · {clip.fixed_seconds ?? Number((clip.end - clip.start).toFixed(3))} dtk</b>
               <strong>{clip.intro ? '“' + clip.intro + '”' : clip.title}</strong>
@@ -225,13 +229,18 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
             </select>
           </label>
           <SubtitleOptions settings={settings} change={change} />
+          <BatchOptions items={ids.map(id => {
+            const clip = data.clips.find(c => c.id === id)
+            return { id, label: timestamp(clip.start) + ' – ' + timestamp(clip.end) }
+          })} captions={settings} {...batch} change={fields => setBatch(old => ({ ...old, ...fields }))} />
         </fieldset>
         {!reuse && settings.max_resolution === 480 && <p>Unduhan lebih kecil dapat mengurangi ketajaman wajah dan teks saat dipotong vertikal.</p>}
         {settings.layout === 'split' && <p>Cocok untuk dua orang dalam satu bingkai lebar. Sisi kiri di atas, sisi kanan di bawah.</p>}
         <div className="form-footer">
           <p>{reuse ? 'Video disalin dari proyek lama dengan kualitas yang sama.' : 'Video lengkap diunduh satu kali untuk render.'} Takarir dipakai tanpa Whisper. Tidak ada publikasi otomatis.</p>
           <button type="button" disabled={!ids.length || saving}
-            onClick={() => onImport({ ticket: data.ticket, ids, ...settings, reuse_project: reuse ? data.local.id : null })}>
+            onClick={() => onImport({ ticket: data.ticket, ids, ...settings, reuse_project: reuse ? data.local.id : null,
+              render_plan: renderPlan(ids, batch.overrides, batch.economy) })}>
             {saving ? 'Menyimpan…' : 'Impor & render ' + ids.length + ' klip' +
               (data.clips[0].fixed_seconds ? ' × ' + data.clips[0].fixed_seconds + ' dtk' : '')}
           </button>

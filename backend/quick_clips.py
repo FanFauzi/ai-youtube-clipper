@@ -11,8 +11,9 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
+import batch_render
 import highlights
 import humor_hooks
 import subtitles
@@ -21,7 +22,7 @@ import video_links
 from video_service import MAX_VIDEO_SECONDS
 
 MAX_RESULTS = 30
-MAX_RENDER = 10
+MAX_RENDER = batch_render.MAX_RENDER
 TTL = 900
 _lock = Lock()
 _slots = BoundedSemaphore(2)
@@ -57,6 +58,13 @@ class Choice(subtitles.Options):
     layout: Literal["portrait", "gaming", "split", "screen"] = "portrait"
     max_resolution: Literal[480, 720] = 720
     reuse_project: str | None = Field(None, max_length=36)
+    render_plan: batch_render.Plan | None = None
+
+    @model_validator(mode="after")
+    def validate_plan(self):
+        if self.render_plan:
+            self.render_plan.check_count(len(self.ids))
+        return self
 
 
 def _stamp(parts):
@@ -396,7 +404,6 @@ def schedule(db, project, batch, plan, duration):
     """Persist precisely the previewed intervals and queue only the selected renders."""
     import dialogue_review
     import job_queue
-    import vertical
     from database_models import HighlightSelection, MomentAnalysis
 
     source, choice = plan["source"], plan["choice"]
@@ -420,11 +427,13 @@ def schedule(db, project, batch, plan, duration):
     _, revision = dialogue_review.snapshot(project, media_only=True)
     db.merge(MomentAnalysis(project_id=project.id, revision=revision, channels=[], clips=clips))
     db.merge(HighlightSelection(project_id=project.id, revision=revision, clip_ids=choice["ids"]))
-    settings = vertical.Settings(layout=choice["layout"], style=choice["style"],
-                                 progress_bar=choice["progress_bar"], subtitle=choice.get("subtitle"))
+    defaults = subtitles.Options(style=choice["style"], progress_bar=choice["progress_bar"],
+                                 subtitle=choice.get("subtitle"))
+    render_plan = batch_render.Plan(**(choice.get("render_plan") or {}))
     selected = {c["id"]: c for c in clips}
     for rank, key in enumerate(choice["ids"], 1):
         clip = selected[key]
-        opts = dict(clip_id=key, revision=revision, settings=settings.model_dump(), batch=batch, rank=rank,
+        opts = dict(clip_id=key, revision=revision, batch=batch, rank=rank,
+                    **render_plan.options(rank, choice["layout"], defaults),
                     refine=False, potential=clip["potential"], start=clip["start"], end=clip["end"])
         job_queue.enqueue(db, project, "render", opts, clip["end"] - clip["start"])

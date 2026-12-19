@@ -314,16 +314,20 @@ class QuickFlowTests(ProjectTestCase):
         part = self.client.get(url + "Y7J3vRb-NRU", headers={"Range": "bytes=0-1"})
         self.assertEqual((part.status_code, part.content), (206, b"ol"))
         quick_choice = dict(ticket=result["ticket"], ids=[r["id"] for r in result["clips"]], reuse_project="demo",
+                            render_plan=dict(economy=True, templates=[None, dict(style="clean")]),
                             style="pop", subtitle=dict(font="Impact", size=54, position=34, color="#FF7722"))
         body = dict(source_url=URL, import_video=True, quick=quick_choice)
         with patch("video_service.inspect_video", return_value=(160, 3)), \
                 patch("job_queue.render", side_effect=lambda factory, work_id, pid, opts: opts) as render:
             self.client.post(self.projects, json=body).raise_for_status()
             self.assertEqual(render.call_count, 10)
-            for call in render.call_args_list:
+            for number, call in enumerate(render.call_args_list, 1):
                 settings = call.args[3]["settings"]
-                self.assertEqual(settings["style"], "pop")
-                self.assertEqual(settings["subtitle"]["color"], "#FF7722")
+                self.assertTrue(call.args[3]["economy"])
+                self.assertEqual(call.args[3]["clip_id"], quick_choice["ids"][number-1])
+                self.assertEqual(settings["style"], "clean" if number == 2 else "pop")
+                if number != 2:
+                    self.assertEqual(settings["subtitle"]["color"], "#FF7722")
         self.fetch.assert_not_called()
         src.write_bytes(b"changed")
         self.assertEqual(self.client.get(url + "Y7J3vRb-NRU").status_code, 404)

@@ -87,6 +87,22 @@ def wake():
     _changed.set()
 
 
+def retry_render(db, item_id):
+    # Reuse the same row so a retry cannot create duplicate ranks or export paths.
+    changed = db.execute(update(WorkItem).filter_by(id=item_id, kind="render", state="failed")
+                         .values(state="waiting", started=None, finished=None, error=None, threads=None))
+    if not changed.rowcount:
+        raise HTTPException(409, "Render sudah diantrekan atau selesai.")
+    db.commit()
+    wake()
+
+
+def thread_budget(item, config):
+    if item.kind == "render" and item.options.get("economy"):
+        return 1
+    return config.threads
+
+
 def cancel(db, item_id):
     item = db.get(WorkItem, item_id)
     if not item:
@@ -150,11 +166,12 @@ def claim(factory):
         config = limits(db)
         if available_mb() < config.reserve_mb:
             return None
+        count = thread_budget(row, config)
         changed = db.execute(update(WorkItem).filter_by(id=row.id, state="waiting").values(
-            state="running", started=time.time(), threads=config.threads))
+            state="running", started=time.time(), threads=count))
         if not changed.rowcount:
             return None
-        return row.id, row.project_id, row.kind, row.options, config.threads
+        return row.id, row.project_id, row.kind, row.options, count
 
 
 def render(factory, work_id, project_id, options):
@@ -166,6 +183,13 @@ def render(factory, work_id, project_id, options):
     with _TRANSCRIPTION_LOCK:
         with factory() as db:
             video, data, clip = main.saved_highlight(db, project_id, clip_id, revision)
+        if options.get("batch"):
+            # Release the rest of the transcript before launching FFmpeg. Keep
+            # the possible refinement interval in the original source timeline.
+            extension = options.get("extension") or clip
+            left, right = min(clip["start"], extension["start"]), max(clip["end"], extension["end"])
+            data = dict(duration=data["duration"], segments=[
+                s for s in data["segments"] if s["end"] > left and s["start"] < right])
         path = export_path(video, work_id)
         path.parent.mkdir(exist_ok=True)
         temp = path.with_suffix(".part.mp4")
@@ -320,7 +344,8 @@ def snapshot(db):
     recent = list(db.scalars(select(WorkItem).where(WorkItem.finished.is_not(None))
                              .order_by(WorkItem.finished.desc()).limit(50)))
     # Keep downloads discoverable even after newer transcriptions fill the history.
-    older_exports = db.scalars(select(WorkItem).filter_by(kind="render", state="done")
+    older_exports = db.scalars(select(WorkItem).filter_by(kind="render")
+                               .where(WorkItem.state.in_(("done", "failed", "cancelled")))
                                .where(WorkItem.id.not_in([row.id for row in recent[:10]]))
                                .order_by(WorkItem.finished.desc()))
     # A job may finish between the active and history queries.
@@ -338,7 +363,7 @@ def snapshot(db):
         if item.state in ACTIVE and item.kind == "import":
             cumulative = None
         elif item.state in ACTIVE:
-            rate = unit_cost(item, recent, item.threads or config.threads)
+            rate = unit_cost(item, recent, item.threads or thread_budget(item, config))
             progress = fraction(project) if item.kind == "transcribe" else 0
             elapsed = max(0, now - item.started) if item.started else 0
             delta = progress - item.start_fraction
@@ -353,6 +378,9 @@ def snapshot(db):
                 eta = max(1, round(cumulative))
         rows.append(dict(id=item.id, project_id=item.project_id, title=project.title,
                          kind=item.kind, state=item.state, eta_seconds=eta, threads=item.threads,
+                         economy=bool(item.options.get("economy")),
+                         custom_template=bool(item.options.get("custom_template")),
+                         requested=item.options.get("requested"),
                          progress=item.options.get("progress") if item.kind == "import" else None,
                          clip_id=item.options.get("clip_id"), error=item.error,
                          export_clip_id=export_id(item),

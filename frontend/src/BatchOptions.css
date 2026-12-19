@@ -1,0 +1,10 @@
+.batch-options { flex: 1 1 100%; min-width: 0; color: #d5e5ce; font-size: 12px; }
+.batch-options label.batch-economy { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12px; font-weight: 600; letter-spacing: normal; }
+.batch-economy input { accent-color: #d7f36a; margin: 0; }
+.batch-options p { margin: 6px 0 10px; line-height: 1.5; color: #b4bfb0; }
+.batch-options summary { color: #d6ed94; cursor: pointer; font-weight: 650; }
+.batch-list { display: grid; gap: 7px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 154px), 1fr)); }
+.batch-list button, .batch-edit > button { cursor: pointer; border: 1px solid #46573e; border-radius: 7px; padding: 9px 10px; font: inherit; color: #e3edd9; background: #131913; text-align: left; }
+.batch-list button[aria-pressed=true], .batch-list button:hover, .batch-edit > button:hover { background: #334229; border-color: #a3c453; }
+.batch-list span { display: block; margin-top: 4px; color: #bfd6b3; font-size: 11px; }
+.batch-edit { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; margin-top: 12px; padding: 14px; border-radius: 9px; background: #101610; }

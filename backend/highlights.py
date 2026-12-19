@@ -157,8 +157,8 @@ def _ranked(groups, timeline, contextual, pinned):
         yield clip
 
 
-def candidates(data, timeline=None, pinned=(), *, contextual=False):
-    """Pick up to five distinct, non-overlapping moments, without padding silence."""
+def candidates(data, timeline=None, pinned=(), *, contextual=False, limit=MAX_CLIPS):
+    """Select distinct moments. The manual view keeps its original five-clip default."""
     groups = _groups(data["segments"], float(data["duration"]))
     if timeline is None and not contextual and "_ranked" in data:
         return [{**clip, "text": " ".join(line for g in groups
@@ -176,7 +176,7 @@ def candidates(data, timeline=None, pinned=(), *, contextual=False):
         text = potential(clip, data["segments"])
         clip["potential"] = timeline.combine(text, timeline.peak(clip["start"], clip["end"])) if timeline else text
         picked.append(clip)
-        if len(picked) >= max(MAX_CLIPS, len(pinned)):
+        if len(picked) >= max(limit, len(pinned)):
             break
     return picked
 

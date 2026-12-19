@@ -1,3 +1,5 @@
+import { ranks, renderPlan } from './batchPlan.js'
+
 export function isYouTube(value) {
   try {
     return /^(?:(?:www|m|music)\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(new URL(normalizeLink(value)).hostname)
@@ -6,8 +8,10 @@ export function isYouTube(value) {
   }
 }
 
-export function automaticSettings({ count, layout, refine, captions }) {
-  return { count, layout, refine, captions }
+export function automaticSettings({ count, layout, refine, captions, overrides, economy }) {
+  const settings = { count, layout, refine, captions }
+  if (economy !== undefined || overrides) settings.render_plan = renderPlan(ranks(count), overrides, economy)
+  return settings
 }
 
 export function linkSettings(automation) {

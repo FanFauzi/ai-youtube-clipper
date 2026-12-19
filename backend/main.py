@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 import adaptive_vocabulary as dictionary
 import auto_clips
+import batch_render
 import clip_quality
 import dialogue_review as review
 import highlights
@@ -194,6 +195,21 @@ def cancel_pending(item_id: int, db: Session = Depends(get_db)):
     queue.cancel(db, item_id)
 
 
+@app.post("/api/v1/queue/{item_id}/retry", status_code=202)
+def retry_render(item_id: int, db: Session = Depends(get_db)):
+    item = db.get(WorkItem, item_id)
+    if not item:
+        raise HTTPException(404, "Pekerjaan tidak ditemukan.")
+    if item.kind != "render" or item.state != "failed":
+        raise HTTPException(409, "Hanya render yang gagal yang dapat diulang.")
+    if db.scalar(select(WorkItem.id).filter_by(project_id=item.project_id)
+                 .where(WorkItem.kind != "render", WorkItem.state.in_(queue.ACTIVE))):
+        raise HTTPException(409, "Tunggu pemrosesan sumber selesai.")
+    saved_highlight(db, item.project_id, item.options["clip_id"], item.options["revision"])
+    queue.retry_render(db, item_id)
+    return {"id": item_id}
+
+
 def _render_file(db, item_id, version="best"):
     item = db.get(WorkItem, item_id)
     if not item or item.kind != "render" or item.state != "done":
@@ -310,8 +326,9 @@ async def upload_project_video(
     project_id: str,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    auto_clips_count: int = Query(0, ge=0, le=highlights.MAX_CLIPS),
+    auto_clips_count: int = Query(0, ge=0, le=batch_render.MAX_RENDER),
     captions: Json[subtitles.Options] | None = Form(None),
+    render_plan: Json[batch_render.Plan] | None = Form(None),
     layout: Literal["portrait", "gaming"] = "portrait",
     refine: bool = True,
     db: Session = Depends(get_db),
@@ -323,6 +340,8 @@ async def upload_project_video(
     if project.status == "transcribing":
         raise HTTPException(status_code=409, detail="Tunggu transkripsi selesai sebelum mengganti video.")
     queue.assert_unlocked(db, project_id)
+    if render_plan and len(render_plan.templates) > auto_clips_count:
+        raise HTTPException(422, "Nomor klip untuk template melebihi jumlah klip.")
     saved_path, original_name, duration, size = await save_upload(file, project_id)
     old_path = Path(project.video_path) if project.video_path else None
     old_exports = queue.clear_project(db, project)
@@ -339,7 +358,8 @@ async def upload_project_video(
     db.execute(delete(HighlightSelection).filter_by(project_id=project_id))
     if auto_clips_count:
         db.flush()
-        config = auto_clips.Settings(count=auto_clips_count, layout=layout, refine=refine, captions=captions)
+        config = auto_clips.Settings(count=auto_clips_count, layout=layout, refine=refine,
+                                     captions=captions, render_plan=render_plan)
         schedule_transcription(db, project, automatic=config.model_dump())
         background_tasks.add_task(queue.wake)
     db.commit()
@@ -549,6 +569,9 @@ def saved_highlight(db, project_id, clip_id, revision):
     selection = db.get(HighlightSelection, project_id)
     if not selection or selection.revision != current or clip_id not in selection.clip_ids:
         raise HTTPException(409, "Simpan pilihan highlight ini terlebih dahulu.")
+    if "_ranked" in data:
+        # A batch may have 30 cached candidates. Only expand this clip's transcript.
+        data["_ranked"] = [c for c in data["_ranked"] if c["id"] == clip_id]
     clip = next((c for c in highlights.candidates(data) if c["id"] == clip_id), None)
     if clip is None:
         raise HTTPException(409, "Highlight berubah. Pilih ulang cuplikan.")

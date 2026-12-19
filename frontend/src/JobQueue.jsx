@@ -6,6 +6,7 @@ import PrepareUpload from './PrepareUpload'
 import Refinement from './Refinement'
 import { ImportProgress } from './VideoLink'
 import { automaticSettings } from './videoLinkUtils'
+import RetryRender from './RetryRender'
 
 const titles = { import: 'Impor video', transcribe: 'Transkripsi', render: 'Render MP4', focus: 'Fokus streamer', select: 'Seleksi dan skor highlight' }
 const states = { running: 'Berjalan', waiting: 'Menunggu', failed: 'Gagal', done: 'Selesai', paused: 'Dijeda', cancelled: 'Dibatalkan', cancelling: 'Membatalkan…' }
@@ -76,6 +77,8 @@ export default function JobQueue({ url, data, reload, videos, automation }) {
         <span>{titles[job.kind]} {job.clip_id && `· ${job.export_clip_id || job.clip_id}`} · {states[job.state]} {job.threads && `· ${job.threads} thread`}</span>
         {job.automatic && <span>Klip otomatis · {job.found ?? job.automatic.count} klip · {job.automatic.layout === 'gaming' ? 'Gaming' : 'Vertikal'}</span>}
         {job.potential && <span>Klip {job.rank} · Potensi viral {job.potential.score}/100</span>}
+        {job.economy && <span>Mode hemat · 1 thread render</span>}
+        {job.custom_template && <span>Template khusus</span>}
         {importing && <ImportProgress progress={job.progress} />}
         <ClipQuality job={job} />
         <Refinement job={job} url={url} />
@@ -89,6 +92,7 @@ export default function JobQueue({ url, data, reload, videos, automation }) {
       {job.download && <a href={`${url}/${job.id}/video`}>↓ Unduh MP4</a>}
       {job.download && job.has_subtitles && <a href={`${url}/${job.id}/subtitles.srt`}>↓ SRT</a>}
       {job.download && <PrepareUpload job={job} url={url} />}
+      {job.kind === 'render' && job.state === 'failed' && <RetryRender job={job} url={url} reload={reload} />}
     </li>
   }
 
@@ -117,7 +121,8 @@ export default function JobQueue({ url, data, reload, videos, automation }) {
         </label>
         <button disabled={busy}>Simpan</button>
       </form>
-      <p>Pengaturan berlaku untuk pekerjaan berikutnya. Antrean memeriksa RAM setiap lima detik.</p>
+      <p>Antrean memproses satu pekerjaan sekaligus dan memeriksa RAM setiap lima detik saat menunggu.
+        Mode hemat memakai satu thread render. Batas di atas berlaku untuk tahap lainnya.</p>
     </details>
     {!!recent.length && <details className="work-history">
       <summary>Riwayat dan hasil MP4 ({recent.length})</summary>

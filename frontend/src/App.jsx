@@ -103,7 +103,7 @@ function App() {
   }, [])
   const [projects, setProjects] = useState([])
   const [queue, setQueue] = useState(null)
-  const [automation, setAutomation] = useState({ enabled: false, count: 3, layout: 'portrait', refine: true })
+  const [automation, setAutomation] = useState({ enabled: false, count: 3, layout: 'portrait', refine: true, economy: true })
   const [title, setTitle] = useState('')
   const [sourceUrl, setSourceUrl] = useState('')
   const [referenceOnly, setReferenceOnly] = useState(false)
@@ -192,7 +192,11 @@ function App() {
         !window.confirm('Ganti video dan hapus progres transkripsi yang tersimpan?')) return
     const formData = new FormData()
     formData.append('file', file)
-    if (automation.enabled && automation.captions) formData.append('captions', JSON.stringify(automation.captions))
+    if (automation.enabled) {
+      const { captions, render_plan } = automaticSettings(automation)
+      if (captions) formData.append('captions', JSON.stringify(captions))
+      formData.append('render_plan', JSON.stringify(render_plan))
+    }
     setUploadingId(id)
     setError('')
     try {
@@ -381,7 +385,7 @@ function App() {
                     )}
                     {project.transcription_error && <p className="transcript-error" role="alert">{project.transcription_error}</p>}
                     <ClipResults jobs={queue?.jobs.filter(job => job.project_id === project.id) || []}
-                      url={`${API}/api/v1/queue`} />
+                      url={`${API}/api/v1/queue`} reload={loadProjects} />
                     {project.status === 'transcribed' && (
                       <Highlights key={`clips-${project.updated_at}`} url={`${API}/api/v1/projects/${project.id}/highlights`}
                         jobs={queue?.jobs} queueUrl={`${API}/api/v1/queue`} reload={loadProjects} />

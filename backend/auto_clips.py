@@ -1,25 +1,33 @@
 """Create independent vertical exports from one immutable transcript revision."""
 
+from itertools import islice
 import time
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 
 from database_models import HighlightSelection, MomentAnalysis, Project, WorkItem
+import batch_render
 import highlights
 import moments
 import refinement
 import subtitles
-import vertical
 
 
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    count: int = Field(default=3, ge=1, le=highlights.MAX_CLIPS, strict=True)
+    count: int = Field(default=3, ge=1, le=batch_render.MAX_RENDER, strict=True)
     layout: Literal["portrait", "gaming"] = "portrait"
     refine: bool = Field(default=True, strict=True)
     captions: subtitles.Options | None = None
+    render_plan: batch_render.Plan | None = None
+
+    @model_validator(mode="after")
+    def validate_plan(self):
+        if self.render_plan:
+            self.render_plan.check_count(self.count)
+        return self
 
 
 def pending_settings(db, project_id):
@@ -50,6 +58,7 @@ def select_clips(factory, item_id):
         data, revision = main.highlight_source(project, item.options.get("revision"))
         video = project.video_path
         manual = item.options.get("analysis_only", False)
+        config = None if manual else Settings(**item.options["automatic"])
         saved = db.get(HighlightSelection, project.id)
         keep = saved.clip_ids if manual and saved and saved.revision == revision else []
     pinned = [c for c in highlights.candidates(data) if c["id"] in keep] if keep else []
@@ -59,11 +68,12 @@ def select_clips(factory, item_id):
     with _TRANSCRIPTION_LOCK:
         scan = moments.scan(video, data["duration"])
         timeline = moments.Timeline(scan) if scan["events"] else None
-        candidates = highlights.candidates(data, timeline, pinned, contextual=True)
+        limit = max(highlights.MAX_CLIPS, config.count) if config else highlights.MAX_CLIPS
+        candidates = highlights.candidates(data, timeline, pinned, contextual=True, limit=limit)
     compact = [{k: v for k, v in clip.items() if k != "text"} for clip in candidates]
     if not manual:
-        config = Settings(**item.options["automatic"])
-        clips = [c for c in candidates if subtitles.cues(data["segments"], c)][:config.count]
+        eligible = (c for c in candidates if subtitles.cues(data["segments"], c))
+        clips = list(islice(eligible, config.count))
         extensions = refinement.extensions(data, clips, timeline) if config.refine else {}
 
     with factory.begin() as db:
@@ -79,9 +89,10 @@ def select_clips(factory, item_id):
         if clips:
             db.merge(HighlightSelection(project_id=project.id, revision=revision,
                                         clip_ids=[clip["id"] for clip in clips]))
-        settings = vertical.Settings(layout=config.layout, **(config.captions.model_dump() if config.captions else {}))
+        plan = config.render_plan or batch_render.Plan()
         for rank, clip in enumerate(clips, 1):
-            options = dict(clip_id=clip["id"], revision=revision, settings=settings.model_dump(),
+            options = dict(clip_id=clip["id"], revision=revision, requested=config.count,
+                           **plan.options(rank, config.layout, config.captions),
                            refine=config.refine, extension=extensions.get(clip["id"]),
                            batch=item.id, rank=rank, potential=clip["potential"],
                            story=clip["story"], start=clip["start"], end=clip["end"])

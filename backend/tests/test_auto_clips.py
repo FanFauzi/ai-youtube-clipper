@@ -262,12 +262,90 @@ class AutomaticClipTests(ProjectTestCase):
         self.assertNotIn("sarapan", srt)
 
     def test_invalid_requests_do_not_start_work(self):
-        for config in ({"auto_clips_count": -1}, {"auto_clips_count": 6}, {"layout": "bad"}):
+        for config in ({"auto_clips_count": -1}, {"auto_clips_count": 11}, {"layout": "bad"}):
             self.assertEqual(self.upload(**config).status_code, 422)
         main.save_upload.assert_not_called()
-        for settings in ({"count": 0}, {"count": 6}, {"count": True}, {"layout": "bad"}, {"burn": False}):
+        for settings in ({"count": 0}, {"count": 11}, {"count": True}, {"layout": "bad"}, {"burn": False},
+                         {"count": 1, "render_plan": {"templates": [None, {}]}},
+                         {"count": 2, "render_plan": {"templates": [{"layout": "screen"}]}}):
             self.assertEqual(self.client.post(self.auto, json=settings).status_code, 422)
+        response = self.client.post(self.base + "/video", params={"auto_clips_count": 1},
+                                    files={"file": ("sample.mp4", b"file")},
+                                    data={"render_plan": '{"templates":[null,{}]}'})
+        self.assertEqual(response.status_code, 422)
+        main.save_upload.assert_not_called()
         self.model.assert_not_called()
+
+    def test_batches_of_one_five_ten_and_missing_candidates(self):
+        self.data = dict(duration=530, segments=[
+            dict(start=i*45, end=i*45+30, text="Wah! Kenapa akhirnya begitu? " +
+                 " ".join(f"bagian{i}kata{j}" for j in range(28)) + ".") for i in range(12)])
+        self.finish_asr("demo")
+        for count in (1, 5, 10):
+            self.render.reset_mock()
+            config = dict(count=count, refine=False, captions=dict(style="pop"),
+                          render_plan=dict(economy=True, templates=[None] * (count-1) +
+                                           [dict(style="karaoke", subtitle=dict(font="Georgia"))]))
+            batch = self.client.post(self.auto, json=config).raise_for_status().json()["id"]
+            jobs = [j for j in self.jobs("render") if j["batch"] == batch]
+            self.assertEqual([j["rank"] for j in jobs], list(range(1, count+1)))
+            self.assertEqual(self.render.call_count, count)
+            self.assertTrue(all(j["state"] == "done" and j["threads"] == 1 for j in jobs))
+            for number, call in enumerate(self.render.call_args_list, 1):
+                self.assertEqual(len(call.args[3]), 1)
+                self.assertEqual(jobs[number-1]["custom_template"], number == count)
+                self.assertEqual(call.args[4].style, "karaoke" if number == count else "pop")
+            self.assertEqual(self.render.call_args.args[4].subtitle.font, "Georgia")
+        self.assertEqual(self.scan.call_count, 3)
+        self.data = sample()
+        self.finish_asr("demo")
+        batch = self.client.post(self.auto, json=config).raise_for_status().json()["id"]
+        self.assertEqual(len([j for j in self.jobs("render") if j["batch"] == batch]), 3)
+
+    def test_low_memory_stops_between_jobs_and_failed_job_retries_in_place(self):
+        def first_fails(*args, **kwargs):
+            if self.render.call_count == 1:
+                job_queue.available_mb.return_value = 100
+                raise main.HTTPException(422, "Gagal")
+            return self.produce(*args, **kwargs)
+        self.render.side_effect = first_fails
+        with self.assertLogs("job_queue", level="ERROR"):
+            self.client.post(self.base + "/video", params={"auto_clips_count": 2},
+                             files={"file": ("sample.mp4", b"file")},
+                             data={"render_plan": '{"economy":true,"templates":[{"style":"pop"}]}'}).raise_for_status()
+        failed, second = self.jobs("render")
+        self.assertEqual((failed["state"], second["state"]), ("failed", "waiting"))
+        job_queue.available_mb.return_value = 2048
+        job_queue.drain(self.session)
+        retry = f"{self.queue}/{failed['id']}/retry"
+        with self.session.begin() as db:
+            sibling = db.get(WorkItem, second["id"])
+            sibling.options = dict(sibling.options, upload_draft={"title": "Dipertahankan"})
+        job_queue.available_mb.return_value = 100
+        self.assertEqual(self.client.post(retry).status_code, 202)
+        self.assertEqual(self.client.post(retry).status_code, 409)
+        self.assertEqual(self.client.post(f"{self.queue}/{second['id']}/retry").status_code, 409)
+        job_queue.available_mb.return_value = 2048
+        job_queue.drain(self.session)
+        done = self.jobs("render")
+        self.assertEqual([j["id"] for j in done], [failed["id"], second["id"]])
+        self.assertTrue(all(j["download"] and j["threads"] == 1 for j in done))
+        self.assertEqual(self.render.call_count, 3)
+        self.assertEqual(self.render.call_args.args[4].style, "pop")
+        self.scan.assert_called_once()
+        self.model.assert_called_once()
+        with self.session() as db:
+            self.assertEqual(db.get(WorkItem, second["id"]).options["upload_draft"]["title"], "Dipertahankan")
+
+    def test_retry_rejects_changed_source_and_keeps_failure(self):
+        self.render.side_effect = main.HTTPException(422, "Gagal")
+        with self.assertLogs("job_queue", level="ERROR"):
+            self.upload(auto_clips_count=1)
+        job, = self.jobs("render")
+        self.video.with_name("transcript.json").write_text(json.dumps(dict(self.data, edited=True)))
+        self.assertEqual(self.client.post(f"{self.queue}/{job['id']}/retry").status_code, 409)
+        self.assertEqual(self.jobs("render")[0]["state"], "failed")
+        self.render.assert_called_once()
 
     def test_no_eligible_speech_stops_without_render(self):
         self.data["segments"] = [dict(start=2, end=6, text="Terlalu pendek")]
