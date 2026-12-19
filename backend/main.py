@@ -255,6 +255,16 @@ def preview_moments(payload: quick_clips.Search, db: Session = Depends(get_db)):
     return result
 
 
+@app.get("/api/v1/moments/local/{project_id}/video")
+def local_moment_video(project_id: str, video_id: str, db: Session = Depends(get_db)):
+    url, _, _ = video_links.parse(f"https://www.youtube.com/watch?v={video_id}")
+    path = link_import.local_source(db.get(Project, project_id), url)
+    if not path:
+        raise HTTPException(404, "Salinan lokal tidak tersedia. Periksa tautan waktu.")
+    return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "private, no-store",
+                                                              "X-Content-Type-Options": "nosniff"})
+
+
 @app.post("/api/v1/projects", response_model=ProjectRead, status_code=status.HTTP_201_CREATED)
 def create_project(payload: ProjectCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     if payload.quick and not payload.import_video:

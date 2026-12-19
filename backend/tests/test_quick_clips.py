@@ -93,11 +93,12 @@ class DiscoveryTests(TestCase):
         self.assertEqual(quick.read_srt(note.replace("05,000", "04,000", 1))[0]["text"], "(Catatan)")
 
     def test_chapters_ranges_repetitions_and_limit(self):
-        rows = [(i*15000, (i+1)*15000, " ".join(f"kata{i}_{k}" for k in range(12))) for i in range(30)]
-        data = dict(segments=quick.normalize(rows, "id"), duration=450, chapters=[15, 45])
+        rows = [(i*15000, (i+1)*15000, " ".join(f"kata{i}_{k}" for k in range(12))) for i in range(35)]
+        data = dict(segments=quick.normalize(rows, "id"), duration=525, chapters=[15, 45])
         choice = quick.Search(source_url=URL, seconds=15)
         clips = quick.candidates(data, choice)
-        self.assertEqual(len(clips), 20)
+        self.assertEqual(len(clips), 30)
+        self.assertEqual(len(quick.candidates(data, choice.model_copy(update={"refine_hooks": True}))), 30)
         self.assertTrue(all(a["end"] <= b["start"] for a, b in zip(clips, clips[1:])))
         choice.seconds, choice.end = 30, 60
         found = quick.candidates(data, choice)
@@ -105,6 +106,45 @@ class DiscoveryTests(TestCase):
         data["segments"] = quick.normalize([(a, b, rows[0][2]) for a, b, _ in rows], "id")
         choice.seconds = 15
         self.assertEqual(len(quick.candidates(data, choice)), 1)
+
+    def test_nearby_setup_preserves_joke_and_avoids_new_topic(self):
+        rows = [(0, 3000, "Besok jadwal rapat kantor."),
+                (3000, 7000, "Kenapa kamu bawa payung ke kantor?"),
+                (7000, 11000, "Atasan bilang besok bakal hujan pekerjaan."),
+                (11000, 15000, "[tertawa] Untung belum banjir."),
+                (15000, 22000, "Ngomong-ngomong sekarang kita membahas berita terbaru.")]
+        source = dict(segments=quick.normalize(rows, "id"), duration=22, chapters=[])
+        query = quick.Search(source_url=URL, seconds=15, hook="humor")
+        old, = quick.candidates(source, query)
+        self.assertEqual(old["id"], "3000-18000")
+        self.assertTrue(old["cuts_caption"])
+        query.refine_hooks = True
+        clip, = quick.candidates(source, query)
+        self.assertEqual(clip["id"], "0-15000")
+        self.assertFalse(clip["cuts_caption"])
+        self.assertFalse(clip["hook"]["topic_change"])
+        self.assertEqual(clip["hook"]["setup_at"], 3)
+        self.assertIn(rows[0][2], clip["intro"])
+        self.assertNotIn("berita", clip["text"])
+        source["chapters"] = [3]
+        clip, = quick.candidates(source, query)
+        self.assertEqual(clip["id"], old["id"])
+        self.assertTrue(clip["hook"]["topic_change"])
+        self.assertNotIn(rows[0][2], clip["intro"])
+
+    def test_intro_excludes_later_overlapping_speaker_and_respects_silence(self):
+        rows = [(0, 9000, "Bagaimana cara membaca judul podcast singkat?"),
+                (5000, 11000, "Pembicara kedua menjelaskan jawabannya.")]
+        source = dict(segments=quick.normalize(rows, "id"), duration=15, chapters=[])
+        clip, = quick.candidates(source, quick.Search(source_url=URL, seconds=15, refine_hooks=True))
+        self.assertEqual(clip["intro"], rows[0][2])
+        self.assertIn(rows[1][2], clip["text"])
+
+    def test_diversity_breaks_close_ties_only_and_keeps_every_candidate(self):
+        repeated = {"karcis", "stasiun", "kereta", "tiket"}
+        topics = [repeated, repeated, {"gawang", "bola", "wasit"}]
+        self.assertEqual(quick.diverse_top_five("abc", [90, 89, 86], topics), list("acb"))
+        self.assertEqual(quick.diverse_top_five("abc", [90, 89, 60], topics), list("abc"))
 
     def test_templates_escape_caption_formatting(self):
         cue = subtitles.Cue(2000, 3000, r"teks {\pos(0,0)}")
@@ -269,6 +309,10 @@ class QuickFlowTests(ProjectTestCase):
                           " ".join(f"word{i}_{k}" for k in range(9)) for i in range(10))
         result = self.client.post(self.preview, json=dict(self.payload, srt=srt)).raise_for_status().json()
         self.assertEqual(result["local"]["id"], "demo")
+        url = "/api/v1/moments/local/demo/video?video_id="
+        self.assertEqual(self.client.get(url + "Xu7Y6bV_ZOM").status_code, 404)
+        part = self.client.get(url + "Y7J3vRb-NRU", headers={"Range": "bytes=0-1"})
+        self.assertEqual((part.status_code, part.content), (206, b"ol"))
         quick_choice = dict(ticket=result["ticket"], ids=[r["id"] for r in result["clips"]], reuse_project="demo")
         body = dict(source_url=URL, import_video=True, quick=quick_choice)
         with patch("video_service.inspect_video", return_value=(160, 3)), \
@@ -277,5 +321,6 @@ class QuickFlowTests(ProjectTestCase):
             self.assertEqual(render.call_count, 10)
         self.fetch.assert_not_called()
         src.write_bytes(b"changed")
+        self.assertEqual(self.client.get(url + "Y7J3vRb-NRU").status_code, 404)
         self.assertEqual(self.client.post(self.projects, json=body).status_code, 409)
         self.fetch.assert_not_called()

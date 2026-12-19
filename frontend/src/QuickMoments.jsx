@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { linkError, normalizeLink } from './videoLinkUtils'
+import { byRating, readRatings, reasons, updateRating } from './momentRatings'
 import './QuickMoments.css'
 
 function timestamp(seconds) {
@@ -12,6 +13,39 @@ function seconds(value) {
   const parts = value.trim().split(':')
   if (!/^\d{1,4}(:[0-5]\d){0,2}$/.test(value.trim())) throw Error('Isi waktu dalam detik, mm:ss, atau jj:mm:ss.')
   return parts.reduce((n, part) => n * 60 + Number(part), 0)
+}
+
+function OpeningVideo({ src, clip }) {
+  const [failed, setFailed] = useState(false)
+  const end = Math.min(clip.end, clip.start + 5)
+  if (failed) return <small role="alert">Salinan lokal gagal diputar. Gunakan tautan waktu di atas.</small>
+  return <video aria-label="Pratinjau pembuka" controls playsInline autoPlay preload="metadata"
+    src={src + '#t=' + clip.start + ',' + end}
+    onError={() => setFailed(true)}
+    onLoadedMetadata={({ currentTarget: video }) => {
+      if (video.duration < end) setFailed(true)
+      else video.currentTime = clip.start
+    }}
+    onPlay={({ currentTarget: video }) => {
+      if (video.currentTime < clip.start || video.currentTime >= end) video.currentTime = clip.start
+    }}
+    onTimeUpdate={({ currentTarget: video }) => {
+      if (video.currentTime >= end || video.currentTime < clip.start) video.pause()
+    }} />
+}
+
+function Rating({ value, change }) {
+  const negative = Boolean(value && value !== 'yes')
+  return <>
+    <button type="button" aria-pressed={value === 'yes'}
+      onClick={() => change(value === 'yes' ? null : 'yes')}>Cocok</button>
+    <button type="button" aria-pressed={negative}
+      onClick={() => change(negative ? null : 'no')}>Kurang cocok</button>
+    {negative && <select aria-label="Alasan kurang cocok" value={value} onChange={e => change(e.target.value)}>
+      <option value="no">Alasan · opsional</option>
+      {Object.entries(reasons).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+    </select>}
+  </>
 }
 
 export function RenderOptions({ settings, change }) {
@@ -35,10 +69,20 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
   const [error, setError] = useState('')
   const [ids, setIds] = useState([])
   const [reuse, setReuse] = useState(false)
+  const [playing, setPlaying] = useState(null)
+  const [ratings, setRatings] = useState(readRatings)
+  const [saved, setSaved] = useState(true)
+  const [preferRated, setPreferRated] = useState(false)
   const [settings, setSettings] = useState({ layout: initialLayout, style: 'clean', progress_bar: false, max_resolution: 720 })
   const request = useRef(null)
   useEffect(() => () => request.current?.abort(), [])
   const change = fields => setSettings(old => ({ ...old, ...fields }))
+
+  function rate(id, value) {
+    const next = updateRating(ratings, data.video + ':' + id, value)
+    setRatings(next.ratings)
+    setSaved(next.saved)
+  }
 
   async function search(event) {
     event.preventDefault()
@@ -47,6 +91,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
     request.current = controller
     setBusy(true)
     setData(null)
+    setPlaying(null)
     setError('')
     try {
       const start = seconds(fields.get('start')) ?? 0
@@ -59,12 +104,14 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
       const before = performance.now()
       const result = await axios.post(base + '/moments/preview', {
         source_url: normalizeLink(link), seconds: Number(fields.get('duration')),
-        duration_mode: fields.get('duration_mode'),
+        duration_mode: fields.get('duration_mode'), refine_hooks: fields.has('refine_hooks'),
         start, end, topic: fields.get('topic'), hook: fields.get('hook'), srt,
       }, { signal: controller.signal })
-      setData({ ...result.data, requestedEnd: end, elapsed: ((performance.now() - before) / 1000).toFixed(1) })
+      const video = new URL(result.data.url).searchParams.get('v')
+      const clips = preferRated ? byRating(result.data.clips, ratings, video) : result.data.clips
+      setData({ ...result.data, video, clips, requestedEnd: end, elapsed: ((performance.now() - before) / 1000).toFixed(1) })
       setReuse(Boolean(result.data.local))
-      setIds(result.data.clips.slice(0, Number(fields.get('count'))).map(clip => clip.id))
+      setIds(clips.slice(0, Number(fields.get('count'))).map(clip => clip.id))
     } catch (err) {
       if (!axios.isCancel(err)) setError(axios.isAxiosError(err) ? linkError(err) : err.message)
     } finally {
@@ -101,6 +148,10 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
             <option value="flexible">Fleksibel mengikuti dialog</option>
           </select>
         </label>
+        <label className="quick-check quick-topic"><input name="refine_hooks" type="checkbox" />
+          Utamakan batas dialog dan variasi topik · uji coba</label>
+        <label className="quick-check quick-topic"><input type="checkbox" checked={preferRated}
+          onChange={e => setPreferRated(e.target.checked)} />Dahulukan klip yang saya nilai cocok</label>
       </fieldset>
       <p>Kata “lucu” mengaktifkan humor secara otomatis. Durasi tepat dapat memotong dialog.
         Pilih Fleksibel jika klip boleh berakhir lebih awal setelah lelucon.</p>
@@ -124,24 +175,45 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
       {data.clips.length === 0 ? <p>{data.humor
         ? 'Belum ada lelucon dengan konteks yang cukup. Coba perluas rentang, longgarkan kata kunci, atau pilih fokus Umum.'
         : 'Belum ada momen yang sesuai. Coba kata lain, rentang lebih panjang, atau durasi lebih pendek.'}</p> : <>
-        <p>Skor editorial dari teks. Pilih hingga 10 klip.</p>
+        <p>Skor menilai teks. Urutan juga mempertimbangkan kata kunci dan opsi pencarian. Pilih hingga 10 dari maksimal 30 klip.</p>
+        <div className="quick-actions">
+          <small>Penilaian tersimpan di peramban ini dan berlaku untuk rentang yang sama saat mencari ulang.</small>
+          {Object.keys(ratings).length > 0 && <button type="button" onClick={() => {
+            if (!window.confirm('Hapus semua penilaian klip di peramban ini?')) return
+            const next = updateRating({}, null, null)
+            setRatings(next.ratings)
+            setSaved(next.saved)
+          }}>Hapus semua penilaian</button>}
+        </div>
+        {!saved && <p className="quick-warning" role="alert">Penyimpanan peramban gagal. Perubahan hanya berlaku sementara.</p>}
         <div className="quick-list">
           {data.clips.map((clip, index) => <div key={clip.id} className="quick-item">
             <label><input type="checkbox" checked={ids.includes(clip.id)}
               disabled={saving || (ids.length >= 10 && !ids.includes(clip.id))}
               onChange={e => setIds(e.target.checked ? [...ids, clip.id] : ids.filter(id => id !== clip.id))} />
               <b>#{index+1} · {clip.potential.score}/100 · {clip.fixed_seconds ?? Number((clip.end - clip.start).toFixed(3))} dtk</b>
-              <strong>{clip.hook ? '“' + clip.hook.opening + '”' : clip.title}</strong>
+              <strong>{clip.intro ? '“' + clip.intro + '”' : clip.title}</strong>
             </label>
             <a href={data.url + '&t=' + Math.floor(clip.start)} target="_blank" rel="noreferrer">
               {timestamp(clip.start)} – {timestamp(clip.end)} ↗
             </a>
+            <small>{clip.intro ? 'Takarir pada 5 detik pertama' : 'Tidak ada takarir pada 5 detik pertama'}</small>
             {clip.hook && <div className="quick-payoff">
-              {clip.hook.setup_at > clip.start && <span>Pengantar lelucon mulai pada {timestamp(clip.hook.setup_at)}</span>}
+              {clip.hook.setup_at > clip.start && <span>Pengantar · {timestamp(clip.hook.setup_at)} · {clip.hook.opening}</span>}
               <b>{clip.hook.laughter ? 'Indikasi tawa' : 'Perubahan arah'} · {timestamp(clip.hook.at)}</b>
               <span>{clip.hook.reaction}</span>
             </div>}
+            {clip.hook?.topic_change && <small className="quick-warning">Topik mungkin berganti setelah reaksi.</small>}
+            {clip.cuts_caption && <small className="quick-warning">Akhir klip berada di tengah takarir. Periksa penutupnya.</small>}
             <small>{clip.reasons.join(' · ')}</small>
+            <div className="quick-actions">
+              {data.local && <button type="button" aria-expanded={playing === clip.id}
+                onClick={() => setPlaying(playing === clip.id ? null : clip.id)}>
+                {playing === clip.id ? 'Tutup pratinjau' : 'Putar 5 detik'}</button>}
+              <Rating value={ratings[data.video + ':' + clip.id]} change={value => rate(clip.id, value)} />
+            </div>
+            {playing === clip.id && data.local &&
+              <OpeningVideo clip={clip} src={base + '/moments/local/' + data.local.id + '/video?video_id=' + data.video} />}
             <details><summary>Baca kutipan dan rincian skor</summary>
               <p>{clip.text}</p>
               <small>{Object.entries(clip.potential.factors).filter(([, value]) => value > 0).map(([name, value]) => name + ' +' + value).join(' · ')}</small>

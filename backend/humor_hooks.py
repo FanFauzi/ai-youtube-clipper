@@ -1,5 +1,5 @@
 """Find a setup before a possible joke. Work only on existing caption boundaries."""
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 import re
 
 import highlights
@@ -40,6 +40,57 @@ def opening(line, boundary):
     if not question and not (words[0] in {"kalau", "jika"} or story.OPENING.search(first.casefold())):
         points -= 4
     return points, bool(question), content
+
+
+def cut_penalty(group, end):
+    """Prefer a complete ending or a cut very close to a caption boundary."""
+    if end >= group["end"]:
+        return 0
+    distance = min(end - group["start"], group["end"] - end)
+    return 4 + min(8, distance / 125)
+
+
+def fixed_positions(groups, windows, boundaries, span):
+    """Compare nearby cue starts without trimming the setup or the reaction."""
+    starts = [g["start"] for g in groups]
+    resets = [t for t, g in zip(starts, groups) if story.RESET.match(g["lines"][0].casefold())]
+    for weight, setup, payoff_end, potential, matches, hook in windows:
+        chapter = bisect_right(boundaries, setup)
+        latest = min(setup, boundaries[chapter] - span)
+        earliest = max(boundaries[chapter - 1], payoff_end - span)
+        if latest < earliest:
+            continue
+        # A chapter boundary may force a long lead. Never move it even earlier.
+        choices = [latest]
+        i = bisect_left(starts, setup)
+        for j in range(i - 1, max(-1, i - 7), -1):
+            t = starts[j]
+            if (t < max(earliest, setup - 5000) or starts[j+1] - groups[j]["end"] > 1200
+                    or story.RESET.match(groups[j+1]["lines"][0].casefold())):
+                break
+            line = groups[j]["lines"][0]
+            if LAUGH.search(line):
+                break
+            if t < latest and opening(line, False):
+                choices.append(t)
+
+        def penalty(start):
+            end = start + span
+            last = groups[bisect_left(starts, end) - 1]
+            cost = min(12, (setup - start) / 1000)
+            if last["end"] > end:
+                cost += cut_penalty(last, end)
+            elif story.HANGING.search(last["lines"][-1].casefold()):
+                cost += 5
+            if bisect_left(resets, end) > bisect_left(resets, payoff_end):
+                cost += 12
+            return cost
+
+        start = min(choices, key=penalty)
+        end = start + span
+        changed = bisect_left(resets, end) > bisect_left(resets, payoff_end)
+        yield (weight - penalty(start), start, end, potential, matches,
+               dict(hook, setup_at=setup / 1000, topic_change=changed))
 
 
 def windows(groups, cuts, left, right, target, targets, require_topic):

@@ -1,5 +1,5 @@
 """Caption-first discovery. Keep media downloads and rendering behind explicit selection."""
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from hashlib import sha256
 from pathlib import Path
 import json
@@ -19,7 +19,7 @@ import upload_prep
 import video_links
 from video_service import MAX_VIDEO_SECONDS
 
-MAX_RESULTS = 20
+MAX_RESULTS = 30
 MAX_RENDER = 10
 TTL = 900
 _lock = Lock()
@@ -46,6 +46,7 @@ class Search(BaseModel):
     duration_mode: Literal["fixed", "flexible"] = "fixed"
     topic: str = Field("", max_length=100)
     hook: Literal["general", "auto", "humor"] = "general"
+    refine_hooks: bool = False
 
 
 class Choice(BaseModel):
@@ -191,12 +192,28 @@ def candidates(source, query):
         targets = [INTENTS.get(term, {term}) for term in extra]
         windows = humor_hooks.windows(groups, cuts, left, right, target, targets,
                                       require_topic=bool(extra and extra == terms))
-        if fixed:
+        if fixed and query.refine_hooks:
+            boundaries = [round(t * 1000) for t in [left] + cuts]
+            windows = humor_hooks.fixed_positions(groups, windows, boundaries, target * 1000)
+        elif fixed:
             windows = fixed_humor(windows, left, cuts, target)
     else:
         targets = [INTENTS.get(term, {term}) for term in terms]
-        windows = general_windows(groups, cuts, left, right, target, targets, fixed)
-    return select_clips(groups, windows, target if fixed else None)
+        windows = general_windows(groups, cuts, left, right, target, targets, fixed, query.refine_hooks)
+    clips = select_clips(groups, windows, target if fixed else None, query.refine_hooks, terms)
+    # Merged groups can include later speakers. Quote only original cues in the first five seconds.
+    timeline = sorted(clips, key=lambda c: c["start"])
+    ends = [c["end"] for c in timeline]
+    for clip in clips:
+        clip["intro"] = ""
+    for cue in sorted(source["segments"], key=lambda row: row["start"]):
+        i = bisect_right(ends, cue["start"])
+        while i < len(timeline) and timeline[i]["start"] < cue["end"]:
+            clip = timeline[i]
+            if cue["start"] < clip["start"] + 5 and len(clip["intro"]) < 240:
+                clip["intro"] = (clip["intro"] + " " + cue["text"]).strip()[:240]
+            i += 1
+    return clips
 
 
 def fixed_humor(windows, left, cuts, target):
@@ -211,7 +228,7 @@ def fixed_humor(windows, left, cuts, target):
         yield weight, start, start + span, potential, matches, dict(hook, setup_at=a / 1000)
 
 
-def general_windows(groups, cuts, left, right, target, targets, fixed):
+def general_windows(groups, cuts, left, right, target, targets, fixed, refine=False):
     windows = []
     previous_start = None
     ends = [g["end"] for g in groups]
@@ -261,25 +278,63 @@ def general_windows(groups, cuts, left, right, target, targets, fixed):
             weight = potential["score"] + 40 * len(matches) / max(1, len(targets))
             if i == 0 or groups[i-1]["lines"][-1].endswith((".", "?", "!")):
                 weight += 8
+            if refine:
+                intro = humor_hooks.opening(lines[0], False)
+                weight += min(6, intro[0] / 4) if intro else -3
+                if fixed:
+                    weight -= humor_hooks.cut_penalty(group, round(limit * 1000))
             windows.append((weight, round(start * 1000), round(limit * 1000) if fixed else group["end"], potential,
                             sorted(w for match in matches for w in seen & match), None))
     return windows
 
 
-def select_clips(groups, windows, fixed_seconds):
-    picked, fingerprints = [], []
-    for _, a, b, potential, matches, hook in sorted(windows, key=lambda row: -row[0]):
+COMMON = humor_hooks.FILLER | humor_hooks.TOPICS | set(
+    "untuk kalau dengan dari dalam pada adalah seperti bagaimana tidak akan karena harus "
+    "ketika sangat lebih sampai sudah hanya jadi tentang kenapa banyak mereka semua "
+    "that this what have they there with your from just about like when then really".split())
+
+
+def diverse_top_five(clips, weights, topics):
+    """Break close races using topic overlap. Preserve the remaining order and scores."""
+    remaining = list(range(len(clips)))
+    chosen = []
+
+    def rank(i):
+        penalty = 0
+        for j in chosen:
+            shared = len(topics[i] & topics[j])
+            if shared >= 3:
+                penalty = max(penalty, 12 * shared / min(len(topics[i]), len(topics[j])))
+        return weights[i] - penalty
+
+    while remaining and len(chosen) < 5:
+        best = max(remaining, key=rank)
+        remaining.remove(best)
+        chosen.append(best)
+    return [clips[i] for i in chosen + remaining]
+
+
+def select_clips(groups, windows, fixed_seconds, refine=False, terms=frozenset()):
+    picked, fingerprints, weights, topics = [], [], [], []
+    starts = [g["start"] for g in groups]
+    ends = [g["end"] for g in groups]
+    for weight, a, b, potential, matches, hook in sorted(windows, key=lambda row: -row[0]):
         if any(a < round(c["end"]*1000) and b > round(c["start"]*1000) for c in picked):
             continue
-        text = " ".join(line for g in groups if a < g["end"] and g["start"] < b for line in g["lines"])
+        excerpt = groups[bisect_right(ends, a):bisect_left(starts, b)]
+        text = " ".join(line for g in excerpt for line in g["lines"])
         words = highlights.WORD.findall(text.casefold())
         triples = set(zip(words, words[1:], words[2:]))
         if any(len(triples & other) >= .75 * min(len(triples), len(other)) for other in fingerprints):
             continue
         fingerprints.append(triples)
+        if refine:
+            weights.append(weight)
+            topics.append({w for w in words if len(w) >= 4 and w.isalpha()} - COMMON - terms)
         reasons = (["Kata kunci: " + ", ".join(matches)] if matches else []) + list(potential["factors"])[:2]
         titles, _, _ = upload_prep.suggest_titles(text, text)
         picked.append(dict(id=f"{a}-{b}", start=a/1000, end=b/1000, title=titles[0], potential=potential,
+                           cuts_caption=excerpt[-1]["end"] > b,
                            reasons=reasons, reviewed=False, text=text))
         if hook:
             picked[-1]["hook"] = hook
@@ -287,7 +342,7 @@ def select_clips(groups, windows, fixed_seconds):
             picked[-1]["fixed_seconds"] = fixed_seconds
         if len(picked) == MAX_RESULTS:
             break
-    return picked
+    return diverse_top_five(picked, weights, topics) if refine else picked
 
 
 def preview(query):
@@ -333,7 +388,8 @@ def resolve(url, choice):
     ids = set(choice.ids)
     if len(ids) != len(choice.ids) or not ids.issubset(c["id"] for c in clips):
         raise HTTPException(422, "Pilih kandidat dari hasil pencarian ini.")
-    return dict(source=source, clips=[{k: v for k, v in c.items() if k not in ("text", "title", "hook")} for c in clips],
+    preview_only = {"text", "title", "hook", "intro", "cuts_caption"}
+    return dict(source=source, clips=[{k: v for k, v in c.items() if k not in preview_only} for c in clips],
                 choice=choice.model_dump())
 
 
