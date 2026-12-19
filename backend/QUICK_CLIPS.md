@@ -22,11 +22,13 @@ Mode ini memadukan daftar kandidat dan pemilihan banyak klip dari [demo Nalarka]
 
 ## Memilih durasi
 
-**Tepat sesuai target** menjadi bawaan untuk pencarian baru. Setiap klip mengikuti pilihan 15, 30, atau 60 detik dari pratinjau hingga render. Pencarian menggunakan video asli dalam rentang dan bab yang sama. Jika waktunya kurang, perluas rentang, pilih target lebih pendek, atau gunakan **Fleksibel mengikuti dialog**. Klip lama tetap memakai waktu yang tersimpan. Cari ulang untuk menerapkan durasi baru.
+Pilih **Durasi klip → Tepat 60 detik** untuk mendapatkan satu menit per video. Periksa tulisan **× 60 dtk** di tombol impor. Tersedia juga 15 dan 30 detik. Pilihan **Fleksibel** mengikuti dialog. Pendek, sedang, dan panjang memakai acuan pencarian 15, 30, dan 60 detik. Lelucon singkat bisa berakhir dalam beberapa detik meskipun memilih **Fleksibel · panjang**.
+
+Setelah mengubah durasi, klik **Cari momen** lagi. Pencarian menggunakan video asli dalam rentang dan bab yang sama. Jika waktunya kurang, perluas rentang atau pilih target lebih pendek. Klip lama tetap memakai rentang tersimpan. Untuk membuat versi baru, gunakan kembali tautan dan SRT yang sama jika sebelumnya memakai SRT. Pilih salinan lokal jika tersedia untuk menghindari unduhan ulang.
 
 Pada fokus Humor, mode tepat mempertahankan awal lelucon dan menambahkan bagian sesudahnya. Di dekat akhir bab, aplikasi dapat mengambil konteks sebelumnya agar lelucon tetap utuh. Batas potongan bisa jatuh di tengah kalimat. Kutipan menampilkan blok takarir yang bersinggungan dengan klip, sedangkan waktu subtitle ekspor dibatasi pada rentang klip.
 
-Untuk API pratinjau, kirim `seconds` dan `duration_mode` bernilai `fixed` (bawaan) atau `flexible`. Kandidat tetap mencantumkan `start` dan `end`. Mode tepat juga menyertakan `fixed_seconds`.
+Untuk API pratinjau, kirim `seconds` dan `duration_mode` bernilai `fixed` (bawaan) atau `flexible`. Saat impor, kirim `quick.fixed_seconds` sesuai kandidat atau `null` untuk fleksibel. Klien lama yang menghilangkan kolom ini mengikuti tiket pratinjau. Aplikasi mencocokkan ID, awal dan akhir pada presisi milidetik. Sebelum menyelesaikan render tetap, aplikasi membaca indeks MP4 untuk memeriksa durasi gambar dan jumlah bingkai pada 30 fps. Hasil satu menit harus berisi 1.800 bingkai. Jika durasi tidak sesuai, pekerjaan gagal dengan pesan pemeriksaan sumber.
 
 ## Mencari humor dengan konteks
 

@@ -1,6 +1,6 @@
 # Prioritas pengembangan Clipforge
 
-Diperbarui 19 Desember 2026. Acuan implementasi `22a179c`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
+Diperbarui 19 Desember 2026. Acuan implementasi `57e5d01`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
 
 **Prioritas berikutnya adalah grafis bergerak.** Mulai dari judul pendek dan label nama yang bisa dipratinjau bersama subtitle di editor per klip. Periksa keterbacaan dan biaya render pada 720p.
 
