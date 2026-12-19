@@ -5,6 +5,8 @@ import PrepareUpload from './PrepareUpload'
 import SubtitleOptions from './SubtitleOptions'
 import OutputResolution from './OutputResolution'
 import ClipEffects from './ClipEffects'
+import MotionGraphics from './MotionGraphics.jsx'
+import { graphicsProblem } from './motionGraphics'
 import CommandEditor from './CommandEditor'
 import { focusAt, maxPoints, setFocus } from './focusPoints'
 import { defaults } from './subtitleTemplates'
@@ -48,6 +50,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const request = useRef(null)
+  const viewer = useRef(null)
   const player = useRef(null)
   const gaming = settings.layout === 'gaming'
   const split = settings.layout === 'split'
@@ -55,6 +58,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
   const current = preview && preview.settings === settings && at === preview.at
   const playing = sample && !sample.trial && sample.settings === settings && at === sample.at
   const duration = Math.floor((clip.end - clip.start) * 10 + 1e-6) / 10
+  const graphicsError = graphicsProblem(settings.graphics, duration)
   const points = settings.focus_points
   const position = focusAt(points, at, settings)
   const marked = points.some(point => point.at === at)
@@ -123,6 +127,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
   }
 
   async function processVideo(action, file, config = settings, from = at) {
+    if (graphicsError && action !== 'music') return setError(graphicsError)
     const exporting = action === 'render'
     const trial = action === 'trial'
     const sampling = trial || action === 'sample'
@@ -156,7 +161,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
         await reload()
       } else {
         setSample(null)
-        setPreview({ ...data, settings, at })
+        setPreview({ ...data, settings: config, at: from })
       }
     } catch (err) {
       if (axios.isCancel(err)) return
@@ -178,6 +183,13 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
     setOpen(!open)
   }
 
+  function showGraphics(action, time) {
+    const start = Math.min(time, duration - .1)
+    setAt(start)
+    processVideo(action, null, settings, start)
+    viewer.current?.scrollIntoView({ block: 'nearest' })
+  }
+
   return (
     <section className="vertical-editor">
       <button type="button" className="crop-toggle" aria-expanded={open} disabled={blocked} onClick={toggle}>
@@ -189,7 +201,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
           preview={(proposal, start, still) => processVideo(still ? 'still' : 'trial', null, proposal, start)}
           blocked={blocked || !!busy} queueActive={queueActive} status={busy} error={error} />
         <div className="crop-grid">
-          <div className="crop-view">
+          <div className="crop-view" ref={viewer}>
             <div className="crop-frame">
               {playing ? <video src={sample.src} aria-label="Cuplikan efek dan audio" controls playsInline autoPlay /> :
                 preview ? <img alt={`Pratinjau vertikal pada detik ${preview.at}`}
@@ -215,6 +227,10 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
                 {gaming ? 'Cari wajah untuk panel kamera' : 'Ikuti wajah atau gerakan'}</label>}
             <Slider name="Waktu pratinjau" value={at} max={Math.floor((clip.end - clip.start - .1) * 10) / 10}
               step={0.1} unit=" dtk" onChange={setAt} />
+            <MotionGraphics value={settings.graphics} text={clip.text} duration={duration} at={at}
+              change={graphics => change({ graphics })} burn={settings.burn} problem={graphicsError}
+              report={preview?.settings === settings ? preview.graphics : null} show={showGraphics}
+              queueActive={queueActive} />
             <ClipEffects value={settings.effects} layout={settings.layout} at={at}
               duration={duration} change={effects => change({ effects })}
               onUpload={file => processVideo('music', file)} musicName={musicName} sample={() => processVideo('sample')}
@@ -256,9 +272,10 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
               onChange={e => change({ compact: e.target.checked })} />Utamakan MP4 lebih kecil (render lebih lama)</label>
             <div className="crop-actions">
               <button onClick={() => processVideo('preview')}>Perbarui pratinjau</button>
-              <button className="highlight-save" disabled={!!command.trim()} onClick={() => processVideo('render')}>Antrekan render MP4</button>
+              <button className="highlight-save" disabled={!!command.trim() || !!graphicsError} onClick={() => processVideo('render')}>Antrekan render MP4</button>
             </div>
             {!!command.trim() && <p>Terapkan atau batalkan perintah teks sebelum render.</p>}
+            {graphicsError && <p role="alert">{graphicsError}</p>}
           </fieldset>
         </div>
         {busy && !['trial', 'still'].includes(busy) && <p role="status">{busy === 'music' ? 'Menyiapkan musik…' :

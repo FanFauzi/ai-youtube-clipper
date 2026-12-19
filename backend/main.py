@@ -629,6 +629,7 @@ def vertical_highlight(project_id: str, clip_id: str, action: Literal["preview",
             camera, output = vertical.produce(path, revision, clip, data["segments"], settings,
                                               preview_at=at if action == "preview" else None,
                                               sample_at=at if action == "sample" else None,
+                                              graphics_report=report if action == "preview" else None,
                                               on_export=evaluate_output if action == "render" else None)
         finally:
             queue.threads.reset(token)
@@ -637,6 +638,7 @@ def vertical_highlight(project_id: str, clip_id: str, action: Literal["preview",
         return Response(content=output, media_type="video/mp4", headers={"Cache-Control": "private, no-store"})
     if action == "preview":
         return dict(image=base64.b64encode(output).decode("ascii"), kind=camera.kind,
+                    **({"graphics": report} if settings.graphics else {}),
                     position=camera.at(at), zoom=round(camera.zoom, 2))
     return Response(content=output, media_type="video/mp4", headers={
         "X-Clip-Quality": json.dumps(report, separators=(",", ":")),

@@ -199,12 +199,17 @@ def _display(text, appearance):
     return "\n".join(rows), size, scale
 
 
-def styled(items, style, offset_ms, appearance=None):
-    """Burn-only ASS. Keep sidecars as ordinary text. Never interpolate raw override tags."""
-    def clock(cs):
-        minutes, seconds = divmod(cs // 100, 60)
-        return f"{minutes // 60}:{minutes % 60:02}:{seconds:02}.{cs % 100:02}"
+def ass_clock(cs):
+    minutes, seconds = divmod(cs // 100, 60)
+    return f"{minutes // 60}:{minutes % 60:02}:{seconds:02}.{cs % 100:02}"
 
+
+def ass_text(text):
+    return text.translate(str.maketrans({"\\": "＼", "{": "｛", "}": "｝"}))
+
+
+def styled(items, style, offset_ms, appearance=None, *, animate=False):
+    """Burn-only ASS. Keep sidecars as ordinary text. Never interpolate raw override tags."""
     if appearance:
         primary = _ass_color(appearance.highlight if style == "karaoke" else appearance.color)
         secondary = _ass_color(appearance.color)
@@ -225,14 +230,17 @@ def styled(items, style, offset_ms, appearance=None):
     for cue in items:
         start = max(0, round((cue.start - offset_ms) / 10))
         end = max(start + 1, round((cue.end - offset_ms) / 10))
-        text = cue.text.translate(str.maketrans({"\\": "＼", "{": "｛", "}": "｝"}))
+        text = ass_text(cue.text)
         if style == "pop":
             text = text.upper()
         tags, scale = "", 100
         if appearance:
             text, size, scale = _display(text, appearance)
             y = round(1280 * appearance.position / 100)
-            tags = rf"\q2\pos(360,{y})\fs{size}"
+            if animate and end - start >= 30:
+                tags = rf"\q2\move(360,{y+12},360,{y},0,120)\fad(60,55)\fs{size}"
+            else:
+                tags = rf"\q2\pos(360,{y})\fs{size}"
         if style == "pop":
             tags += rf"\fscx{round(.85 * scale)}\fscy85\t(0,110,\fscx{scale}\fscy100)"
         elif scale < 100:
@@ -253,7 +261,7 @@ def styled(items, style, offset_ms, appearance=None):
                 rows.append(" ".join(row))
             body = r"\N".join(rows)
         prefix = "{" + tags + "}" if tags else ""
-        lines.append(f"Dialogue: 0,{clock(start)},{clock(end)},Main,,0,0,0,,{prefix}{body}")
+        lines.append(f"Dialogue: 0,{ass_clock(start)},{ass_clock(end)},Main,,0,0,0,,{prefix}{body}")
     return "\n".join(lines) + "\n"
 
 

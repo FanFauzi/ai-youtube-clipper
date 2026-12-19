@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 import clip_effects
+import motion_graphics
 import subtitles
 from worker_limits import threads
 
@@ -41,6 +42,7 @@ class Settings(subtitles.Options):
     compact: bool = False
     resolution: Resolution = 720
     effects: clip_effects.Effects = Field(default_factory=clip_effects.Effects)
+    graphics: motion_graphics.Graphics | None = None
     focus_points: list[FocusPoint] = Field(default_factory=list, max_length=12)
 
     @property
@@ -58,7 +60,10 @@ class Settings(subtitles.Options):
         return self
 
     def check_duration(self, clip):
-        self.effects.check_duration(round(clip["end"] - clip["start"], 3))
+        duration = round(clip["end"] - clip["start"], 3)
+        self.effects.check_duration(duration)
+        if self.graphics:
+            self.graphics.check_duration(duration)
         if self.focus_points and self.focus_points[-1].at >= round(clip["end"] - clip["start"], 3):
             raise HTTPException(422, "Titik fokus berada di luar klip.")
 
@@ -69,6 +74,7 @@ class Camera(NamedTuple):
     zoom: float
     cuts: tuple[int, ...] = ()
     times: tuple[float, ...] = ()
+    samples: tuple = ()
 
     def at(self, seconds):
         times = self.times or tuple(i + .5 for i in range(len(self.positions)))
@@ -184,7 +190,7 @@ def analyze(path, revision, start, duration):
     # Each array is a view into the same PGM buffer. Defer motion and contrast
     # analysis until face tracking has actually failed.
     frames = list(_frames(path, start, duration))
-    faces, sizes, cuts = [], [], []
+    faces, sizes, cuts, samples = [], [], [], []
     last = None
     for index, frame in enumerate(frames):
         # Compare small samples already decoded for tracking. A scene change
@@ -199,6 +205,7 @@ def analyze(path, revision, start, duration):
                                           minNeighbors=5, minSize=(24, 24))
         options = [((x + width / 2) / w, (y + height / 2) / h, width / w, height / h)
                    for x, y, width, height in boxes]
+        samples.append((w / h, tuple((float(y), float(height)) for _, y, _, height in options)))
         if options:
             def priority(box):
                 distance = 0 if last is None else abs(box[0] - last[0]) + abs(box[1] - last[1])
@@ -211,14 +218,15 @@ def analyze(path, revision, start, duration):
         else:
             faces.append(None)
     if len(sizes) >= max(2, len(faces) * .15):
-        return Camera("face", _smooth(faces, cuts), max(1, min(8, 1 / median(sizes))), tuple(cuts))
+        return Camera("face", _smooth(faces, cuts), max(1, min(8, 1 / median(sizes))), tuple(cuts),
+                      samples=tuple(samples))
     subjects, previous = [], None
     for index, frame in enumerate(frames):
         subject, previous = _subject(frame, None if index in cuts else previous)
         subjects.append(subject)
     if any(subjects):
-        return Camera("activity", _smooth(subjects, cuts), 1, tuple(cuts))
-    return Camera("center", ((.5, .5),), 1)
+        return Camera("activity", _smooth(subjects, cuts), 1, tuple(cuts), samples=tuple(samples))
+    return Camera("center", ((.5, .5),), 1, samples=tuple(samples))
 
 
 def camera_for(path, revision, clip, settings):
@@ -238,7 +246,7 @@ def camera_for(path, revision, clip, settings):
             # A frontal face box excludes the hairline. Leave room above the eyes.
             headroom = .09 / camera.zoom
             return camera._replace(positions=tuple((x, max(0, y - headroom)) for x, y in camera.positions))
-        return Camera("corner", ((.15, .15),), 3.5)
+        return Camera("corner", ((.15, .15),), 3.5, samples=camera.samples)
     return camera._replace(zoom=1)
 
 
@@ -303,7 +311,7 @@ def _graph(settings, camera, offset, duration=None, cue=0, sample=False):
     if settings.progress_bar and duration:
         filters += (f"[base];color=c=0xd7f36a:s={width}x{width // 90}:r=30:d={duration + 1}[bar];"
                     f"[base][bar]overlay=x='-w+w*clip(t/{duration},0,1)':y=H-h:shortest=1")
-    if settings.burn and (settings.style != "clean" or settings.subtitle):
+    if settings.graphics or (settings.burn and (settings.style != "clean" or settings.subtitle)):
         filters += ",ass=captions.ass"
     elif settings.burn:
         filters += (",subtitles=captions.srt:force_style='FontName=Arial,FontSize=10,Bold=1,"
@@ -352,7 +360,7 @@ def _check_fixed_export(path, seconds):
 
 
 def produce(path, revision, clip, segments, settings, preview_at=None, *, sample_at=None, destination=None, on_export=None,
-            render_cues=None, camera_override=None, gain_db=None):
+            render_cues=None, camera_override=None, gain_db=None, graphics_report=None):
     """Render to disk for queued jobs, or return bytes for synchronous callers."""
     path = str(Path(path).resolve())
     duration = round(clip["end"] - clip["start"], 3)
@@ -371,18 +379,40 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
     cue = clip_effects.accent(clip, segments) if fx.zoom == "auto" or fx.sfx != "off" else 0
     camera = camera_override or camera_for(path, revision, clip, settings)
     with TemporaryDirectory(prefix="clipforge-") as directory:
+        items = []
+        origin = round(clip["start"] * 1000)
+        appearance = settings.subtitle
+        if settings.graphics and not appearance:
+            appearance = subtitles.Appearance(
+                size=44 if settings.style == "clean" else 42,
+                position=76 if settings.style == "clean" else 79,
+                color="#FFE83C" if settings.style == "pop" else "#FFFFFF")
         if on_export:
             export_items = render_cues if render_cues is not None else subtitles.cues(segments, clip)
         if settings.burn:
             if render_cues is not None:
                 items = render_cues
-            elif on_export and not settings.subtitle:
+            elif on_export and not appearance:
                 items = export_items
             else:
-                items = subtitles.cues(segments, clip, settings.subtitle, settings.style == "pop")
+                items = subtitles.cues(segments, clip, appearance, settings.style == "pop")
             if not items:
                 raise HTTPException(409, "Tidak ada subtitle pada highlight ini.")
-            origin = round(clip["start"] * 1000)
+        if settings.graphics:
+            g = settings.graphics
+            samples = camera.samples
+            if not samples and (g.title or g.labels or g.terms):
+                # Manual, split and full-screen layouts normally bypass camera tracking.
+                samples = analyze(path, revision, clip["start"], clip["end"] - clip["start"]).samples
+            events, hidden = motion_graphics.plan(settings, clip, segments, items, camera, samples, appearance)
+            if graphics_report is not None:
+                graphics_report.update(hidden=hidden, faces=any(boxes for _, boxes in samples),
+                                       events=[dict(kind=e["kind"], at=e["start"]/1000,
+                                                    end=e["end"]/1000) for e in events])
+            text = subtitles.styled(items, settings.style, origin, appearance, animate=g.animate)
+            text += motion_graphics.dialogue(events, g.accent)
+            Path(directory, "captions.ass").write_text(text, encoding="utf-8")
+        elif settings.burn:
             if settings.style == "clean" and not settings.subtitle:
                 text = subtitles.render(items, "srt", offset_ms=origin)
                 Path(directory, "captions.srt").write_text(text, encoding="utf-8")
