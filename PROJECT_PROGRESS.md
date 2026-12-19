@@ -9,9 +9,9 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pemeriksaan | Keadaan saat serah terima |
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
-| Versi kode acuan | [`9b31b2a`](https://github.com/FanFauzi/ai-youtube-clipper/commit/9b31b2a). Cabang lokal `main` berada di `6a04e78`. |
-| Perubahan terakhir pada aplikasi | [Keluaran Full HD dan koreksi fokus](backend/VERTICAL_RENDER.md). Editor dan kedua alur kelompok mendukung 1080p opsional. Kamera mendeteksi perubahan adegan dan editor menerima 12 titik fokus. |
-| Pekerjaan berikut yang disarankan | Kembangkan zoom otomatis, transisi, musik dan efek suara. Pertahankan urutan kandidat alternatif sebagai opsi sampai ada penilaian manusia pada episode baru. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
+| Versi kode acuan | [`c9d30c5`](https://github.com/FanFauzi/ai-youtube-clipper/commit/c9d30c5) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
+| Perubahan terakhir pada aplikasi | [Gerak dan audio](backend/CLIP_EFFECTS.md) menambahkan zoom, transisi pudar, musik, peredaman sesuai dialog dan efek suara di editor serta kedua alur kelompok. Pratinjau MP4 singkat dan musik lokal tersedia di editor. |
+| Pekerjaan berikut yang disarankan | Dengarkan campuran audio pada percakapan nyata. Berikutnya tambahkan kontrol editor berbasis perintah teks dengan pratinjau dan urungkan. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
 Nama cabang dan angka di atas adalah catatan pada tanggal tersebut. Periksa Git untuk perubahan sesudahnya. Dokumen ini merangkum kode dan keputusan yang dapat ditelusuri. Riwayat percakapan akun lama, media dan kredensial pribadi tidak diperlukan untuk membaca panduan.
@@ -149,6 +149,7 @@ Commit di bawah adalah penanda perubahan terpilih. Gunakan `git show --stat <has
 | 19 | `45cdb00` | Tiga preset subtitle, lima font, warna teks dan sorotan, posisi vertikal dan batas baris. Hingga 12 template tersimpan di peramban melalui `clipforge.subtitleTemplates.v1`. Pekerjaan antrean memakai salinan setelan. Pilih **Bawaan** untuk memulihkan gaya lama. |
 | 19 | `574c9b6` | [Antrean render](backend/JOB_QUEUE.md) untuk 1–10 klip. Pilihan cepat menyimpan gaya berdasarkan ID rentang dan seleksi otomatis menggunakan nomor awal. Mode hemat membatasi satu thread per tahap render. Pengulangan mempertahankan ID dan memeriksa revisi sumber. |
 | 19 | `9b31b2a` | Pilihan 1080p pada empat tata letak. Batas unduhan cepat terpisah. Pelacakan memisahkan adegan dan menyaring lonjakan deteksi. Titik fokus manual tersimpan pada pekerjaan render. |
+| 19 | `c9d30c5` | `clip_effects.py` dan `ClipEffects.jsx` menyediakan efek pilihan dengan waktu relatif klip. Semua efek awalnya mati. Jalur kelompok memakai `render_plan.effects`. Editor menyimpan `effects` pada pengaturan render. |
 
 ## Transkripsi dan eksperimen
 
@@ -210,6 +211,10 @@ Buka [Media sosial](http://localhost:5173/#social) melalui `localhost` dan gunak
 Satu pengukuran lokal memakai video sintetis 250 detik, 320 × 180 pada 15 fps dan nada 330 Hz. Transkrip siap pakai berisi 10 ujaran berbeda sepanjang 20 detik dengan jeda 5 detik. SQLite terpisah, mode hemat aktif, preset Podcast, Gaming dan Edukasi bergantian, perbaikan otomatis serta model konteks nonaktif. Seleksi sampai akhir render memerlukan 154,17 detik. Sampel tiap 200 ms mencatat paling banyak satu proses FFmpeg dan puncak total memori residen proses pengujian beserta anaknya 262 MiB. FFprobe memeriksa 10 MP4 720 × 1280 dengan video dan audio 20 detik (toleransi 40 ms). Semua SRT mulai di 0 dan berakhir di 20 detik. Angka ini belum mencakup Whisper, pengunduhan, atau perbandingan dengan mode biasa pada video nyata.
 
 **Uji Full HD pada 19 Desember 2026.** Sebanyak 317 tes backend, 9 tes frontend, ESLint dan build Vite lulus. Chrome memeriksa pilihan kelompok pada desktop, unduhan cepat, editor dan dua titik fokus pada layar 390 piksel. Permintaan pembuatan proyek dan render dicegat. [Uji FFmpeg terpisah](backend/VERTICAL_RENDER.md#persiapan-dan-pengujian) membandingkan keluaran 15 detik dari sumber sintetis vertikal 1080p. Pada pola sintetis mendatar dengan pergantian adegan di detik 15, video dan audio keluaran Full HD berdurasi tepat 30 dan 60 detik. Objek berada di tengah pada bingkai 449 dan 450, dengan indeks mulai dari nol. Pemilihan trek unduhan diuji memakai data simulasi. Pelacakan belum diuji lintas pembicara nyata pada tahap ini.
+
+**Uji Gerak dan audio pada 19 Desember 2026.** Sebanyak 323 tes backend lulus dalam 89,235 detik menggunakan SQLite terisolasi. Sepuluh tes frontend, ESLint dan build Vite lulus. Komponen kontrol dirender di Node untuk empat tata letak. Chrome memeriksa opsi zoom dan musik pada desktop, pilihan efek suara pada layar 390 piksel serta pengaturan waktu di editor. Permintaan pembuatan proyek dan render dicegat untuk memeriksa data yang dikirim. Penilaian pendengaran pada dialog nyata masih terbuka.
+
+Pada satu putaran sintetis `testsrc2` 640 × 360, 30 fps, awal 0,5 detik dengan audio 440 Hz, satu thread per tahap dan potongan 15 detik, 720p memerlukan 11,52 detik tanpa efek dan 11,53 detik dengan zoom otomatis, transisi hitam, musik Santai dan Pop. Full HD dengan zoom otomatis, pudar putih, musik Santai dan Lonceng memerlukan 22,39 detik. Semua keluaran memiliki 450 bingkai. Angka tunggal ini belum membuktikan biaya efek secara umum. Pratinjau Gaming empat detik menghasilkan 120 bingkai. Pada uji Gaming 720p terpisah dengan awal 123 ms, FFprobe mencatat durasi audio dan gambar tepat 30 dan 60 detik. Nada sumber 425 Hz tetap terdeteksi saat musik aktif. Uji terpisah memeriksa penurunan amplitudo musik ke 25%, posisi efek suara, ukuran objek saat zoom dan sinkronisasi cuplikan dengan hasil akhir.
 
 Dari akar repositori pada Git Bash, jalankan pemeriksaan berikut. Setiap baris memakai subshell independen.
 

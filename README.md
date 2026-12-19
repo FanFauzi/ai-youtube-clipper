@@ -172,6 +172,8 @@ Pada highlight yang sudah disimpan, klik **Atur video 9:16 dan render MP4**. Pil
 
 **Resolusi MP4** tersedia di editor, Klip otomatis, dan Cari momen cepat. Pilih 720 × 1280 untuk render ringan atau 1080 × 1920 untuk Full HD. Keduanya menggunakan 30 fps. Di Cari momen cepat, atur juga **Unduhan** hingga 1080p jika dibutuhkan. Membesarkan sumber kecil tidak menambah detail asli. Baca [panduan crop dan render](backend/VERTICAL_RENDER.md) untuk pengaturan manual, batas pelacakan dan pengukuran RAM.
 
+**[Gerak dan audio](backend/CLIP_EFFECTS.md)** menyediakan zoom otomatis, transisi pudar, dua musik latar dan tiga efek suara. Semua efek awalnya mati. Di editor klip, atur waktu zoom, tambahkan musik MP3 atau WAV berizin, lalu dengarkan pratinjau empat detik. Opsi peredaman otomatis mengurangi volume musik selama dialog berdasarkan waktu transkrip.
+
 Render bawaan mengutamakan kecepatan. Centang **Utamakan MP4 lebih kecil** jika ruang penyimpanan terbatas. [Uji rekaman streamer nyata](backend/STREAMER_E2E.md) memuat perbandingan waktu, RAM, kualitas gambar dan ukuran berkas.
 
 ## Kamus adaptif
