@@ -10,8 +10,8 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
 | Versi kode acuan | [`92aa743`](https://github.com/FanFauzi/ai-youtube-clipper/commit/92aa743472ce6be9ca4bebf31c28d2285c2137be), 82 commit dalam riwayat sebelum dokumentasi ini. Saat diperiksa, `main` berada di `6a04e78`, tertinggal 79 commit. |
-| Perubahan terakhir pada aplikasi | [`4d7c995`](https://github.com/FanFauzi/ai-youtube-clipper/commit/4d7c995) menambahkan hingga 30 kandidat, uji pemeringkatan, pratinjau pembuka dan penilaian lokal. Durasi tepat 15, 30 atau 60 detik tetap menjadi bawaan. Hasil lama mempertahankan waktu tersimpan. |
-| Pekerjaan berikut yang disarankan | Bandingkan lima kandidat teratas secara acak pada episode baru, termasuk konteks, punchline dan akhir klip. Pertahankan urutan alternatif sebagai opsi sampai ada penilaian manusia. Lanjutkan dengan template subtitle, perluasan batch otomatis hingga 10 klip dan opsi 1080p. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
+| Perubahan terakhir pada aplikasi | [`45cdb00`](https://github.com/FanFauzi/ai-youtube-clipper/commit/45cdb00) menambahkan [template subtitle](backend/SUBTITLES.md#template-subtitle-dinamis) untuk pencarian cepat, Klip otomatis dan editor 9:16. Tampilan diterapkan pada MP4 dan pratinjau vertikal. SRT serta VTT tetap berupa teks biasa. |
+| Pekerjaan berikut yang disarankan | Perluas Klip otomatis hingga 10 klip dengan penyesuaian template per klip, lalu lanjutkan opsi 1080p. Pertahankan urutan kandidat alternatif sebagai opsi sampai ada penilaian manusia pada episode baru. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
 Nama cabang dan angka di atas adalah catatan pada tanggal tersebut. Periksa Git untuk perubahan sesudahnya. Dokumen ini merangkum kode dan keputusan yang dapat ditelusuri. Riwayat percakapan akun lama, media dan kredensial pribadi tidak diperlukan untuk membaca panduan.
@@ -146,6 +146,7 @@ Commit di bawah adalah penanda perubahan terpilih. Gunakan `git show --stat <has
 | 18 | `f51482c`, `9038feb`, `df9b03c` | Pencarian takarir, penggunaan ulang video, penanganan catatan SRT nol detik dan pemeringkatan humor. |
 | 19 | `92aa743` | Perbaikan durasi tepat pada jalur cepat. Pilihan fleksibel tetap tersedia. |
 | 19 | `4d7c995` | [AI Highlight Discovery](backend/QUICK_CLIPS.md#meninjau-lima-kandidat-teratas) menambah opsi `refine_hooks`, kutipan dan pemutar lokal lima detik serta penilaian di peramban. Penilaian hanya berpengaruh bila diminta pada pencarian berikutnya untuk video dan batas klip yang sama. |
+| 19 | `45cdb00` | Tiga preset subtitle, lima font, warna teks dan sorotan, posisi vertikal dan batas baris. Hingga 12 template tersimpan di peramban melalui `clipforge.subtitleTemplates.v1`. Pekerjaan antrean memakai salinan setelan. Pilih **Bawaan** untuk memulihkan gaya lama. |
 
 ## Transkripsi dan eksperimen
 
@@ -200,12 +201,14 @@ Buka [Media sosial](http://localhost:5173/#social) melalui `localhost` dan gunak
 
 **Uji Discovery pada 19 Desember 2026.** Sebanyak 305 tes backend dan 2 tes penilaian frontend lulus. ESLint dan build Vite lulus. Chrome memeriksa SRT podcast, urutan berdasarkan penilaian, penghapusan, tampilan 390 piksel, 30 kandidat, batas 10 pilihan dan pemutaran lokal. Sumber sintetis 25 fps dengan awal klip 123 ms menghasilkan MP4 720 × 1280 dengan video, audio dan batas SRT sesuai 15, 30 dan 60 detik. [Pengukuran terpisah](backend/QUICK_CLIPS.md#uji-pemeringkatan-19-desember-2026) menunjukkan manfaat yang bervariasi.
 
+**Uji template pada 19 Desember 2026.** Sebanyak 310 tes backend dan 4 tes frontend lulus, termasuk pemeriksaan warna serta posisi pratinjau terhadap MP4. ESLint dan Vite lulus. Chrome menguji simpan, muat ulang, hapus, pratinjau proyek lokal serta layar 390 piksel. Permintaan pembuatan proyek cepat dicegat di browser. Pengujian antrean menggunakan simulasi. Ekspor FFmpeg terpisah pada sumber sintetis dengan awal 123 ms menghasilkan MP4 720 × 1280, audio dan SRT yang sesuai untuk Podcast 15 detik, Gaming 30 detik dan Edukasi 60 detik. Tidak ada model baru. Lebar teks dan waktu sorotan kata masih memakai perkiraan.
+
 Dari akar repositori pada Git Bash, jalankan pemeriksaan berikut. Setiap baris memakai subshell independen.
 
 ```bash
 (cd backend && source .venv312/Scripts/activate && python -m pip check)
 (cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python -m unittest discover -s tests)
-(cd frontend && node --test tests/momentRatings.test.mjs && npm run lint && npm run build)
+(cd frontend && node --test tests/momentRatings.test.mjs tests/subtitleTemplates.test.mjs && npm run lint && npm run build)
 git diff --check
 ```
 

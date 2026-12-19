@@ -17,7 +17,7 @@ Mode ini memadukan daftar kandidat dan pemilihan banyak klip dari [demo Nalarka]
 1. Tempel tautan Maliki dan pilih target 15 detik. Isi **Mulai** dengan `18:10`, **Sampai** dengan `20:10`, dan kata kunci `subtitle`.
 2. Klik **Cari momen**. Buka kutipan, periksa alasan dan skor, lalu gunakan tautan waktu untuk meninjau sumber. Ubah pilihan klip sebelum impor. Jumlah teratas hanya mengatur pilihan awal.
 3. Untuk rekaman layar gunakan **Layar utuh**. Gunakan **Podcast dua sisi** untuk dua pembicara yang terlihat bersamaan di sisi kiri dan kanan satu gambar lebar. Pemotongan dua sisi memakai posisi tetap. **Vertikal** mengikuti wajah atau gerakan dan **Gaming** menyediakan panel kamera terpisah.
-4. Pilih subtitle **Bersih**, **Pop kapital** atau **Sorot kata**. Sorotan mengikuti perkiraan panjang kata di dalam frasa. Garis progres bersifat opsional. Pengaturan ini juga tersedia di editor vertikal untuk pratinjau dan render ulang. SRT unduhan tetap berupa teks biasa.
+4. Pilih [template subtitle](SUBTITLES.md#template-subtitle-dinamis) **Podcast**, **Gaming**, **Edukasi** atau muat template tersimpan. Sesuaikan tampilannya dan pilih **Bersih**, **Pop kapital** atau **Sorot kata**. Pengaturan diterapkan ke semua klip terpilih. Garis progres bersifat opsional. SRT unduhan tetap berupa teks biasa.
 5. Klik **Impor & render**. Aplikasi memeriksa durasi sumber dan membuat pekerjaan terpisah untuk setiap pilihan. Hasil 720 × 1280, SRT dan laporan kualitas tersedia per klip. Gunakan **Siapkan unggahan** untuk mengubah judul, sampul dan deskripsi. Publikasi membutuhkan tindakan terpisah.
 
 ## Memilih durasi

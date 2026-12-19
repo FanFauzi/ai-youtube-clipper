@@ -4,7 +4,7 @@ Mode ini membuat MP4 vertikal dan subtitle di komputer lokal. Aplikasi tidak mem
 
 ## Cara menggunakan
 
-1. Di **Klip otomatis**, pilih batas satu hingga lima klip per video dan tata letak **Vertikal** atau **Gaming**. Pilihan awal adalah tiga klip vertikal.
+1. Di **Klip otomatis**, pilih batas satu hingga lima klip per video dan tata letak **Vertikal** atau **Gaming**. Pilihan awal adalah tiga klip vertikal. Buka **Subtitle untuk klip otomatis** untuk menggunakan [template](SUBTITLES.md#template-subtitle-dinamis) pada semua klip yang akan dibuat. Preset subtitle tidak mengubah tata letak kamera.
 2. Aktifkan **Proses otomatis setelah upload** sebelum mengunggah video ke kartu proyek. Opsi ini awalnya mati agar unggahan biasa tetap tersedia. Untuk beberapa video yang sudah diunggah dan belum ditranskripsikan, aktifkan opsi tadi lalu pilih **Antrekan … video baru · Klip otomatis**. Setelan ini berlaku untuk permintaan yang dikirim dari halaman saat ini.
 3. Pada proyek yang sudah ada, tombol **Buat klip otomatis** menjalankan pengaturan yang dipilih untuk proyek itu saja. Bila transkrip sudah selesai, aplikasi menggunakan versi aktif beserta koreksinya. Jika ada kandidat, pemilihan otomatis memperbarui pilihan highlight. Ekspor lama tetap dapat diunduh melalui riwayat.
 4. Pantau [antrean](JOB_QUEUE.md). Anda boleh menutup tab selama backend masih hidup. Jika transkripsi dijeda, gunakan **Lanjutkan** untuk mempertahankan target jumlah klip dan tata letaknya.

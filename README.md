@@ -160,6 +160,9 @@ Dua kali inferensi per rentang dapat memperlambat video dengan banyak jeda. Mode
 Setelah transkripsi selesai, pilih **Cari highlight** untuk meninjau hingga lima cuplikan berdurasi 20–60 detik. Putar video asli melalui **Pratinjau**, centang cuplikan lalu klik **Simpan pilihan**. Anda dapat meminta Qwen mengurutkan beberapa cuplikan dengan Ollama lokal. Lihat [panduan dan batasan seleksi highlight](backend/HIGHLIGHTS.md).
 
 ## Subtitle otomatis
+
+Gunakan **Template subtitle** di hasil pencarian cepat, **Subtitle untuk klip otomatis**, atau editor 9:16. Pilih **Podcast**, **Gaming**, atau **Edukasi**. Buka **Atur tampilan dan simpan** untuk mengubah font, ukuran, warna, posisi dan batas baris. Pilih **Sorot kata** untuk mengatur warna sorotan. Simpan hingga 12 template di peramban. Lihat [cara memakai template dan memeriksa hasil MP4](backend/SUBTITLES.md#template-subtitle-dinamis).
+
 Di **Cari highlight**, centang cuplikan dan klik **Simpan pilihan**. Buka **Pratinjau** untuk memutar video dengan subtitle. Tombol **SRT** dan **VTT** mengunduh subtitle dengan waktu relatif terhadap awal cuplikan. Simak [cara sinkronisasi dan batas akurasinya](backend/SUBTITLES.md).
 
 ## Video vertikal 9:16
