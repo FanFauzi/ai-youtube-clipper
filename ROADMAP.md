@@ -1,10 +1,30 @@
 # Prioritas pengembangan Clipforge
 
-Terakhir ditinjau 19 Desember 2026 pada `92aa743`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
+Disusun ulang 19 Desember 2026. Acuan implementasi `92aa743`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
 
-**Arah produk yang telah disampaikan pengguna** adalah klip dengan pembuka kuat, terutama humor yang menyertakan konteks dan punchline, waktu tunggu singkat, serta pemakaian CPU dan RAM yang ringan. Pilihan 60 detik harus menghasilkan 60 detik dalam mode tepat. Pertahankan pilihan dialog fleksibel. Daftar di bawah adalah rekomendasi untuk dipilih sesuai kebutuhan pengguna berikutnya. Belum ada mandat untuk mengaktifkan eksperimen, melakukan publikasi atau merilis ke produksi.
+**Prioritas terdekat adalah memperbaiki lima kandidat teratas.** Mulai dari kualitas pembuka, konteks humor, punchline, dan variasi topik. Perluas pilihan hingga 30 ketika materi mendukung. Pertahankan durasi tepat 15, 30, atau 60 detik dan pilihan fleksibel mengikuti dialog.
 
-## Prioritas pertama — nilai kualitas humor dari perspektif penonton
+## Urutan pengembangan
+
+Prioritas dan kompleksitas mengikuti usulan pengguna. Urutan dalam setiap kelompok mempertimbangkan manfaat langsung, fitur yang sudah ada, ketergantungan teknis, dan beban perangkat. Kolom terakhir berisi pekerjaan yang diusulkan.
+
+| Urutan | Pengembangan | Prioritas | Kompleksitas | Kondisi saat ini dan sasaran berikutnya |
+|---|---|---|---|---|
+| 1 | AI Highlight Discovery · 20–30 kandidat | Tinggi | Sedang | [Cari momen cepat](backend/QUICK_CLIPS.md) menilai teks lokal hingga 20 kandidat. Tingkatkan relevansi, saring topik berulang, lalu uji batas 30. Tampilkan lebih sedikit bila momen layak terbatas. |
+| 2 | Subtitle dinamis dan template | Tinggi | Sedang | Gaya Bersih, Pop kapital, Sorot kata dan garis progres sudah ada. Tambahkan pilihan font, warna, posisi, batas baris serta preset podcast, gaming dan edukasi yang bisa disimpan. |
+| 3 | Batch generation hingga 10 klip | Tinggi | Sedang | Jalur cepat sudah menerima 10 pilihan. [Klip otomatis](backend/AUTO_CLIPS.md) masih maksimal 5. Perluas jalur otomatis hingga 10 dan terapkan preset per kelompok dengan opsi per klip. |
+| 4 | Render 1080p dan smart reframing | Tinggi | Sedang | [Render vertikal](backend/VERTICAL_RENDER.md) sudah mendukung 720 × 1280 dan pelacakan posisi. Tambahkan 1080 × 1920 opsional, perpindahan fokus yang stabil dan koreksi manual. |
+| 5 | Auto zoom, transisi, musik dan SFX | Menengah | Sedang | Sudah ada zoom manual. Tambahkan pengaturan waktu efek, transisi, musik berizin, efek suara dan penurunan volume musik saat orang berbicara. |
+| 6 | AI Editor berbasis perintah teks | Menengah | Tinggi | Mulai dengan perintah Indonesia untuk kontrol yang sudah tersedia. Tampilkan perubahan pada pratinjau dan sediakan pembatalan sebelum render. |
+| 7 | AI Motion Graphic | Menengah | Tinggi | Sarankan judul bergerak, label nama atau penekanan kata dari transkrip dan waktu dialog. Gunakan template ringan yang bisa disunting. |
+| 8 | Reference Style Editing | Menengah | Tinggi | Analisis contoh berizin secara terbatas. Petakan warna, tipografi, tempo potongan dan gerakan ke preset editor yang dapat ditinjau dan disimpan. |
+| 9 | Optimasi skor berdasarkan performa postingan | Lanjutan | Tinggi | Statistik per kiriman sudah tersedia sesuai izin. Hubungkan hasil aktual ke kandidat asal dan uji pemeringkatan baru pada episode terpisah. |
+
+**Alasan urutan.** Template didahulukan karena jalur cepat sudah dapat merender 10 klip. Satu preset yang diuji pada satu klip dapat dipakai di seluruh kelompok. Editor teks bisa memakai kontrol yang sudah tersedia sebelum grafis bergerak dikembangkan. Analisis referensi kemudian dapat menggunakan kontrol dan template yang sama. Pengumpulan data performa bisa disiapkan lebih awal, sedangkan perubahan skor menunggu data yang memadai.
+
+## Prioritas tinggi — kualitas dan produksi klip
+
+### 1. Seleksi kandidat dan kualitas humor
 
 **Masalah.** Penanda tawa memberi petunjuk lokasi lelucon. Tawa bisa berasal dari penonton atau muncul setelah konteks hilang. Memaksa durasi tepat juga dapat memasukkan topik baru. Pengukuran terdahulu hanya memeriksa batas takarir.
 
@@ -16,15 +36,39 @@ Terakhir ditinjau 19 Desember 2026 pada `92aa743`. [Progres dan cara menjalankan
 
 **Uji regresi** berada di `test_humor_hooks.py`, `test_quick_clips.py`, `test_highlights.py`, `test_subtitles.py` dan `test_vertical.py` di bawah `backend/tests/`. Periksa durasi nyata 15, 30 dan 60 detik, ujung bab, sumber lebih pendek, SRT parsial, takarir bertumpuk, perubahan fokus dengan cache dan render ulang pilihan lama.
 
-## Pilihan lanjutan yang hemat sumber daya
+**Pekerjaan pendukung** disisipkan ke tahap terkait agar satu fitur tidak dihitung dua kali.
 
-| Urutan usulan | Perubahan | Cara menilai dan batas |
+| Tahap | Perubahan | Cara menilai dan batas |
 |---|---|---|
 | 1 | Umpan balik lokal per kandidat | Tombol cocok atau kurang cocok dengan alasan seperti konteks hilang, punchline terpotong, berulang. Awali dengan pencatatan dan opsi hapus. Sebelum mengubah peringkat, ukur hasil pada episode baru. Hindari menyimpan transkrip lengkap atau token untuk tujuan ini. |
-| 2 | Variasi antarklip | Pertahankan penyaringan interval dan kemiripan frasa yang sudah ada. Tambahkan pemeriksaan kata penting pada kandidat teratas agar satu topik tidak mendominasi. Ukur keragaman dan jumlah klip layak. |
-| 3 | Pratinjau pembuka sekitar 5 detik | Gunakan sumber lokal bila ada. Pertahankan tautan waktu sebagai alternatif. Jangan memicu unduhan penuh hanya untuk melihat pembuka. |
-| 4 | Kurangi biaya impor baru | Uji pengambilan rentang video berizin, gabungkan rentang berdekatan dan ukur byte, waktu serta kegagalan. Jaga pemetaan waktu asli, audio, SRT, batas keyframe, penggunaan ulang dan ekspor ulang. Sediakan jalur unduhan penuh ketika sumber tidak mendukungnya. |
-| 5 | Konfirmasi reaksi lewat audio | Jika data teks kurang, periksa hanya bagian pendek di sekitar kandidat dari sumber lokal. Bandingkan terhadap teks saja. Jangan menambah beban untuk semua pencarian. |
+| 1 | Variasi antarklip | Pertahankan penyaringan interval dan kemiripan frasa yang sudah ada. Tambahkan pemeriksaan kata penting pada kandidat teratas agar satu topik tidak mendominasi. Ukur keragaman dan jumlah klip layak. |
+| 1 | Pratinjau pembuka sekitar 5 detik | Gunakan sumber lokal bila ada. Pertahankan tautan waktu sebagai alternatif. Jangan memicu unduhan penuh hanya untuk melihat pembuka. |
+| 1, opsional | Konfirmasi reaksi lewat audio | Jika data teks kurang, periksa hanya bagian pendek di sekitar kandidat dari sumber lokal. Bandingkan terhadap teks saja. Jangan menambah beban untuk semua pencarian. |
+| 2 | Penyuntingan waktu | Tampilkan garis waktu sederhana untuk menggeser batas klip dan posisi subtitle. Kunci panjang saat mode Tepat dipilih. Cocokkan waktu pratinjau, MP4 dan SRT. |
+| 3 | Kurangi biaya impor baru | Uji pengambilan rentang video berizin, gabungkan rentang berdekatan dan ukur byte, waktu serta kegagalan. Jaga pemetaan waktu asli, audio, SRT, batas keyframe, penggunaan ulang dan ekspor ulang. Sediakan jalur unduhan penuh ketika sumber tidak mendukungnya. |
+
+### 2–4. Kriteria penerimaan
+
+- **Subtitle dan template.** Uji teks panjang, percakapan cepat dan dua pembicara. Preset harus bisa dimuat ulang. Periksa batas aman teks dan kecocokan pratinjau dengan video. Pertahankan SRT dan VTT yang bisa dibaca tanpa efek visual.
+- **Batch.** Uji kelompok berisi 1, 5 dan 10 klip, kandidat kurang dari permintaan, serta satu render gagal. Jalankan antrean secara berurutan agar 10 pilihan tidak memicu 10 proses bersamaan. Tampilkan status tiap klip dan coba ulang hanya yang gagal. Pastikan pilihan, draf dan hasil yang berhasil tetap utuh.
+- **1080p dan pembingkaian.** Pertahankan 720p sebagai bawaan ringan. Jalur YouTube cepat saat ini membatasi sumber hingga 720p. Bedakan peningkatan ukuran dari sumber asli beresolusi tinggi. Uji dahulu file lokal 1080p, lalu evaluasi pilihan sumber unduhan. Bandingkan ketajaman, pergeseran wajah, posisi subtitle, durasi, ukuran berkas, waktu dan RAM pada kedua resolusi. Sesuaikan pemeriksaan kualitas yang saat ini mengharapkan 720 × 1280.
+
+## Prioritas menengah — penyuntingan kreatif
+
+5. **Efek dan audio.** Mulai dengan kontrol waktu manual dan pratinjau potongan pendek. Jadikan efek otomatis pilihan pengguna. Pertahankan durasi tepat, ucapan yang jelas dan sinkronisasi audio. Uji gabungan efek tanpa render per efek.
+6. **Perintah teks.** Uji contoh “pakai subtitle kuning dan zoom perlahan pada detik 3–5”. Terjemahkan hanya ke parameter editor yang didukung. Tandai perintah ambigu, batasi waktu pada panjang klip dan sediakan urungkan. Jangan menjalankan teks sebagai perintah terminal atau memicu publikasi.
+7. **Grafis bergerak.** Mulai dari teks dan bentuk yang bisa dirender secara lokal. Uji tabrakan dengan subtitle, wajah dan area penting gameplay. Ukur tambahan waktu render saat efek aktif dan pertahankan opsi tanpa efek.
+8. **Gaya referensi.** Ambil sampel terbatas dari referensi yang boleh digunakan. Tampilkan parameter hasil analisis untuk disetujui. Uji penerapan preset ke klip berbeda tanpa perlu membaca ulang referensi atau menyalin media sumber.
+
+## Prioritas lanjutan — performa postingan
+
+### 9. Pemeringkatan berdasarkan hasil publikasi
+
+- Siapkan keterkaitan ID kandidat, versi pengaturan render, tujuan dan waktu pengukuran saat memvalidasi pengiriman. Gunakan data yang tersedia melalui `backend/social_insights.py`. Nilai yang tidak tersedia tetap ditandai kosong.
+- Bandingkan postingan pada platform dan umur publikasi yang sebanding. Pisahkan penilaian pribadi pengguna pada tahap 1 dari tanggapan penonton. Jangan menyimpulkan retensi hanya dari jumlah tayangan.
+- Bandingkan urutan usulan dengan skor editorial saat ini tanpa mengubah pilihan pengguna. Uji pada episode terpisah dan pertahankan skor awal saat data belum cukup atau izin statistik tidak tersedia.
+
+## Pengukuran lintas tahap
 
 Untuk setiap percobaan gunakan mesin dan pengaturan yang sama. Pisahkan waktu jaringan, waktu CPU proses, waktu berlalu, puncak RAM serta biaya render. Ulangi pengukuran dan laporkan median, konfigurasi, jumlah sampel serta pencarian pertama dan berulang secara terpisah. Jangan menjadikan GPU, model bahasa besar atau API berbayar sebagai syarat alur dasar.
 
