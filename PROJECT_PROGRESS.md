@@ -9,8 +9,8 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pemeriksaan | Keadaan saat serah terima |
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
-| Versi kode acuan | [`c9d30c5`](https://github.com/FanFauzi/ai-youtube-clipper/commit/c9d30c5) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
-| Perubahan terakhir pada aplikasi | [Gerak dan audio](backend/CLIP_EFFECTS.md) menambahkan zoom, transisi pudar, musik, peredaman sesuai dialog dan efek suara di editor serta kedua alur kelompok. Pratinjau MP4 singkat dan musik lokal tersedia di editor. |
+| Versi kode acuan | [`5188c79`](https://github.com/FanFauzi/ai-youtube-clipper/commit/5188c79) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
+| Perubahan terakhir pada aplikasi | [Siapkan unggahan](README.md#siapkan-unggahan) menawarkan sampai tiga pilihan pembuka, deskripsi dengan pertanyaan jika sesuai, hashtag dan tag yang bisa dipilih. Draf yang disimpan tetap dipertahankan. |
 | Pekerjaan berikut yang disarankan | Dengarkan campuran audio pada percakapan nyata. Berikutnya tambahkan kontrol editor berbasis perintah teks dengan pratinjau dan urungkan. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
@@ -150,6 +150,7 @@ Commit di bawah adalah penanda perubahan terpilih. Gunakan `git show --stat <has
 | 19 | `574c9b6` | [Antrean render](backend/JOB_QUEUE.md) untuk 1–10 klip. Pilihan cepat menyimpan gaya berdasarkan ID rentang dan seleksi otomatis menggunakan nomor awal. Mode hemat membatasi satu thread per tahap render. Pengulangan mempertahankan ID dan memeriksa revisi sumber. |
 | 19 | `9b31b2a` | Pilihan 1080p pada empat tata letak. Batas unduhan cepat terpisah. Pelacakan memisahkan adegan dan menyaring lonjakan deteksi. Titik fokus manual tersimpan pada pekerjaan render. |
 | 19 | `c9d30c5` | `clip_effects.py` dan `ClipEffects.jsx` menyediakan efek pilihan dengan waktu relatif klip. Semua efek awalnya mati. Jalur kelompok memakai `render_plan.effects`. Editor menyimpan `effects` pada pengaturan render. |
+| 19 | `5188c79` | `upload_copy.py` memproses takarir hasil render secara lokal. `PrepareUpload.jsx` menyediakan pratinjau saran, penerapan judul atau empat isian, urungkan, dan pemeriksaan duplikasi. Saran menggunakan aturan teks tanpa menjalankan ulang Whisper. |
 
 ## Transkripsi dan eksperimen
 
@@ -216,12 +217,16 @@ Satu pengukuran lokal memakai video sintetis 250 detik, 320 × 180 pada 15 fps d
 
 Pada satu putaran sintetis `testsrc2` 640 × 360, 30 fps, awal 0,5 detik dengan audio 440 Hz, satu thread per tahap dan potongan 15 detik, 720p memerlukan 11,52 detik tanpa efek dan 11,53 detik dengan zoom otomatis, transisi hitam, musik Santai dan Pop. Full HD dengan zoom otomatis, pudar putih, musik Santai dan Lonceng memerlukan 22,39 detik. Semua keluaran memiliki 450 bingkai. Angka tunggal ini belum membuktikan biaya efek secara umum. Pratinjau Gaming empat detik menghasilkan 120 bingkai. Pada uji Gaming 720p terpisah dengan awal 123 ms, FFprobe mencatat durasi audio dan gambar tepat 30 dan 60 detik. Nada sumber 425 Hz tetap terdeteksi saat musik aktif. Uji terpisah memeriksa penurunan amplitudo musik ke 25%, posisi efek suara, ukuran objek saat zoom dan sinkronisasi cuplikan dengan hasil akhir.
 
+**Uji detail unggahan pada 19 Desember 2026.** Sebanyak 328 tes backend lulus dalam 98,08 detik dengan SQLite terisolasi. Sebanyak 13 tes frontend, ESLint dan build Vite lulus. Chrome pada lebar 1366 dan 390 piksel memeriksa penerapan saran, urungkan, pilihan kata kunci dan penyimpanan simulasi. Tiga hasil render lokal menyediakan 3, 3 dan 2 saran. Satu hasil dibuka di kedua ukuran tanpa perubahan draf. Pengujian mencakup penerusan isian ke draf sosial baru. Belum ada pengukuran dampak pada komentar atau retensi penonton.
+
+Untuk mengukur biaya penyusunan teks, panggil `upload_prep.prepare` tanpa draf tersimpan pada SRT sintetis dengan enam kalimat berulang dalam 30 takarir berdurasi dua detik. Setelah lima pemanasan, 100 panggilan menghasilkan median 12,08 ms, persentil ke-95 sebesar 23,42 ms dan rata-rata 13,44 ms waktu CPU per panggilan. Pengukuran terpisah dengan `tracemalloc` mencatat puncak alokasi Python tambahan 26,92 KiB. Pengukuran ini hanya mencakup fungsi penyusunan draf. Waktu pemuatan video dan memori keseluruhan proses perlu diukur terpisah.
+
 Dari akar repositori pada Git Bash, jalankan pemeriksaan berikut. Setiap baris memakai subshell independen.
 
 ```bash
 (cd backend && source .venv312/Scripts/activate && python -m pip check)
 (cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python -m unittest discover -s tests)
-(cd frontend && node --test tests/batchPlan.test.mjs tests/focusPoints.test.mjs tests/momentRatings.test.mjs tests/subtitleTemplates.test.mjs && npm run lint && npm run build)
+(cd frontend && node --test tests/batchPlan.test.mjs tests/focusPoints.test.mjs tests/momentRatings.test.mjs tests/subtitleTemplates.test.mjs tests/uploadCopy.test.mjs && npm run lint && npm run build)
 git diff --check
 ```
 
@@ -248,7 +253,7 @@ Periksa `source=SRT`, ID `0-15000`, `fixed_seconds=15` serta akhir 15. Uji ini m
 | SRT hanya sampai 30:00 dan pencarian berakhir 51:00 | Peringatan cakupan tampil. Hanya dialog dalam cakupan SRT yang menjadi kandidat. |
 | Buka hasil pada layar sempit | Kartu, kutipan dan tombol impor dapat digunakan tanpa gulir horizontal. Ubah pilihan dan cek jumlah pada tombol render. |
 | Ekspor dan buka SRT | Periksa sinkronisasi awal dan akhir, batas waktu relatif terhadap klip, suara, keterbacaan subtitle dan pemotongan gambar. |
-| Siapkan unggahan | Periksa nama berkas dalam ZIP, thumbnail, isi draf dan pemulihan draf setelah muat ulang. Berhenti pada draf untuk uji lokal. |
+| Siapkan unggahan | Periksa pilihan pembuka dan kata kunci, urungkan, pemulihan draf, thumbnail, isi ZIP dan penerusan teks ke draf sosial baru. Berhenti pada draf untuk uji lokal. |
 
 Untuk memeriksa berkas hasil yang telah diunduh, ganti nama contoh dengan jalur MP4 milik Anda.
 

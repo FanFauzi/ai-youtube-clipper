@@ -1,6 +1,6 @@
 # Prioritas pengembangan Clipforge
 
-Diperbarui 19 Desember 2026. Acuan implementasi `c9d30c5`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
+Diperbarui 19 Desember 2026. Acuan implementasi `5188c79`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
 
 **Prioritas berikutnya adalah editor berbasis perintah teks.** Mulai dari kontrol yang sudah tersedia, seperti mengatur rentang zoom, memilih template dan mengubah volume musik. Tampilkan perubahan sebelum menerapkannya. Pertahankan 720p sebagai pilihan ringan.
 
@@ -18,7 +18,7 @@ Prioritas dan kompleksitas mengikuti usulan pengguna. Urutan dalam setiap kelomp
 | 6 | AI Editor berbasis perintah teks | Menengah | Tinggi | Mulai dengan perintah Indonesia untuk kontrol yang sudah tersedia. Tampilkan perubahan pada pratinjau dan sediakan pembatalan sebelum render. |
 | 7 | AI Motion Graphic | Menengah | Tinggi | Sarankan judul bergerak, label nama atau penekanan kata dari transkrip dan waktu dialog. Gunakan template ringan yang bisa disunting. |
 | 8 | Reference Style Editing | Menengah | Tinggi | Analisis contoh berizin secara terbatas. Petakan warna, tipografi, tempo potongan dan gerakan ke preset editor yang dapat ditinjau dan disimpan. |
-| 9 | Optimasi skor berdasarkan performa postingan | Lanjutan | Tinggi | Statistik per kiriman sudah tersedia sesuai izin. Hubungkan hasil aktual ke kandidat asal dan uji pemeringkatan baru pada episode terpisah. |
+| 9 | Optimasi skor berdasarkan performa postingan | Lanjutan | Tinggi | [Siapkan unggahan](README.md#siapkan-unggahan) menyarankan pembuka, deskripsi, hashtag dan tag dari subtitle. Statistik per kiriman tersedia sesuai izin. Kaitkan pilihan pembuka dan kandidat dengan hasil aktual, lalu uji pada episode terpisah. Dampak pada respons penonton belum diukur. |
 
 **Alasan urutan.** Template didahulukan karena jalur cepat sudah dapat merender 10 klip. Satu preset yang diuji pada satu klip dapat dipakai di seluruh kelompok. Editor teks bisa memakai kontrol yang sudah tersedia sebelum grafis bergerak dikembangkan. Analisis referensi kemudian dapat menggunakan kontrol dan template yang sama. Pengumpulan data performa bisa disiapkan lebih awal, sedangkan perubahan skor menunggu data yang memadai.
 
