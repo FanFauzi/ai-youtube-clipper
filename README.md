@@ -2,6 +2,8 @@
 
 Aplikasi lokal untuk meninjau video milik sendiri atau video yang pengguna berhak proses. Unggah video, buat transkrip, koreksi dialog, simpan pilihan highlight, lalu ekspor MP4 vertikal dengan subtitle.
 
+**Melanjutkan proyek dari akun baru?** Mulai di [serah terima Clipforge](PROJECT_PROGRESS.md). Baca juga [panduan kerja Codex](AGENTS.md) dan [prioritas pengembangan](ROADMAP.md). Pada 19 Desember 2026 versi pengembangan berada di `feat/social-oauth-calendar-insights`. Panduan Git Bash, pemeriksaan cabang dan pemulihan data ada di dokumen serah terima.
+
 ## Prasyarat
 - Python 3.11 atau lebih baru
 - Node.js 20.19+ atau 22.12+
@@ -21,8 +23,8 @@ cd backend
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env
-uvicorn main:app --reload --host 127.0.0.1 --port 8000
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
+python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 API: http://127.0.0.1:8000  
 Dokumentasi: http://127.0.0.1:8000/docs
@@ -41,7 +43,7 @@ Format MP4, MOV, MKV, WEBM, dan M4V. Batas ukuran 500 MB dan durasi maksimal 2 j
 
 Di **Buat proyek baru**, tempel satu tautan YouTube publik atau tautan HTTPS langsung ke file video. Kosongkan nama proyek untuk memakai judul video, lalu pilih **Impor video**. Anda juga bisa memilih **Impor dari tautan** pada proyek kosong. Pantau kemajuan atau batalkan di antrean. Jika gagal, pilih **Coba lagi / edit tautan**. Lihat [format tautan, pengaturan dan API](backend/VIDEO_LINKS.md).
 
-Untuk YouTube, pilihan awal **Cari momen cepat** membaca takarir sebelum mengunduh video. Pilih target 15, 30 atau 60 detik, masukkan rentang atau kata kunci bila perlu, lalu klik **Cari momen**. Tinjau maksimal 20 kandidat dan pilih hingga 10 untuk dirender. Gunakan **Impor biasa · Whisper** untuk alur impor dan transkripsi lokal di atas. Lihat [cara memilih mode, pengujian waktu, dan batasan](backend/QUICK_CLIPS.md).
+Untuk YouTube, pilihan awal **Cari momen cepat** membaca takarir sebelum mengunduh video. Pilih 15, 30 atau 60 detik. Durasi tepat menjadi bawaan. Pilih **Fleksibel mengikuti dialog** bila potongan boleh mengikuti batas percakapan. Masukkan rentang atau kata kunci bila perlu, lalu klik **Cari momen**. Tinjau maksimal 20 kandidat dan pilih hingga 10 untuk dirender. Gunakan **Impor biasa · Whisper** untuk alur impor dan transkripsi lokal di atas. Lihat [cara memilih mode, pengujian waktu, dan batasan](backend/QUICK_CLIPS.md).
 
 Untuk mengunggah file lokal, kosongkan kolom tautan, beri nama proyek, lalu pilih **Upload video**. Untuk menyimpan alamat tanpa mengunduh, centang **Simpan tautan sebagai referensi saja**.
 
@@ -122,7 +124,7 @@ Buka rincian perbaikan untuk membandingkan skor sebelum dan sesudah. MP4 dan SRT
 ## Evaluasi kualitas klip
 Setiap MP4 baru diperiksa otomatis setelah render. Buka **Kualitas** pada kartu hasil atau riwayat antrean untuk melihat keutuhan cerita, pembukaan, keterbacaan subtitle, posisi wajah dan audio. Klik waktu pada kartu untuk memeriksa bagian terkait di MP4.
 
-Setelah seluruh render satu video selesai, aplikasi mengurutkan klip berdasarkan kelayakan publikasi dan skor kualitas. **Prioritas tinjauan** berarti masih ada bagian yang perlu diperiksa. Aplikasi tidak mengunggah klip ke platform mana pun. Lihat [cara penilaian dan hasil pengujian](backend/CLIP_QUALITY.md).
+Setelah seluruh render satu video selesai, aplikasi mengurutkan klip berdasarkan kelayakan publikasi dan skor kualitas. **Prioritas tinjauan** berarti masih ada bagian yang perlu diperiksa. Penilaian kualitas tidak memicu unggahan. Pengiriman atau penjadwalan dilakukan terpisah di **Media sosial**. Lihat [cara penilaian dan hasil pengujian](backend/CLIP_QUALITY.md).
 
 ## Analisis multimodal
 Seleksi otomatis memadukan transkrip, intensitas suara dan pergantian adegan. Untuk mengaktifkan juga indikasi tawa, teriakan dan perubahan ekspresi wajah, jalankan `python media_models.py` sekali dari folder `backend` dengan lingkungan Python proyek aktif. Unduhan sekitar 21 MB. Setelah itu pemrosesan berjalan lokal.
@@ -200,9 +202,9 @@ Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpis
 
 ## Batasan dan keamanan
 - Impor memerlukan internet. Gunakan hanya video yang boleh Anda unduh dan proses. Aplikasi tidak menggunakan cookie akun atau mencoba membuka video terbatas.
-- Durasi sumber maksimal 2 jam dengan batas ukuran 500 MB. Durasi klip target 20–60 detik. Jumlah 3–5 klip hanya jika memang ada momen yang layak.
+- Durasi sumber maksimal 2 jam dengan batas ukuran 500 MB. Jalur highlight standar mencari hingga 5 klip berdurasi 20–60 detik. Cari momen cepat memakai pilihan durasi dan jumlah tersendiri.
 
-## Roadmap
+## Tahap yang sudah tersedia
 1. Fondasi proyek, API, dan database lokal.
 2. Impor file video berizin dan validasi FFprobe.
 3. Transkripsi lokal dengan Faster-Whisper CPU.

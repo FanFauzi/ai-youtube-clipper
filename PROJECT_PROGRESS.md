@@ -1,0 +1,258 @@
+# Serah terima Clipforge — AI YouTube Video Clipper
+
+**19 Desember 2026** · [Repositori](https://github.com/FanFauzi/ai-youtube-clipper) · [Panduan kerja](AGENTS.md) · [Roadmap](ROADMAP.md) · [Panduan fitur](README.md)
+
+## Mulai di sini
+
+Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperbaiki dialog, merender klip vertikal, menyiapkan materi unggahan, dan mengelola publikasi. Pengguna mengutamakan CPU ringan, transkripsi Indonesia dan Inggris, pembuka humor dengan konteks, serta durasi yang dapat dipastikan sebelum render.
+
+| Pemeriksaan | Keadaan saat serah terima |
+|---|---|
+| Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
+| Versi kode acuan | [`92aa743`](https://github.com/FanFauzi/ai-youtube-clipper/commit/92aa743472ce6be9ca4bebf31c28d2285c2137be), 82 commit dalam riwayat sebelum dokumentasi ini. Saat diperiksa, `main` berada di `6a04e78`, tertinggal 79 commit. |
+| Perubahan terakhir pada aplikasi | Cari momen cepat menggunakan durasi tepat 15, 30, atau 60 detik secara bawaan. Jalankan pencarian baru untuk mendapat rentang baru. Hasil lama mempertahankan waktu tersimpan. |
+| Pekerjaan berikut yang disarankan | Nilai konteks, punchline dan akhir klip di rekaman baru, terutama bila durasi tepat memperpanjang percakapan. [Lihat rancangan evaluasi](ROADMAP.md). |
+| Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
+
+Nama cabang dan angka di atas adalah catatan pada tanggal tersebut. Periksa Git untuk perubahan sesudahnya. Dokumen ini merangkum kode dan keputusan yang dapat ditelusuri. Riwayat percakapan akun lama, media dan kredensial pribadi tidak diperlukan untuk membaca panduan.
+
+### Jika hanya berganti akun Codex di komputer yang sama
+
+Buka kembali folder `ai-youtube-clipper` di VS Code. Di Git Bash dari akar proyek, periksa keadaan lokal sebelum mengubah apa pun.
+
+```bash
+git status -sb
+git branch --show-current
+git log -5 --oneline
+git log --reverse --oneline
+```
+
+Gunakan folder yang sama agar basis data dan jalur media tetap tersedia. Akses baca folder lokal dan izin tulis GitHub terpisah. Verifikasi koneksi GitHub bila perlu mengirim perubahan. Jangan menimpa file lokal dengan clone baru di atas folder lama. Jika ada perubahan pengguna di cabang lain, tinjau dulu sebelum berpindah cabang.
+
+### Jika membuat salinan baru
+
+Jalankan dari direktori induk yang belum memiliki folder tujuan. Pastikan akun GitHub dapat mengakses repositori.
+
+```bash
+git clone --branch feat/social-oauth-calendar-insights https://github.com/FanFauzi/ai-youtube-clipper.git
+cd ai-youtube-clipper
+git log -5 --oneline
+git merge-base --is-ancestor 92aa743 HEAD && echo "Perbaikan durasi tersedia"
+```
+
+Clone berisi kode dan dokumentasi. Untuk memindahkan proyek video yang sudah ada, baca [data dan pemulihan](#data-dan-pemulihan) sebelum menyalakan layanan.
+
+### Pesan awal yang bisa ditempel di sesi baru
+
+> Lanjutkan Clipforge dalam bahasa Indonesia. Baca AGENTS.md, PROJECT_PROGRESS.md dan ROADMAP.md. Periksa git status, cabang serta commit terbaru dan cocokkan dengan kode aktual. Pertahankan data lokal dan perubahan pengguna. Prioritaskan pemrosesan ringan, konteks humor dan durasi tepat. Ringkas progres serta risiko sebelum mengerjakan tugas yang saya berikan. Jangan mengunggah konten atau membagikan rahasia.
+
+## Menjalankan dari Git Bash di Windows
+
+Perintah berikut memakai Python 3.12 dan Node.js pada Windows. Versi yang terdeteksi saat serah terima adalah Python 3.12.10, Node 24.12.0, npm 11.10.1, FFmpeg dan FFprobe 9.0.2, Faster-Whisper 1.2.1, PyAV 18.1.1 serta yt-dlp 2026.12.12. Ini catatan lingkungan uji. Batas paket ada di [requirements.txt](backend/requirements.txt) dan [package.json](frontend/package.json).
+
+**Persiapan sekali pada instalasi baru.** Lewati tahap instalasi bila lingkungan lama sudah berfungsi. Pastikan Node tersedia juga dari terminal backend untuk impor YouTube. FFmpeg memerlukan encoder H.264, AAC dan filter subtitle. Gunakan [panduan instalasi Windows](README.md#instal-ffmpeg-di-windows) bila belum ada.
+
+```bash
+py -3.12 --version
+node --version
+npm --version
+ffmpeg -version
+ffprobe -version
+
+cd backend
+py -3.12 -m venv .venv312
+source .venv312/Scripts/activate
+python -m pip install -r requirements.txt
+python -m pip check
+if [ ! -e .env ]; then cp .env.example .env; fi
+cd ../frontend
+npm ci
+cd ..
+```
+
+Jika peluncur `py` tidak ada, gunakan `python` yang sudah diperiksa versinya. `npm ci` memasang ulang dependensi sesuai lockfile. Perintah aktivasi di bawah memakai nama lingkungan pada komputer pengembangan. Jika instalasi PowerShell Anda memakai `.venv`, sesuaikan nama tersebut.
+
+**Terminal 1** dari akar proyek, untuk satu proses backend. Periksa jadwal kiriman sebelum memulai layanan dari basis data lama. Proses ini juga menjalankan pekerja pengiriman sosial.
+
+```bash
+cd backend
+source .venv312/Scripts/activate
+python -m uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+**Terminal 2** dari akar proyek, untuk React dan Vite.
+
+```bash
+cd frontend
+VITE_API_BASE_URL=http://127.0.0.1:8000 npm run dev -- --host localhost --port 5173 --strictPort
+```
+
+Gunakan [dashboard](http://localhost:5173/), [media sosial](http://localhost:5173/#social) dan [dokumentasi API](http://127.0.0.1:8000/docs). Jika port sudah terpakai, periksa proses lama. Satu basis data memakai satu proses Uvicorn. Jangan membuka server lokal ke internet.
+
+**Terminal 3** untuk mengecek layanan tanpa membuat proyek.
+
+```bash
+curl -fsS http://127.0.0.1:8000/health
+curl -fsS -o /dev/null -w '%{http_code}\n' http://localhost:5173/
+```
+
+Hasil yang diharapkan adalah `{"status":"ok"}` dan HTTP 200. Gunakan Ctrl+C setelah pekerjaan aktif selesai atau dijeda. Antrean dan jadwal membutuhkan backend aktif. Model Whisper dapat diunduh ketika pertama kali diperlukan.
+
+## Peta sistem
+
+| Area | Berkas utama | Perilaku dan batas |
+|---|---|---|
+| Dashboard | `frontend/src/App.jsx`, `VideoLink.jsx`, `AutoClips.jsx` | Proyek, unggahan, tautan, transkripsi dan navigasi berbasis hash. Vite membaca `VITE_API_BASE_URL` tanpa akhiran `/api/v1`. |
+| API dan data | `backend/main.py`, `database_models.py`, `video_service.py` | FastAPI, SQLAlchemy, SQLite, pembuatan tabel dan penambahan kolom saat mulai. Validasi FFprobe, 500 MiB dan 7.200 detik per sumber. |
+| Impor | `video_links.py`, `link_import.py` | YouTube publik dan tautan HTTPS langsung. Periksa asal dan batas berkas. Impor cepat dapat menyalin sumber lokal yang cocok atau mengunduh hingga 480p atau 720p. [Panduan](backend/VIDEO_LINKS.md). |
+| Pencarian cepat | `QuickMoments.jsx`, `quick_clips.py`, `humor_hooks.py` | Takarir atau SRT → kandidat → pilihan → impor → render. Tidak menjalankan Whisper, Ollama, analisis multimodal penuh atau perbaikan render otomatis. [Panduan](backend/QUICK_CLIPS.md). |
+| Antrean | `job_queue.py`, `worker_limits.py`, `JobQueue.jsx` | Satu pekerjaan media aktif, pengaturan 1–4 thread dan cadangan RAM. [Antrean](backend/JOB_QUEUE.md) dan [pemulihan transkripsi](backend/TRANSCRIPTION_RESUME.md). |
+| Transkripsi | `transcription_service.py`, `language_routing.py`, `transcription_checkpoint.py` | Faster-Whisper CPU INT8, model `small` bawaan. Jalur adaptif ID/EN, pilihan pemeriksaan dua bahasa, jeda dan lanjut. [Hasil uji](backend/ADAPTIVE_LANGUAGE.md). |
+| Koreksi | `dialogue_review.py`, `dialogue_asr.py`, `adaptive_vocabulary.py` | [Pratinjau dan koreksi dialog](backend/DIALOGUE_REVIEW.md) termasuk bahasa percakapan, Jawa dan Sunda. [Kamus](backend/ADAPTIVE_VOCABULARY.md) belajar dari suntingan yang dipilih. |
+| Seleksi standar | `auto_clips.py`, `highlights.py`, `moments.py`, `story.py` | [Otomatis](backend/AUTO_CLIPS.md) atau [manual](backend/HIGHLIGHTS.md), hingga 5 klip 20–60 detik. [Sinyal audiovisual](backend/MULTIMODAL.md) dan [alur cerita](backend/STORY.md), dengan bantuan Qwen opsional. |
+| Ekspor | `vertical.py`, `subtitles.py`, `VerticalEditor.jsx` | [MP4 vertikal](backend/VERTICAL_RENDER.md) 720 × 1280, 30 fps, H.264 dan audio AAC bila tersedia. [Subtitle](backend/SUBTITLES.md) SRT/VTT, gaya bersih, pop atau sorot kata. |
+| Peninjauan | `clip_quality.py`, `refinement.py`, `ClipQuality.jsx` | [Kualitas render](backend/CLIP_QUALITY.md) dinilai terpisah dari skor kandidat. [Perbaikan selektif](backend/REFINEMENT.md) untuk jalur otomatis bila dipilih. |
+| Unggahan | `upload_prep.py`, `PrepareUpload.jsx` | Draf per hasil render, judul, deskripsi, tag, kredit, sampul JPG 1080 × 1920 dan ZIP yang disusun di browser. [Panduan](README.md#siapkan-unggahan). |
+| Media sosial | `social.py`, `social_platforms.py`, `social_oauth.py`, `social_insights.py`, `SocialPage.jsx`, `SocialLogin.jsx`, `SocialReports.jsx` | Draf, pengiriman per tujuan, OAuth, pemeliharaan token, kalender dan statistik. [Panduan](README.md#media-sosial). |
+
+Berkas Python pada tabel berada di `backend/` dan komponen JSX di `frontend/src/`. Rute aktual ada di `main.py` dan `social.py`. Untuk kontrak lengkap lihat `/openapi.json` saat backend berjalan.
+
+### Alur cepat dan bug durasi yang sudah ditangani
+
+1. `POST /api/v1/moments/preview` menerima `source_url`, `seconds`, `start`, `end`, `topic`, `hook`, `duration_mode` dan `srt` opsional. Waktu API dalam detik. SRT UTF-8 hingga 1 MB memakai garis waktu sumber dan bisa dicari tanpa jaringan. Catatan dalam kurung berdurasi nol dilewati. Rentang pencarian berhenti pada akhir takarir terakhir.
+2. Antarmuka memakai `hook=auto`. Kata seperti “lucu” mengaktifkan fokus humor. API tanpa `hook` memakai `general`. Humor mencari reaksi lalu menelusuri pengantar. Kata kunci khusus dapat membatasi topik. Target tepat mempertahankan durasi walau dialog berlanjut. Fleksibel mempertahankan batas percakapan bila memungkinkan.
+3. Hasil berisi tiket sementara dan hingga 20 kandidat. Cache berada di memori, maksimum 12 sesi selama 15 menit. Bila server dimulai ulang atau tiket kedaluwarsa, cari kembali. Pratinjau belum membuat proyek. ID klip berasal dari batas awal dan akhir dalam milidetik.
+4. `POST /api/v1/projects` dengan `import_video=true` atau `POST /api/v1/projects/{id}/import` untuk proyek kosong mengirim pilihan `quick` berisi tiket, ID dan opsi. Jangan gabungkan `quick` dengan `automatic`. Server memeriksa sumber dan pilihan, menyimpan rencana dalam antrean lalu menjadwalkan hingga 10 render. Pencarian rentang belum membatasi byte unduhan baru.
+5. `GET /api/v1/queue` menampilkan status. Tinjau MP4, audio, SRT dan laporan kualitas. Pada klip cepat, waktu tersimpan di `moment_analysis` dan pilihan mengacu pada revisi media. Mengulang render pilihan lama tetap mempertahankan rentangnya. Untuk mengubah durasi, ulangi pencarian.
+
+## Riwayat pengembangan
+
+Commit di bawah adalah penanda perubahan terpilih. Gunakan `git show --stat <hash>` untuk melihat berkas terkait atau `git log --oneline -- backend/quick_clips.py` untuk menelusuri satu modul.
+
+| Desember 2026 | Commit acuan | Hasil dan keputusan |
+|---|---|---|
+| 9 | `e316638`, `1cad8c3`, `82ea213`, `9556382`, `dd32087` | Inisialisasi, dashboard, API proyek, konfigurasi lokal, unggah dan validasi media, transkripsi latar serta pembersihan transkrip lama saat sumber berganti. |
+| 10 | `3b7f76e`, `8516717`, `b6f30dc` | Batas PyAV di bawah 19, pengaturan Indonesia, transkripsi ulang dan pembandingan kandidat ID/EN. |
+| 13 | `029ae32`, `bdb4219`, `768ac05`, `1b5e764` | Evaluasi FLEURS, pemilihan per segmen, Fokus Streamer opsional dan pengujian tumpang tindih. |
+| 14 | `3a33fd1`, `5f5df80`, `ef2849f`, `cffbcbb` | Ekstraksi berbasis contoh suara, contoh utuh lintas kreator, pemilih adaptif dan observasi biaya tanpa mengganti transkrip pengguna. |
+| 15 | `29f52e9`, `1a667bc`, `9e9f6e7`, `8a03fc0` | Perlindungan kata di batas, konteks gaming, deteksi risiko dan pengulangan abnormal. |
+| 15 | `983beda`, `ff8e72e`, `e10b156`, `ddfe1f5` | Koreksi lokal terbatas, pergantian pembicara dan validasi alami. Perluasan konteks dapat memasukkan suara orang lain. Aktivasi umum ditunda. |
+| 16 | `e7f59d8`, `f69576c`, `a5541b3`, `1049e11` | Audit artefak, celah dialog, tinjauan regional dan kamus adaptif. |
+| 16 | `7754a61`, `14cf738`, `349223f`, `e7a0cc3` | Highlight tersimpan, subtitle tersinkron, render vertikal, [pengukuran CPU dan RAM](backend/STREAMER_E2E.md). |
+| 16 | `fd8a623`, `ccfcc6e`, `4d3ecc1`, `f592b93`, `b4f7d0f` | Rute bahasa adaptif, checkpoint, antrean lokal, otomatisasi dan analisis multimodal. |
+| 17 | `4d84123`, `f7e4e13`, `a493f41`, `e83e088` | Alur cerita, penilaian hasil, perbaikan selektif dan impor tautan. |
+| 17 | `353144a`, `65ac2cb`, `344b1fe` | Draf unggahan, thumbnail, ZIP, media sosial, penjadwalan, OAuth, kalender dan statistik. |
+| 17 | `af50e2f`, `0b06deb`, `61e25cf`, `6d8a5ef` | Izin Facebook bertahap, penautan Halaman serta penampilan status akses setelah memuat ulang. |
+| 18 | `f51482c`, `9038feb`, `df9b03c` | Pencarian takarir, penggunaan ulang video, penanganan catatan SRT nol detik dan pemeringkatan humor. |
+| 19 | `92aa743` | Perbaikan durasi tepat pada jalur cepat. Pilihan fleksibel tetap tersedia. |
+
+## Transkripsi dan eksperimen
+
+| Area | Status dan bukti |
+|---|---|
+| Bilingual | [Seleksi ID/EN](backend/BILINGUAL_COMPARISON.md) per segmen dan [rute adaptif](backend/ADAPTIVE_LANGUAGE.md) aktif pada jalur standar. Dalam enam kasus beracuan lengkap, WER kedua mode 13/95 atau 13,68%. Pada delapan kasus pengukuran CPU turun dari 464,19 ke 231,39 detik. Dua kasus dengan acuan hanya satu penutur dikeluarkan dari total WER. Sampel kecil. |
+| Fokus Streamer | [Mode uji](backend/STREAMER_FOCUS.md) menggunakan `backend/.venv-diarization` terpisah dan model lokal. [Evaluasi awal](backend/DIARIZATION_WER.md) membahas atribusi penutur. Pilihan terakhir yang berhasil menjadi transkrip aktif. Gunakan mode standar untuk mempertahankan dialog banyak pembicara. |
+| Pemisahan suara | [Pemisahan](backend/OVERLAP_SEPARATION.md), [ekstraksi target](backend/TARGET_SPEAKER_EXTRACTION.md), [contoh suara 3–10 detik](backend/CONTINUOUS_SPEAKER_SAMPLES.md) dan [satu dekode](backend/SINGLE_PASS_FOCUS.md) adalah eksperimen. Hasil campuran terkontrol tidak menjamin hasil serupa pada gameplay asli. |
+| Pemilihan transkrip | [Pemilih adaptif](backend/ADAPTIVE_TRANSCRIPT_SELECTION.md) dan [evaluasi tambahan](backend/FOCUS_ADAPTIVE_VALIDATION.md) menguji akurasi dan biaya. Observasi opsional `FOCUS_ADAPTIVE_SHADOW` tidak mengganti teks. [Kosakata gaming](backend/GAMING_CONTEXT.md), [dekode ulang](backend/SMART_RETRY.md) dan [pemulihan celah](backend/GAP_RECOVERY.md) juga opsional. |
+| Halusinasi | [Detektor](backend/WHISPER_HALLUCINATIONS.md), [koreksi lokal](backend/LOCAL_REPAIR.md), [konteks penutur](backend/CROSS_TURN.md), [dialog alami](backend/NATURAL_DIALOGUE.md) dan [artefak](backend/DIALOGUE_ARTIFACTS.md). Pada pengujian alami yang dilaporkan tidak ada koreksi diterima oleh pemilih konteks. Prioritaskan perlindungan kata asli. |
+
+Skrip riset berada di `backend/storage/experiments/`. Sebagian skrip dilacak Git, sedangkan data, model, keluaran dan skrip lokal lain dapat berbeda antar mesin. Jangan menghapus seluruh direktori saat membersihkan hasil. Berkas acuan harus memisahkan teks manusia, takarir otomatis, bahasa trek audio, label penutur dan waktu.
+
+## Konfigurasi dan layanan sosial
+
+Gunakan [nama variabel contoh](backend/.env.example). Nilai efektif dapat berasal dari variabel proses. Periksa status melalui antarmuka tanpa menampilkan nilai rahasia. Perubahan konfigurasi umum membutuhkan restart. ID dan rahasia klien OAuth dibaca kembali saat memulai login.
+
+| Kelompok | Pengaturan dan keputusan |
+|---|---|
+| Server | `DATABASE_URL` bawaan `sqlite:///./database/app.db` relatif terhadap direktori kerja, `FRONTEND_ORIGIN` bawaan `http://localhost:5173`. Tentukan host dan port melalui perintah Uvicorn. |
+| Beban CPU | Pengaturan antrean di UI, `WHISPER_MODEL_SIZE` untuk model transkripsi standar. `CLIP_CONTEXT_AI=0` mematikan permintaan konteks otomatis. Qwen melalui Ollama dan model tambahan dari `media_models.py` bersifat opsional. |
+| Fokus | Periksa `FOCUS_LONG_CONTEXT`, `FOCUS_GAMING_HINTS`, `FOCUS_SMART_RETRY`, `FOCUS_GAP_RECOVERY`, `FOCUS_LOCAL_REPAIR` dan `FOCUS_ADAPTIVE_SHADOW` bila hasil antar mesin berbeda. `FOCUS_CROSS_TURN` bawaan `off`. Mode `pilot` memakai daftar `FOCUS_CROSS_TURN_PROJECTS`. |
+| OAuth | `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`. Pasang hanya untuk tujuan yang dipakai. `SOCIAL_TOKEN_KEY` diperlukan untuk memulihkan token OAuth tersimpan. |
+
+Buka [Media sosial](http://localhost:5173/#social) melalui `localhost` dan gunakan **Hubungkan Akun**. Callback proyek adalah `http://localhost:5173/oauth.html`. Membuka alamat itu secara langsung hanya menunjukkan kesiapan konfigurasi. Aktifkan pop-up dan selesaikan pemilihan akun di tab aplikasi. Detail izin yang diminta kode ada di [README](README.md#konfigurasi-oauth) dan `social_platforms.py`.
+
+- **Facebook.** Tautkan Halaman saja untuk draf. Terbitkan Reels menambahkan akses baca keterlibatan dan kelola postingan. Reels dan statistik meminta izin tambahan. Jika muncul Invalid Scopes, periksa izin pada aplikasi Meta, pilih tingkat yang tersedia dan hubungkan ulang. Setelah memilih Halaman, daftar pilihan memang ditutup. Periksa nama Halaman dan hak akses aktual. Status tertaut saja tidak menjamin pengiriman atau statistik.
+- **YouTube.** Periksa channel, penonton, visibilitas dan status pemrosesan. **TikTok.** Alur saat ini mengirim ke kotak masuk kreator. Pengguna menyelesaikan penerbitan di TikTok.
+- **Penjadwalan.** Draf, jadwal dan pengiriman mempunyai konsekuensi berbeda. Kalender mengikuti waktu lokal browser. Saat restart, hanya jadwal mendatang dengan identitas OAuth yang dipulihkan dan cocok yang dapat dilanjutkan. Bila pengiriman berstatus `uncertain`, periksa tujuan sebelum mencoba lagi. Hapus lokal tidak menghapus kiriman platform.
+- **Batas validasi.** Implementasi kode dan pengujian simulasi belum memastikan status aplikasi developer, izin akun saat ini atau keberhasilan unggah nyata. Tidak diperlukan pengiriman publik untuk memverifikasi serah terima ini.
+
+## Data dan pemulihan
+
+| Lokasi | Isi dan perlakuan |
+|---|---|
+| `backend/database/` | SQLite bawaan `app.db` dengan metadata proyek, antrean, pengaturan, checkpoint, pilihan, kamus, draf, jadwal dan kredensial OAuth bila disimpan. Bila `DATABASE_URL` diubah, gunakan lokasi aktual. |
+| `backend/storage/projects/<id>/` | Video, `transcript.json`, `transcript_streamer.json` bila ada, serta `exports/` berisi MP4 dan SRT. Berkas proyek dapat hilang saat sumber diganti atau proyek dihapus. |
+| `backend/storage/projects/social-<id>/` | Salinan video yang dipilih langsung untuk postingan. Postingan dari render mengacu ke hasil proyek. |
+| `backend/.env` dan kunci | Simpan terpisah dari basis data di tempat privat. Jangan mengganti `SOCIAL_TOKEN_KEY` bila ingin memulihkan koneksi lama. Token manual bersifat sementara. |
+| Model, cache dan lingkungan | Instal ulang lingkungan virtual dan dependensi pada mesin baru. Siapkan kembali model yang dibutuhkan. Cadangkan SRT pribadi di luar repo bila diperlukan. |
+
+**Urutan pindah komputer**
+
+1. Periksa pekerjaan aktif dan jadwal. Selesaikan atau jeda pekerjaan yang mendukung jeda. Ekspor paket penting. Hentikan backend sebelum menyalin SQLite dan folder media secara konsisten.
+2. Salin basis data aktual beserta folder media ke lokasi privat. Simpan konfigurasi dan kunci secara terpisah. Pertahankan cadangan asli tanpa perubahan. Jangan lampirkan rahasia ke percakapan atau repositori.
+3. Pada mesin baru, pulihkan ke salinan kerja. Periksa jalur absolut yang tersimpan, khususnya `projects.video_path` dan `projects.transcript_path`. Gunakan struktur lokasi yang sama bila memungkinkan. Jika berbeda, uji pemetaan jalur pada salinan sebelum mengubah basis data utama.
+4. Uji pemulihan di lingkungan terisolasi tanpa pengiriman eksternal. Hindari menyalakan dua backend dengan akun dan jadwal yang sama. Periksa proyek, transkrip aktif, hasil render dan draf. Tinjau ulang jadwal dan akun sebelum melanjutkan pengiriman. Jangan menimpa cadangan awal dengan basis data hasil uji.
+
+## Verifikasi
+
+**Dijalankan ulang saat serah terima, 19 Desember 2026.** Git Bash mengenali lingkungan Python 3.12.10. `pip check` lulus, 302 tes backend lulus dalam 61,956 detik dengan basis data pengujian di memori, ESLint lulus dan Vite berhasil membangun frontend. Layanan lokal merespons `/health` dengan status `ok` dan halaman Vite mengembalikan HTTP 200. Hasil ini memakai lingkungan yang sudah terpasang. Instalasi ulang dari nol, pemulihan ke komputer baru, dan publikasi nyata belum diuji dalam tahap dokumentasi ini.
+
+Dari akar repositori pada Git Bash, jalankan pemeriksaan berikut. Setiap baris memakai subshell independen.
+
+```bash
+(cd backend && source .venv312/Scripts/activate && python -m pip check)
+(cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python -m unittest discover -s tests)
+(cd frontend && npm run lint && npm run build)
+git diff --check
+```
+
+Jika `TestClient` gagal di instalasi baru, periksa dependensi untuk versi Starlette yang terpasang. Lingkungan uji menggunakan Starlette 1.10.0 dan `httpx2` 2.18.1. Paket klien uji tersebut tidak dicantumkan langsung di `backend/requirements.txt`. Untuk lingkungan yang sama, pasang dengan `python -m pip install httpx2==2.18.1` bila diperlukan. Rangkaian `backend/tests/` terpisah dari eksperimen media dan pengujian browser.
+
+### Uji cepat tanpa unduhan video
+
+Dengan backend aktif, jalankan dari Git Bash. Contoh memakai SRT sintetis dalam permintaan pratinjau saja. Jangan lanjutkan ke impor dengan takarir ilustrasi ini.
+
+```bash
+curl -fsS http://127.0.0.1:8000/api/v1/moments/preview \
+  -H 'Content-Type: application/json' \
+  --data '{"source_url":"https://youtu.be/Y7J3vRb-NRU","seconds":15,"duration_mode":"fixed","hook":"general","topic":"payung","srt":"1\n00:00:00,000 --> 00:00:07,000\nKenapa kamu membawa payung ke kantor hari ini?\n\n2\n00:00:07,000 --> 00:00:15,000\nKatanya akan hujan pekerjaan sepanjang hari."}'
+```
+
+Periksa `source=SRT`, ID `0-15000`, `fixed_seconds=15` serta akhir 15. Uji ini mengubah cache pratinjau sementara dan tidak membuat proyek atau memicu pengiriman.
+
+### Pemeriksaan media dan antarmuka
+
+| Skenario | Hasil yang perlu diperiksa |
+|---|---|
+| Pilih 60 detik dan masukkan rentang 42 detik | Dalam mode tepat, muncul peringatan sebelum antrean render. |
+| Masukkan kata “lucu”, SRT yang memuat tawa dan target 60 detik | Otomatis memilih fokus humor. Pastikan pembuka dan reaksi tertulis. Jika ada cukup sumber, setiap rentang mode tepat berdurasi 60 detik. Fleksibel dapat berakhir lebih awal. |
+| SRT hanya sampai 30:00 dan pencarian berakhir 51:00 | Peringatan cakupan tampil. Hanya dialog dalam cakupan SRT yang menjadi kandidat. |
+| Buka hasil pada layar sempit | Kartu, kutipan dan tombol impor dapat digunakan tanpa gulir horizontal. Ubah pilihan dan cek jumlah pada tombol render. |
+| Ekspor dan buka SRT | Periksa sinkronisasi awal dan akhir, batas waktu relatif terhadap klip, suara, keterbacaan subtitle dan pemotongan gambar. |
+| Siapkan unggahan | Periksa nama berkas dalam ZIP, thumbnail, isi draf dan pemulihan draf setelah muat ulang. Berhenti pada draf untuk uji lokal. |
+
+Untuk memeriksa berkas hasil yang telah diunduh, ganti nama contoh dengan jalur MP4 milik Anda.
+
+```bash
+ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,avg_frame_rate,nb_frames,duration -show_entries format=duration -of json "klip.mp4"
+```
+
+**Bukti historis dari tahap pengembangan.** Pada perbaikan `92aa743`, dua MP4 uji dari fokus Umum dan Humor menghasilkan 1.800 frame pada 30 fps dan trek video serta audio 60,000 detik. Sebelumnya salah satu kandidat humor berhenti setelah 22,542 detik. Pada SRT podcast 510 blok valid, mode tepat menghasilkan 7 kandidat humor dan 20 umum pada pengaturan yang diuji. Ini laporan satu sumber. Jumlah kandidat serta kesesuaian humor dapat berubah.
+
+Pada [uji pencarian cepat](backend/QUICK_CLIPS.md) video berdurasi 22:46 menghasilkan 20 kandidat dalam 4,45 detik, pencarian ulang dengan cache 0,16 detik, dan 10 render dari sumber lokal dalam 86,22 detik dengan pilihan durasi fleksibel. Angka pratinjau tidak mencakup transfer video dan render.
+
+## Jika terjadi masalah
+
+| Gejala | Pemeriksaan pertama |
+|---|---|
+| Daftar proyek kosong setelah berpindah terminal | Periksa folder kerja backend dan `DATABASE_URL`. Server yang dimulai dari folder lain dapat membuat SQLite kosong di tempat lain. Hindari menghapus basis data yang tampak lama. |
+| Link lama diproses atau takarir tidak tersedia | Periksa Node, yt-dlp, jaringan, alamat publik dan ukuran. Pakai SRT sendiri, sumber lokal yang cocok, atau jalur Whisper. |
+| Antrean menunggu lama | Periksa pekerjaan terdahulu, sisa RAM, pengaturan thread dan model yang belum tersedia. Lihat [panduan antrean](backend/JOB_QUEUE.md). |
+| Hasil render lama berbeda dari target baru | Periksa waktu dan ID pilihan. Ulangi **Cari momen** dengan mode Tepat, pilih kandidat baru dan periksa tombol sebelum render. |
+| Pratinjau kedaluwarsa atau revisi berubah | Cari ulang setelah restart, perubahan sumber atau penyuntingan transkrip. Jangan mengedit tiket atau ID secara manual. |
+| Akun sosial hilang setelah restart | Periksa konfigurasi kunci dan jenis token tanpa mencetak nilainya. Hubungkan ulang bila perlu. Tinjau juga status jadwal lama. |
+| Fokus Streamer gagal | Pastikan lingkungan terpisah dan cache model sudah disiapkan sesuai [panduan fokus](backend/STREAMER_FOCUS.md). Gunakan jalur adaptif jika hanya membutuhkan transkripsi umum. |
+
+## Memperbarui serah terima
+
+Setelah milestone berikutnya, catat commit implementasi, perubahan pada alur pengguna, status pengujian dan keterbatasan yang tersisa. Perbarui [roadmap](ROADMAP.md) dan tautan panduan yang berubah. Hindari menyalin seluruh percakapan ke repositori.
