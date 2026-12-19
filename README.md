@@ -177,6 +177,12 @@ Pada highlight yang sudah disimpan, klik **Atur video 9:16 dan render MP4**. Pil
 
 Render bawaan mengutamakan kecepatan. Centang **Utamakan MP4 lebih kecil** jika ruang penyimpanan terbatas. [Uji rekaman streamer nyata](backend/STREAMER_E2E.md) memuat perbandingan waktu, RAM, kualitas gambar dan ukuran berkas.
 
+### Grafis bergerak
+
+Di **Cari highlight**, simpan pilihan, lalu buka **Atur video 9:16 dan render MP4 → Grafis bergerak → Aktifkan grafis**. Sunting judul dari awal dialog, pilih warna dan klik kata yang ingin ditonjolkan. Geser **Waktu pratinjau** ke giliran pembicara, tambahkan label, lalu isi nama dan waktu tampilnya.
+
+Pilih **Cek bingkai** untuk melihat posisi, waktu tampil, dan jumlah grafis yang dilewati. Klik waktu pada daftar untuk melihat grafis itu atau putar **Pembuka 4 dtk** sebelum mengantrekan render. Periksa wajah saat kamera bergerak cepat. [Panduan grafis bergerak](backend/VERTICAL_RENDER.md#grafis-bergerak) menjelaskan perkiraan waktu dan batas deteksi wajah.
+
 ### AI Editor dengan perintah teks
 
 Di **Cari highlight**, simpan pilihan lalu buka **Atur video 9:16 dan render MP4**. Tulis perintah di **AI Editor** atau klik tombol contoh untuk menyusun beberapa perubahan.

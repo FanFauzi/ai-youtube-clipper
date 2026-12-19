@@ -35,6 +35,36 @@ Gunakan 720p untuk pemrosesan ringan. Pilihan 1080p menerapkan skala langsung pa
 
 Pada Klip otomatis dan Cari momen cepat, `render_plan.resolution` berlaku untuk satu kelompok. Batas unduhan YouTube pada jalur cepat diatur terpisah melalui `max_resolution`. Antrean memakai riwayat resolusi yang sama untuk estimasi waktu. Estimasi awal tanpa riwayat mengalikan waktu 720p dengan 2,25 berdasarkan jumlah piksel. Batas laju video x264 adalah 4 Mbit/detik pada 720p dan 8 Mbit/detik pada 1080p.
 
+## Grafis bergerak
+
+Fitur ini opsional dan berlaku untuk satu highlight tersimpan. Di **Grafis bergerak**, klik **Aktifkan grafis**. Saran judul dan kata berasal dari teks klip yang tersedia. Editor memakai kalimat pertama, frekuensi kata dan singkatan. Pemrosesan berlangsung lokal tanpa memanggil Whisper atau layanan generatif.
+
+- **Judul pembuka** masuk dengan gerakan pendek dan memudar di akhir. Ubah judul hingga 64 karakter, atur durasi 1–5 detik, atau kosongkan untuk melewatinya. Warna limau, emas atau biru berlaku untuk semua grafis.
+- **Label pembicara** masuk dari kiri. Geser waktu pratinjau, klik **+ Label**, lalu isi nama hingga 32 karakter dan rentang dalam detik sejak awal klip. Maksimal delapan label, masing-masing minimal 0,5 detik. Nama dan waktunya ditentukan pengguna. Deteksi wajah hanya membantu memilih posisi.
+- **Kata penting** membesar saat diucapkan. Klik saran atau ketik hingga delapan kata atau frasa, maksimal 28 karakter per frasa dan 180 karakter total. Pemisahnya koma. Pencocokan memakai kata utuh tanpa membedakan kapital, dalam satu segmen. Waktu mengikuti data kata bila tersedia. Tanpa data itu, panjang kata menentukan perkiraan waktunya dalam segmen. Sorotan yang terlalu berdekatan disaring agar teks sempat terbaca.
+- **Animasikan subtitle mengikuti dialog** memberi gerak masuk dan pudar pada takarir tertanam berdurasi minimal 0,3 detik. Gaya Pop tetap punya efek sendiri. Grafis bisa tampil meski subtitle dimatikan. Teks SRT dan WebVTT tetap bersih.
+
+**Cek bingkai** membuat satu JPEG dan daftar waktu. Klik waktu untuk meninjau pertengahan grafis. **Pembuka 4 dtk** membuat MP4 720p dari awal hingga empat detik atau sepanjang sisa klip. Untuk adegan lain gunakan pratinjau dari waktu yang dipilih. Setelah mengubah pengaturan, perbarui pratinjau. **Matikan grafis** menghapus pilihan grafis di editor.
+
+Backend memakai satu filter ASS untuk grafis dan subtitle. Posisi tetap sepanjang satu kemunculan. Urutan penempatan dimulai dari judul, lalu label dan sorotan. Area subtitle aktif, wajah yang terdeteksi, panel kamera gaming dan grafis sebelumnya disisihkan. Jika ruang habis, grafis dilewati. Coba geser waktu label, pendekkan judul, atau ubah posisi subtitle. Pelacakan memakai sampel kecil satu kali per detik yang digunakan kembali dari cache kamera. Pada mode manual, Podcast dan Layar utuh, pemeriksaan pertama dapat menambah waktu tunggu. Wajah kecil, gerakan cepat, pergantian adegan dan elemen antarmuka game tetap perlu diperiksa manual.
+
+Contoh nilai `graphics` di badan permintaan `vertical/preview`, `sample`, `queue` atau `render` berikut memakai waktu relatif klip. Untuk menonaktifkan fitur, hilangkan properti ini atau kirim `null`.
+
+```json
+{
+  "graphics": {
+    "title": "Kopi sebelum lari?",
+    "title_seconds": 2.5,
+    "labels": [{"name": "Nara", "start": 0.2, "end": 2.9}],
+    "keywords": "kopi hitam, berlari",
+    "accent": "lime",
+    "animate": true
+  }
+}
+```
+
+Respons JPEG saat aktif menyertakan `graphics.events` dengan jenis dan rentang waktu, `graphics.hidden` untuk jumlah yang kehabisan ruang, serta `graphics.faces` untuk menunjukkan apakah ada wajah yang terdeteksi dalam sampel klip.
+
 ## Perintah teks
 
 Panel **AI Editor** bekerja pada satu highlight tersimpan. Pembaca pola di `frontend/src/editorCommands.js` mengubah perintah bahasa Indonesia menjadi pengaturan yang sama dengan kontrol manual. Gunakan maksimal 400 karakter. Gabungkan satu instruksi per jenis dengan koma, baris baru, “dan” atau “lalu”. Semua bagian harus dikenali sebelum ada perubahan. Klik **Batal** jika ingin melanjutkan dengan pengaturan semula.

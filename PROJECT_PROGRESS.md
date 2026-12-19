@@ -9,9 +9,9 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pemeriksaan | Keadaan saat serah terima |
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
-| Versi kode acuan | [`57e5d01`](https://github.com/FanFauzi/ai-youtube-clipper/commit/57e5d01) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
-| Perubahan terakhir pada aplikasi | [Durasi klip](backend/QUICK_CLIPS.md#memilih-durasi) menggabungkan target dan mode dalam satu menu. **Tepat 60 detik** memeriksa rentang sampai ekspor MP4. Hasil fleksibel lama perlu dicari ulang jika ingin mengubah durasi. |
-| Pekerjaan berikut yang disarankan | Uji variasi perintah dari pengguna dan kejelasan campuran audio. Berikutnya tambahkan grafis bergerak ringan dengan pemeriksaan posisi terhadap subtitle. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
+| Versi kode acuan | [`382756c`](https://github.com/FanFauzi/ai-youtube-clipper/commit/382756c) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
+| Perubahan terakhir pada aplikasi | [Grafis bergerak](backend/VERTICAL_RENDER.md#grafis-bergerak) di editor 9:16 mendukung judul pembuka, label pembicara manual, sorotan kata dan animasi takarir. Periksa posisi dan waktu tampil sebelum render. |
+| Pekerjaan berikut yang disarankan | Mulai Reference Style Editing dari contoh berizin. Lanjutkan pemeriksaan grafis pada kamera bergerak dan gameplay. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
 Nama cabang dan angka di atas adalah catatan pada tanggal tersebut. Periksa Git untuk perubahan sesudahnya. Dokumen ini merangkum kode dan keputusan yang dapat ditelusuri. Riwayat percakapan akun lama, media dan kredensial pribadi tidak diperlukan untuk membaca panduan.
@@ -153,6 +153,7 @@ Commit di bawah adalah penanda perubahan terpilih. Gunakan `git show --stat <has
 | 19 | `5188c79` | `upload_copy.py` memproses takarir hasil render secara lokal. `PrepareUpload.jsx` menyediakan pratinjau saran, penerapan judul atau empat isian, urungkan, dan pemeriksaan duplikasi. Saran menggunakan aturan teks tanpa menjalankan ulang Whisper. |
 | 19 | `22a179c` | `editorCommands.js` membaca perintah di peramban. `CommandEditor.jsx` menampilkan usulan dan `VerticalEditor.jsx` memakai rute pratinjau yang sama dengan kontrol manual. Perubahan berlaku per klip dengan satu langkah urungkan. |
 | 19 | `57e5d01` | `QuickMoments.jsx` membedakan durasi tetap dari fleksibel. `quick_clips.py` dan `job_queue.py` memeriksa rentang, sedangkan `vertical.py` memeriksa durasi dan jumlah bingkai keluaran tetap. |
+| 19 | `382756c` | `MotionGraphics.jsx` mengatur grafis per klip. `motion_graphics.py` menyusun posisi dan waktu dari transkrip serta sampel wajah. `vertical.py` memakai satu lapisan ASS bersama subtitle untuk pratinjau dan ekspor. |
 
 ## Transkripsi dan eksperimen
 
@@ -229,12 +230,16 @@ Uji FFmpeg terpisah memakai sumber sintetis abu-abu dengan kotak putih, 360 × 6
 
 **Uji durasi tetap pada 19 Desember 2026.** Sebanyak 330 tes backend, 19 tes frontend, ESLint dan build lulus. Chrome memeriksa pergantian dari lelucon fleksibel 14 detik ke klip tepat 60 detik menggunakan takarir yang sama, termasuk opsi perbaikan batas dialog. Uji MP4 membedakan 1.800 dari 1.799 bingkai walaupun audio keduanya satu menit. Pencarian ulang satu transkrip lokal tanpa batas bab menghasilkan 23 kandidat tepat satu menit pada kedua pengaturan batas dialog. Satu ekspor sementara dengan subtitle, zoom, musik dan transisi menghasilkan gambar dan audio 60,000 detik, 1.800 bingkai serta 36 takarir dalam rentang. Hasil lama tetap utuh.
 
+**Uji grafis bergerak pada 19 Desember 2026.** Lulus 335 tes backend, 22 tes frontend, ESLint dan build. Chrome memeriksa tata letak 1366 dan 390 piksel, validasi label, tombol waktu dan pratinjau. Data grafis untuk antrean yang dicegat identik dengan pengaturan cuplikan empat detik. Saat RAM di bawah batas cadangan, JPEG tetap berhasil dan cuplikan video ditolak. Video berhasil setelah tes lain selesai. Ekspor sintetis 720p dengan karaoke, progres dan 22 kemunculan grafis menghasilkan tepat 1.800 bingkai pada 30 fps, gambar dan audio 60 detik serta 20 takarir SRT tanpa label grafis.
+
+**Biaya lokal.** Uji klip sintetis enam detik dengan satu utas FFmpeg, sumber 360 × 640 pada 30 fps, audio, kamera manual dan subtitle. Bandingkan dengan judul, satu nama dan dua sorotan aktif. Setelah satu pemanasan per konfigurasi, median tiga percobaan bergantian untuk JPEG pada detik 0,95 adalah 0,341 detik tanpa grafis dan 0,344 detik dengan grafis. Pemeriksaan pertama dengan grafis dan deteksi wajah memerlukan 2,084 detik. Median render MP4 720p bertambah dari 1,959 menjadi 2,261 detik. Angka ini mengukur waktu berlalu pada contoh sederhana. Biaya CPU, puncak RAM dan kinerja pada rekaman panjang dengan wajah bergerak masih perlu diukur.
+
 Dari akar repositori pada Git Bash, jalankan pemeriksaan berikut. Setiap baris memakai subshell independen.
 
 ```bash
 (cd backend && source .venv312/Scripts/activate && python -m pip check)
 (cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python -m unittest discover -s tests)
-(cd frontend && node --test tests/batchPlan.test.mjs tests/editorCommands.test.mjs tests/focusPoints.test.mjs tests/momentRatings.test.mjs tests/subtitleTemplates.test.mjs tests/uploadCopy.test.mjs && npm run lint && npm run build)
+(cd frontend && node --test tests/batchPlan.test.mjs tests/editorCommands.test.mjs tests/focusPoints.test.mjs tests/momentRatings.test.mjs tests/motionGraphics.test.mjs tests/subtitleTemplates.test.mjs tests/uploadCopy.test.mjs && npm run lint && npm run build)
 git diff --check
 ```
 
