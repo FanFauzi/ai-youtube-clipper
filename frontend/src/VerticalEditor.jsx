@@ -5,6 +5,7 @@ import PrepareUpload from './PrepareUpload'
 import SubtitleOptions from './SubtitleOptions'
 import OutputResolution from './OutputResolution'
 import ClipEffects from './ClipEffects'
+import CommandEditor from './CommandEditor'
 import { focusAt, maxPoints, setFocus } from './focusPoints'
 import { defaults } from './subtitleTemplates'
 
@@ -40,6 +41,8 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
   const [at, setAt] = useState(1)
   const [preview, setPreview] = useState(null)
   const [sample, setSample] = useState(null)
+  const [command, setCommand] = useState('')
+  const [previous, setPrevious] = useState(null)
   const [musicName, setMusicName] = useState('')
   const [render, setRender] = useState(null)
   const [busy, setBusy] = useState('')
@@ -50,24 +53,57 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
   const split = settings.layout === 'split'
   const screen = settings.layout === 'screen'
   const current = preview && preview.settings === settings && at === preview.at
-  const playing = sample && sample.settings === settings && at === sample.at
+  const playing = sample && !sample.trial && sample.settings === settings && at === sample.at
+  const duration = Math.floor((clip.end - clip.start) * 10 + 1e-6) / 10
   const points = settings.focus_points
   const position = focusAt(points, at, settings)
   const marked = points.some(point => point.at === at)
   const full = points.length >= maxPoints && !marked
 
   const job = jobs?.find(item => item.id === render?.id)
+  const queueActive = jobs?.some(item => ['running', 'waiting', 'cancelling'].includes(item.state))
   const downloading = job?.download && `${queueUrl}/${job.id}/video`
+  const sampleSrc = sample?.src
 
   useEffect(() => () => request.current?.abort(), [])
-  useEffect(() => () => { if (sample) URL.revokeObjectURL(sample.src) }, [sample])
+  useEffect(() => () => { if (sampleSrc) URL.revokeObjectURL(sampleSrc) }, [sampleSrc])
 
   function change(fields) {
+    setPrevious(null)
     const next = { ...settings, ...fields }
     if (['screen', 'split'].includes(next.layout) && next.effects) {
       next.effects = { ...next.effects, zoom: 'off' }
     }
     setSettings(next)
+    setSample(null)
+    setError('')
+  }
+
+  function editCommand(text) {
+    setCommand(text)
+    if (sample?.trial) setSample(null)
+    setError('')
+  }
+
+  function applyCommand(proposal) {
+    setPrevious({ settings, at })
+    setCommand('')
+    setSettings(proposal)
+    setError('')
+    if (sample?.frame) {
+      setAt(sample.at)
+      setPreview({ ...sample.frame, at: sample.at, settings: proposal })
+      setSample(null)
+    } else if (sample?.trial) {
+      setAt(sample.at)
+      setSample({ ...sample, trial: false, settings: proposal })
+    } else setSample(null)
+  }
+
+  function undoCommand() {
+    setSettings(previous.settings)
+    setAt(previous.at)
+    setPrevious(null)
     setSample(null)
     setError('')
   }
@@ -86,31 +122,35 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
     change({ focus_points: setFocus(points, at, { ...position, ...fields }) })
   }
 
-  async function processVideo(action, file) {
+  async function processVideo(action, file, config = settings, from = at) {
     const exporting = action === 'render'
-    const sampling = action === 'sample'
+    const trial = action === 'trial'
+    const sampling = trial || action === 'sample'
     const uploading = action === 'music'
     request.current = new AbortController()
     setBusy(action)
     onProcessing(action)
     setError('')
     try {
-      let payload = settings.auto ? { ...settings, focus_points: [] } : settings
+      let payload = config.auto ? { ...config, focus_points: [] } : config
       if (uploading) {
         if (file.size > 12 * 1024 * 1024) return setError('Musik maksimal 12 MiB.')
         payload = new FormData()
         payload.append('file', file)
       }
-      const { data } = await axios.post(`${url}/${exporting ? 'queue' : action}`, payload, {
+      const endpoint = exporting ? 'queue' : sampling ? 'sample' : action === 'still' ? 'preview' : action
+      const { data } = await axios.post(`${url}/${endpoint}`, payload, {
         signal: request.current.signal,
         responseType: sampling ? 'blob' : 'json',
-        params: { revision, at: exporting || uploading ? undefined : at },
+        params: { revision, at: exporting || uploading ? undefined : from },
       })
       if (uploading) {
         setMusicName(file.name)
         change({ effects: { ...settings.effects, music: 'off', track: data.track } })
+      } else if (action === 'still') {
+        setSample({ frame: data, at: from, trial: true })
       } else if (sampling) {
-        setSample({ src: URL.createObjectURL(data), at, settings })
+        setSample({ src: URL.createObjectURL(data), at: from, settings: config, trial })
       } else if (exporting) {
         setRender({ id: data.id, settings })
         await reload()
@@ -134,7 +174,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
 
   function toggle() {
     if (open) setSample(null)
-    if (!open && !preview) processVideo('preview')
+    if (!open && !preview && !queueActive) processVideo('preview')
     setOpen(!open)
   }
 
@@ -144,6 +184,10 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
         {open ? 'Tutup pengaturan 9:16' : 'Atur video 9:16 dan render MP4'} <span>{open ? '−' : '+'}</span>
       </button>
       {open && <>
+        <CommandEditor settings={settings} duration={duration} at={at} command={command} edit={editCommand}
+          sample={sample?.trial ? sample : null} apply={applyCommand} undo={previous && undoCommand}
+          preview={(proposal, start, still) => processVideo(still ? 'still' : 'trial', null, proposal, start)}
+          blocked={blocked || !!busy} queueActive={queueActive} status={busy} error={error} />
         <div className="crop-grid">
           <div className="crop-view">
             <div className="crop-frame">
@@ -172,8 +216,9 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
             <Slider name="Waktu pratinjau" value={at} max={Math.floor((clip.end - clip.start - .1) * 10) / 10}
               step={0.1} unit=" dtk" onChange={setAt} />
             <ClipEffects value={settings.effects} layout={settings.layout} at={at}
-              duration={Math.floor((clip.end - clip.start) * 10) / 10} change={effects => change({ effects })}
-              onUpload={file => processVideo('music', file)} musicName={musicName} sample={() => processVideo('sample')} />
+              duration={duration} change={effects => change({ effects })}
+              onUpload={file => processVideo('music', file)} musicName={musicName} sample={() => processVideo('sample')}
+              queueActive={queueActive} />
             {!settings.auto && <>
               <fieldset disabled={full}>
                 <Slider name="Posisi horizontal" value={position.x} onChange={x => move({ x })} />
@@ -211,11 +256,12 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
               onChange={e => change({ compact: e.target.checked })} />Utamakan MP4 lebih kecil (render lebih lama)</label>
             <div className="crop-actions">
               <button onClick={() => processVideo('preview')}>Perbarui pratinjau</button>
-              <button className="highlight-save" onClick={() => processVideo('render')}>Antrekan render MP4</button>
+              <button className="highlight-save" disabled={!!command.trim()} onClick={() => processVideo('render')}>Antrekan render MP4</button>
             </div>
+            {!!command.trim() && <p>Terapkan atau batalkan perintah teks sebelum render.</p>}
           </fieldset>
         </div>
-        {busy && <p role="status">{busy === 'music' ? 'Menyiapkan musik…' :
+        {busy && !['trial', 'still'].includes(busy) && <p role="status">{busy === 'music' ? 'Menyiapkan musik…' :
           busy === 'render' ? 'Menambahkan ke antrean…' : 'Menyiapkan pratinjau…'}</p>}
         {['waiting', 'running'].includes(job?.state) && <p role="status">Render ada di antrean. Panel boleh ditutup.</p>}
         {job?.error && <p role="alert">{job.error}</p>}

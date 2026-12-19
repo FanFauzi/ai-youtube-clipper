@@ -7,7 +7,7 @@ function Range({ label, value, onChange, min = 0, max, step = 1, unit = '%' }) {
   </label>
 }
 
-export default function ClipEffects({ value = {}, change, layout, duration, at, onUpload, musicName, sample }) {
+export default function ClipEffects({ value = {}, change, layout, duration, at, onUpload, musicName, sample, queueActive }) {
   const camera = ['portrait', 'gaming'].includes(layout)
   const fx = {
     zoom: 'off', amount: 10, start: 0, end: Math.min(2, duration ?? 2),
@@ -98,7 +98,7 @@ export default function ClipEffects({ value = {}, change, layout, duration, at, 
     </div>
     <p>Waktu otomatis mengutamakan tanda tanya atau seru pertama, lalu awal dialog. Efek diterapkan satu kali per klip.</p>
     <div className="crop-actions">
-      {sample && <button type="button" onClick={sample}>Pratinjau 4 detik dari {at} dtk</button>}
+      {sample && <button type="button" disabled={queueActive} onClick={sample}>Pratinjau 4 detik dari {at} dtk</button>}
       {active > 0 && <button type="button" onClick={() => change({})}>Matikan semua efek</button>}
     </div>
   </details>
