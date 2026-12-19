@@ -282,9 +282,37 @@ class QuickFlowTests(ProjectTestCase):
             project = self.create(result, [clip["id"]]).raise_for_status().json()
             opts = render.call_args.args[3]
             self.assertEqual(opts["end"] - opts["start"], 60)
+            self.assertEqual(opts["fixed_seconds"], 60)
         saved = self.client.get(f"/api/v1/projects/{project['id']}/highlights").raise_for_status().json()
         self.assertEqual(saved["clips"][0]["fixed_seconds"], 60)
         self.assertEqual(saved["clips"][0]["text"], clip["text"])
+
+    def test_flexible_joke_cannot_be_submitted_as_fixed_minute(self):
+        raw = ("1\n00:00:01,123 --> 00:00:06,123\nKenapa kamu bawa payung ke kantor?\n\n"
+               "2\n00:00:06,123 --> 00:00:15,123\nKatanya mau hujan pekerjaan. [tertawa]\n\n"
+               "3\n00:01:03,000 --> 00:01:10,000\nSekarang giliran yang lain.")
+        body = dict(self.payload, seconds=60, srt=raw, hook="humor")
+        flexible = self.client.post(self.preview, json=body).raise_for_status().json()
+        short, = flexible["clips"]
+        self.assertEqual(short["id"], "1123-15123")
+        choice = dict(ticket=flexible["ticket"], ids=[short["id"]], fixed_seconds=60)
+        result = self.client.post(self.projects, json=dict(source_url=URL, import_video=True, quick=choice))
+        self.assertEqual(result.status_code, 409)
+        self.fetch.assert_not_called()
+        for refine in (False, True):
+            fixed = self.client.post(self.preview, json=dict(body, duration_mode="fixed",
+                                     refine_hooks=refine)).raise_for_status().json()
+            self.assertTrue(fixed["cached"])
+            clip, = fixed["clips"]
+            self.assertEqual(clip["id"], "1123-61123")
+            self.assertEqual(clip["fixed_seconds"], 60)
+            choice.update(ticket=fixed["ticket"], ids=[clip["id"]])
+            plan = quick.resolve(fixed["url"], quick.Choice(**choice))
+            self.assertEqual(plan["choice"]["fixed_seconds"], 60)
+            with self.assertRaises(HTTPException):
+                quick.check_interval(dict(clip, end=61.122), 60)
+            with self.assertRaises(HTTPException):
+                quick.check_interval(dict(clip, id=short["id"], end=short["end"]), 60)
 
     def test_mismatched_subtitles_rollback(self):
         result = self.client.post(self.preview, json=dict(self.payload, srt=SRT.replace("30,000", "42,000"))).json()

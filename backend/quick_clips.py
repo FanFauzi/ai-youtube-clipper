@@ -54,6 +54,7 @@ class Search(BaseModel):
 class Choice(subtitles.Options):
     model_config = ConfigDict(extra="forbid")
     ticket: str = Field(max_length=64)
+    fixed_seconds: Literal[15, 30, 60] | None = None
     ids: list[str] = Field(min_length=1, max_length=MAX_RENDER)
     layout: Literal["portrait", "gaming", "split", "screen"] = "portrait"
     max_resolution: Literal[480, 720, 1080] = 720
@@ -328,6 +329,8 @@ def select_clips(groups, windows, fixed_seconds, refine=False, terms=frozenset()
     starts = [g["start"] for g in groups]
     ends = [g["end"] for g in groups]
     for weight, a, b, potential, matches, hook in sorted(windows, key=lambda row: -row[0]):
+        if fixed_seconds and b - a != fixed_seconds * 1000:
+            raise HTTPException(409, "Rentang kandidat tidak sesuai durasi tetap. Cari momen lagi.")
         if any(a < round(c["end"]*1000) and b > round(c["start"]*1000) for c in picked):
             continue
         excerpt = groups[bisect_right(ends, a):bisect_left(starts, b)]
@@ -397,9 +400,22 @@ def resolve(url, choice):
     ids = set(choice.ids)
     if len(ids) != len(choice.ids) or not ids.issubset(c["id"] for c in clips):
         raise HTTPException(422, "Pilih kandidat dari hasil pencarian ini.")
+    # Older clients sent only the ticket. Never let a newer client relabel a flexible window.
+    target = clips[0].get("fixed_seconds")
+    if "fixed_seconds" in choice.model_fields_set and choice.fixed_seconds != target:
+        raise HTTPException(409, "Durasi pilihan berbeda dari pratinjau. Cari momen lagi.")
+    for clip in clips:
+        check_interval(clip, target)
     preview_only = {"text", "title", "hook", "intro", "cuts_caption"}
     return dict(source=source, clips=[{k: v for k, v in c.items() if k not in preview_only} for c in clips],
-                choice=choice.model_dump())
+                choice=dict(choice.model_dump(), fixed_seconds=target))
+
+
+def check_interval(clip, target):
+    start, end = round(clip["start"] * 1000), round(clip["end"] * 1000)
+    if (clip["id"] != f"{start}-{end}" or clip.get("fixed_seconds") != target
+            or (target and end - start != target * 1000)):
+        raise HTTPException(409, "Rentang klip berbeda dari durasi yang dipilih. Cari momen lagi.")
 
 
 def schedule(db, project, batch, plan, duration):
@@ -414,6 +430,8 @@ def schedule(db, project, batch, plan, duration):
     segments = [dict(s, end=min(s["end"], duration)) for s in source["segments"] if s["start"] < duration]
     language = source["language"]
     clips = plan["clips"]
+    for clip in clips:
+        check_interval(clip, choice.get("fixed_seconds", clip.get("fixed_seconds")))
     # The platform rounds duration to whole seconds. Never change a chosen interval silently.
     if any(c["end"] > duration and c["id"] in choice["ids"] for c in clips):
         raise HTTPException(409, "Akhir klip melewati video. Kurangi batas akhir dan cari lagi.")
@@ -435,7 +453,7 @@ def schedule(db, project, batch, plan, duration):
     selected = {c["id"]: c for c in clips}
     for rank, key in enumerate(choice["ids"], 1):
         clip = selected[key]
-        opts = dict(clip_id=key, revision=revision, batch=batch, rank=rank,
+        opts = dict(clip_id=key, revision=revision, batch=batch, rank=rank, fixed_seconds=clip.get("fixed_seconds"),
                     **render_plan.options(rank, choice["layout"], defaults),
                     refine=False, potential=clip["potential"], start=clip["start"], end=clip["end"])
         job_queue.enqueue(db, project, "render", opts, clip["end"] - clip["start"])

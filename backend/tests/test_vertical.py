@@ -138,6 +138,21 @@ class CameraTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
 class RenderTests(unittest.TestCase):
+    def test_minute_checks_video_frames_even_when_audio_runs_longer(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "test.mp4"
+            for frames in (1800, 1799):
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                                f"color=s=32x32:r=30,trim=end_frame={frames}", "-f", "lavfi",
+                                "-i", "anullsrc=r=48000:d=60", "-c:v", "libx264", "-threads", "1",
+                                "-c:a", "aac", str(path)], check=True)
+                if frames == 1800:
+                    video._check_fixed_export(path, 60)
+                else:
+                    with self.assertRaises(HTTPException) as caught:
+                        video._check_fixed_export(path, 60)
+                    self.assertIn("60 detik", caught.exception.detail)
+
     def test_full_hd_layouts_preview_timed_crop_and_quality(self):
         import clip_quality
         with TemporaryDirectory() as directory:

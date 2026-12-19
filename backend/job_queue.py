@@ -187,6 +187,11 @@ def render(factory, work_id, project_id, options):
     with _TRANSCRIPTION_LOCK:
         with factory() as db:
             video, data, clip = main.saved_highlight(db, project_id, clip_id, revision)
+        if options.get("fixed_seconds") or clip.get("fixed_seconds"):
+            import quick_clips
+            quick_clips.check_interval(clip, options.get("fixed_seconds", clip.get("fixed_seconds")))
+            if clip["id"] != clip_id:
+                raise HTTPException(409, "Klip berubah setelah diantrekan. Pilih ulang klip.")
         if options.get("batch"):
             # Release the rest of the transcript before launching FFmpeg. Keep
             # the possible refinement interval in the original source timeline.

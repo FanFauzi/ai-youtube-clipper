@@ -335,6 +335,22 @@ def _mix(path, directory, fx, clip, segments, cue, offset, length, gain_db):
     return inputs, filters + "alimiter=limit=0.90:level=false:latency=1[mix]"
 
 
+def _check_fixed_export(path, seconds):
+    """Read only the MP4 index. Audio duration alone cannot certify the picture length."""
+    import av
+
+    try:
+        with av.open(str(path)) as container:
+            video = next(iter(container.streams.video), None)
+            if (video and video.frames == seconds * 30 and video.duration
+                    and video.duration * video.time_base == seconds):
+                return
+    except (av.error.FFmpegError, OSError):
+        pass
+    raise HTTPException(422, f"Video hasil render tidak tepat {seconds} detik. "
+                             "Periksa durasi sumber atau pilih rentang lain.")
+
+
 def produce(path, revision, clip, segments, settings, preview_at=None, *, sample_at=None, destination=None, on_export=None,
             render_cues=None, camera_override=None, gain_db=None):
     """Render to disk for queued jobs, or return bytes for synchronous callers."""
@@ -395,14 +411,15 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
                      "-bufsize", "16M" if settings.resolution == 1080 else "8M",
                      "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ac", "2",
                      "-movflags", "+faststart", "-t", str(length)]
+            result = destination.resolve() if destination is not None else Path(directory) / "result.mp4"
+            _run([*args, "-y", str(result) if destination is not None else result.name],
+                 cwd=directory, timeout=420)
+            if not result.stat().st_size:
+                raise HTTPException(422, "Hasil render kosong.")
+            if not sample and clip.get("fixed_seconds"):
+                _check_fixed_export(result, clip["fixed_seconds"])
             if destination is not None:
-                _run([*args, "-y", str(destination.resolve())], cwd=directory, timeout=420)
-                if not destination.stat().st_size:
-                    raise HTTPException(422, "Hasil render kosong.")
                 return camera, destination
-            args.append("result.mp4")
-            _run(args, cwd=directory, timeout=420)
-            result = Path(directory, "result.mp4")
             if on_export:
                 on_export(result, camera.kind, export_items)
             output = result.read_bytes()
