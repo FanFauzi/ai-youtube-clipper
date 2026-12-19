@@ -1,11 +1,11 @@
 # Crop vertikal dan render MP4 lokal
 
-**16 Desember 2026** · Satu highlight tersimpan menghasilkan satu MP4 vertikal berukuran 720 × 1280 pada 30 fps. Video sumber tetap utuh.
+**19 Desember 2026** · Ekspor 9:16 pada 30 fps mendukung 720 × 1280 (bawaan) dan 1080 × 1920. Video sumber tetap utuh.
 
 ## Cara menggunakan
 
 1. Di [Cari highlight](HIGHLIGHTS.md), centang cuplikan dan klik **Simpan pilihan**. Buka **Atur video 9:16 dan render MP4** di bawah cuplikan.
-2. Pilih **Vertikal** untuk mengisi layar dengan satu subjek. Pilih **Gaming** untuk menempatkan kamera pada 400 piksel teratas dan gameplay pada 880 piksel sisanya.
+2. Pilih **Resolusi MP4** dan tata letak. **Vertikal** mengikuti satu subjek. **Gaming** memakai panel kamera 400 piksel di atas gameplay 880 piksel pada 720p, atau 600 dan 1320 piksel pada 1080p. **Podcast** membagi dua panel sama tinggi. **Layar utuh** mempertahankan gambar dengan latar buram.
 3. Geser **Waktu pratinjau** dan klik **Perbarui pratinjau** untuk melihat satu gambar dari posisi tersebut. Waktu ini dihitung sejak awal cuplikan. Periksa beberapa posisi, khususnya saat pembicara atau adegan berganti.
 4. Untuk mengunci area tertentu, matikan pelacakan otomatis. Jika pratinjau sesuai dengan pengaturan terakhir, posisi awal manual mengikuti titik fokus pada gambar tersebut. **Posisi horizontal** bergerak dari kiri ke kanan dan **Posisi vertikal** dari atas ke bawah. Naikkan **Perbesaran** bila gambar sudah memenuhi batas sumber pada salah satu sumbu. Perbesaran berlebihan dapat mengurangi ketajaman.
 5. Di mode gaming, **Tampilkan seluruh layar game** mempertahankan tepi layar, skor, peta dan elemen permainan lain. Ruang yang kosong diisi latar buram. Matikan untuk memperbesar gameplay hingga panel terisi dan geser **Posisi gameplay** agar bagian penting tetap terlihat. Kedua panel berasal dari video yang sama. Kamera yang sudah menyatu dengan gambar game dapat terlihat di kedua panel.
@@ -15,16 +15,45 @@
 
 Pengaturan yang dikirim ke [antrean](JOB_QUEUE.md) dan pilihan highlight disimpan di SQLite. Perubahan yang belum dikirim hanya berada di sesi halaman. Pratinjau dan render memeriksa versi video, transkrip, dan status pilihan. Jika sumber berubah, pilih ulang cuplikan.
 
+### Koreksi kamera mengikuti waktu
+
+Matikan pelacakan di **Vertikal** atau **Gaming**. Geser waktu, atur posisi dan klik **Tandai posisi**. Geser waktu ke titik kedua lalu ubah posisi. Setelah titik pertama, setiap perubahan posisi pada waktu baru menyimpan titik secara otomatis. Klik waktu titik untuk menyunting atau menghapusnya. Periksa hasil dengan **Perbarui pratinjau**.
+
+Kamera mengikuti garis lurus di antara dua titik dan mempertahankan posisi terdekat di luar rentang itu. Perbesaran tetap sama sepanjang klip. Maksimal 12 titik dengan jarak minimal 0,1 detik. Pelacakan otomatis mengabaikan titik manual. Contoh JSON pengaturan editor berikut memindahkan kamera dari kiri ke kanan antara detik 1 dan 4.
+
+```json
+{
+  "layout": "portrait", "resolution": 1080, "auto": false,
+  "focus_points": [{"at": 1, "x": 0.25, "y": 0.5}, {"at": 4, "x": 0.75, "y": 0.5}]
+}
+```
+
+### Memilih resolusi
+
+Gunakan 720p untuk pemrosesan ringan. Pilihan 1080p menerapkan skala langsung pada bagian sumber yang dipakai, lalu menanam subtitle dan garis progres sesuai ukuran keluaran. Bagian gambar yang lebih kecil dari panel tujuan akan diperbesar. Contohnya, video mendatar 1920 × 1080 yang dipotong vertikal hanya menyediakan sekitar 608 × 1080 piksel sebelum diperbesar. Gunakan sumber vertikal asli beresolusi tinggi bila tersedia.
+
+Pada Klip otomatis dan Cari momen cepat, `render_plan.resolution` berlaku untuk satu kelompok. Batas unduhan YouTube pada jalur cepat diatur terpisah melalui `max_resolution`. Antrean memakai riwayat resolusi yang sama untuk estimasi waktu. Estimasi awal tanpa riwayat mengalikan waktu 720p dengan 2,25 berdasarkan jumlah piksel. Batas laju video x264 adalah 4 Mbit/detik pada 720p dan 8 Mbit/detik pada 1080p.
+
 ## Pemrosesan dan batasan
 
 - OpenCV membaca sampel abu-abu satu kali per detik dengan sisi terpanjang 480 piksel. Detektor wajah frontal Haar mengutamakan wajah besar dan dekat posisi sebelumnya. Agar dipakai, wajah harus ditemukan pada sedikitnya dua sampel dan 15% dari keseluruhan sampel. Saat deteksi hilang, posisi terakhir dipertahankan. Filter median, peredaman gerak kecil, dan interpolasi menghaluskan perpindahan antarsampel.
-- Pelacakan wajah tidak mengetahui siapa yang sedang berbicara. Wajah kecil, menyamping, tertutup, atau karakter di dalam game dapat mengganggu pemilihan. Dalam mode gaming tanpa deteksi wajah yang cukup, titik awal kamera berada di kiri atas. Sesuaikan manual jika letak kamera berbeda.
+- Saat lebih dari 55% piksel sampel kecil berubah lebih dari 32 tingkat keabuan, pelacak memulai adegan baru. Fokus berpindah langsung pada batas detik perkiraan. Penghalusan posisi dilakukan terpisah per adegan. Pelacak juga menyaring lonjakan horizontal sesaat yang diikuti hilangnya deteksi dan kembalinya subjek ke posisi semula.
+- Pelacakan wajah tidak mengetahui siapa yang sedang berbicara. Perubahan lampu dapat dianggap sebagai pergantian adegan dan potongan cepat bisa terlewat oleh sampel satu detik. Wajah kecil, menyamping, tertutup, atau karakter di dalam game dapat mengganggu pemilihan. Dalam mode gaming tanpa deteksi wajah yang cukup, titik awal kamera berada di kiri atas. Sesuaikan manual jika letak kamera berbeda.
 - Dalam mode vertikal tanpa wajah yang cukup konsisten, posisi mengikuti pusat area kontras dan gerakan. Ini bisa membantu mengikuti objek yang menonjol. Pada latar ramai atau perpindahan cepat, fokus dapat meleset. Bila tidak ada sinyal yang cukup, crop berada di tengah. Posisi manual tetap sepanjang cuplikan.
 - Pelacak melewati frame nonreferensi saat pengambilan sampel. Analisis gerak hanya dijalankan jika deteksi wajah tidak cukup. Mode gaming memberikan sedikit ruang di atas wajah dan memproses latar buram pada 180 × 220 sebelum memperbesarnya. Panel kamera dan tampilan game tetap diproses pada resolusi keluaran masing-masing.
 - Backend menyimpan hingga delapan rencana posisi kamera di memori untuk mengurangi pengulangan analisis. Pratinjau dan render menggunakan filter FFmpeg yang sama. FFmpeg memakai waktu relatif klip untuk menanam subtitle. Keluaran H.264 menggunakan format piksel YUV420P dan menyertakan trek audio pertama dalam AAC stereo jika tersedia. Sumber tanpa audio menghasilkan MP4 tanpa audio.
 - FFmpeg menulis MP4 antrean langsung ke berkas sementara di folder `exports` masing-masing proyek. Setelah validasi akhir, backend mengganti nama berkas dan menyediakan unduhan. Render dan inferensi model dijalankan bergantian untuk membatasi beban CPU. Batas waktu proses render FFmpeg adalah tujuh menit.
 
 ## Persiapan dan pengujian
+
+Uji lokal 19 Desember 2026 memakai sumber sintetis FFmpeg `testsrc2` vertikal 1080 × 1920 pada 15 fps, suara 400 Hz, subtitle, garis progres dan satu thread per tahap. Potongan 15 detik dimulai pada 0,2 detik, posisi manual di tengah. Sampel memori residen proses uji dan turunannya diambil setiap 100 ms selama render. Waktu mengecualikan pembuatan sumber serta pemeriksaan kualitas.
+
+| Keluaran | Waktu render | Puncak RAM terukur | Ukuran MP4 | PSNR satu bingkai |
+|---|---:|---:|---:|---:|
+| 720 × 1280 | 9,32 dtk | 189 MiB | 4,93 MiB | 28,73 dB |
+| 1080 × 1920 | 18,68 dtk | 295 MiB | 12,63 MiB | 44,65 dB |
+
+PSNR membandingkan 1800 baris teratas bingkai pada detik kelima tanpa teks dengan bingkai sumber pada 5,2 detik. Hasil 720p diperbesar dengan interpolasi bikubik untuk perbandingan. Nilai ini mengukur kesetiaan piksel pada satu pola uji. Uji tambahan dua detik untuk Gaming, Podcast dan Layar utuh lulus pemeriksaan ukuran, audio dan durasi pada 1080p. Biaya dan kestabilan fokus masih perlu dinilai pada rekaman nyata.
 
 Dari folder `backend`, aktifkan lingkungan Python backend, kemudian jalankan perintah berikut. Pengguna versi sebelumnya perlu memperbarui dependensi untuk memasang OpenCV headless.
 

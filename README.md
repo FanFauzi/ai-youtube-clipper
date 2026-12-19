@@ -168,7 +168,9 @@ Gunakan **Template subtitle** di hasil pencarian cepat, **Subtitle untuk klip ot
 Di **Cari highlight**, centang cuplikan dan klik **Simpan pilihan**. Buka **Pratinjau** untuk memutar video dengan subtitle. Tombol **SRT** dan **VTT** mengunduh subtitle dengan waktu relatif terhadap awal cuplikan. Simak [cara sinkronisasi dan batas akurasinya](backend/SUBTITLES.md).
 
 ## Video vertikal 9:16
-Pada highlight yang sudah disimpan, klik **Atur video 9:16 dan render MP4**. Pilih **Vertikal** untuk mengikuti wajah atau gerakan, atau **Gaming** untuk menempatkan kamera di atas gameplay. Tinjau posisi, atur subtitle, klik **Antrekan render MP4**, lalu **Unduh MP4** setelah selesai. Hasilnya berukuran 720 × 1280 pada 30 fps. Baca [panduan crop dan render](backend/VERTICAL_RENDER.md) untuk pengaturan manual dan batasan pelacakan.
+Pada highlight yang sudah disimpan, klik **Atur video 9:16 dan render MP4**. Pilih **Vertikal** untuk mengikuti wajah atau gerakan, atau **Gaming** untuk menempatkan kamera di atas gameplay. Untuk mengoreksi perpindahan kamera, matikan pelacakan dan tandai posisi pada beberapa waktu. Tinjau posisi, atur subtitle, klik **Antrekan render MP4**, lalu **Unduh MP4** setelah selesai.
+
+**Resolusi MP4** tersedia di editor, Klip otomatis, dan Cari momen cepat. Pilih 720 × 1280 untuk render ringan atau 1080 × 1920 untuk Full HD. Keduanya menggunakan 30 fps. Di Cari momen cepat, atur juga **Unduhan** hingga 1080p jika dibutuhkan. Membesarkan sumber kecil tidak menambah detail asli. Baca [panduan crop dan render](backend/VERTICAL_RENDER.md) untuk pengaturan manual, batas pelacakan dan pengukuran RAM.
 
 Render bawaan mengutamakan kecepatan. Centang **Utamakan MP4 lebih kecil** jika ruang penyimpanan terbatas. [Uji rekaman streamer nyata](backend/STREAMER_E2E.md) memuat perbandingan waktu, RAM, kualitas gambar dan ukuran berkas.
 

@@ -9,9 +9,9 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pemeriksaan | Keadaan saat serah terima |
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
-| Versi kode acuan | [`574c9b6`](https://github.com/FanFauzi/ai-youtube-clipper/commit/574c9b6), 89 commit dalam riwayat sebelum pembaruan dokumentasi ini. Cabang lokal `main` berada di `6a04e78`. |
-| Perubahan terakhir pada aplikasi | [Klip otomatis](backend/AUTO_CLIPS.md) dan [Cari momen cepat](backend/QUICK_CLIPS.md) menerima hingga 10 klip, dengan template per klip, mode hemat dan opsi mengulang satu render gagal. |
-| Pekerjaan berikut yang disarankan | Tambahkan opsi 1080p dan perbaiki kestabilan fokus kamera. Pertahankan urutan kandidat alternatif sebagai opsi sampai ada penilaian manusia pada episode baru. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
+| Versi kode acuan | [`9b31b2a`](https://github.com/FanFauzi/ai-youtube-clipper/commit/9b31b2a). Cabang lokal `main` berada di `6a04e78`. |
+| Perubahan terakhir pada aplikasi | [Keluaran Full HD dan koreksi fokus](backend/VERTICAL_RENDER.md). Editor dan kedua alur kelompok mendukung 1080p opsional. Kamera mendeteksi perubahan adegan dan editor menerima 12 titik fokus. |
+| Pekerjaan berikut yang disarankan | Kembangkan zoom otomatis, transisi, musik dan efek suara. Pertahankan urutan kandidat alternatif sebagai opsi sampai ada penilaian manusia pada episode baru. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
 Nama cabang dan angka di atas adalah catatan pada tanggal tersebut. Periksa Git untuk perubahan sesudahnya. Dokumen ini merangkum kode dan keputusan yang dapat ditelusuri. Riwayat percakapan akun lama, media dan kredensial pribadi tidak diperlukan untuk membaca panduan.
@@ -104,13 +104,13 @@ Hasil yang diharapkan adalah `{"status":"ok"}` dan HTTP 200. Gunakan Ctrl+C sete
 |---|---|---|
 | Dashboard | `frontend/src/App.jsx`, `VideoLink.jsx`, `AutoClips.jsx` | Proyek, unggahan, tautan, transkripsi dan navigasi berbasis hash. Vite membaca `VITE_API_BASE_URL` tanpa akhiran `/api/v1`. |
 | API dan data | `backend/main.py`, `database_models.py`, `video_service.py` | FastAPI, SQLAlchemy, SQLite, pembuatan tabel dan penambahan kolom saat mulai. Validasi FFprobe, 500 MiB dan 7.200 detik per sumber. |
-| Impor | `video_links.py`, `link_import.py` | YouTube publik dan tautan HTTPS langsung. Periksa asal dan batas berkas. Impor cepat dapat menyalin sumber lokal yang cocok atau mengunduh hingga 480p atau 720p. [Panduan](backend/VIDEO_LINKS.md). |
+| Impor | `video_links.py`, `link_import.py` | YouTube publik dan tautan HTTPS langsung. Periksa asal dan batas berkas. Impor cepat dapat menyalin sumber lokal yang cocok atau mengunduh hingga 480p, 720p atau 1080p. [Panduan](backend/VIDEO_LINKS.md). |
 | Pencarian cepat | `QuickMoments.jsx`, `quick_clips.py`, `humor_hooks.py` | Takarir atau SRT → kandidat → pilihan → impor → render. Tidak menjalankan Whisper, Ollama, analisis multimodal penuh atau perbaikan render otomatis. [Panduan](backend/QUICK_CLIPS.md). |
 | Antrean | `job_queue.py`, `worker_limits.py`, `JobQueue.jsx` | Satu pekerjaan media aktif, pengaturan 1–4 thread dan cadangan RAM. [Antrean](backend/JOB_QUEUE.md) dan [pemulihan transkripsi](backend/TRANSCRIPTION_RESUME.md). |
 | Transkripsi | `transcription_service.py`, `language_routing.py`, `transcription_checkpoint.py` | Faster-Whisper CPU INT8, model `small` bawaan. Jalur adaptif ID/EN, pilihan pemeriksaan dua bahasa, jeda dan lanjut. [Hasil uji](backend/ADAPTIVE_LANGUAGE.md). |
 | Koreksi | `dialogue_review.py`, `dialogue_asr.py`, `adaptive_vocabulary.py` | [Pratinjau dan koreksi dialog](backend/DIALOGUE_REVIEW.md) termasuk bahasa percakapan, Jawa dan Sunda. [Kamus](backend/ADAPTIVE_VOCABULARY.md) belajar dari suntingan yang dipilih. |
 | Seleksi standar | `auto_clips.py`, `batch_render.py`, `highlights.py`, `moments.py`, `story.py` | [Otomatis](backend/AUTO_CLIPS.md) hingga 10 klip atau [manual](backend/HIGHLIGHTS.md) hingga 5 kandidat, durasi 20–60 detik. [Sinyal audiovisual](backend/MULTIMODAL.md) dan [alur cerita](backend/STORY.md), dengan bantuan Qwen opsional. |
-| Ekspor | `vertical.py`, `subtitles.py`, `VerticalEditor.jsx` | [MP4 vertikal](backend/VERTICAL_RENDER.md) 720 × 1280, 30 fps, H.264 dan audio AAC bila tersedia. [Subtitle](backend/SUBTITLES.md) SRT/VTT, gaya bersih, pop atau sorot kata. |
+| Ekspor | `vertical.py`, `subtitles.py`, `VerticalEditor.jsx` | [MP4 vertikal](backend/VERTICAL_RENDER.md) 720 × 1280 atau 1080 × 1920, 30 fps, H.264 dan audio AAC bila tersedia. [Subtitle](backend/SUBTITLES.md) SRT/VTT, gaya bersih, pop atau sorot kata. |
 | Peninjauan | `clip_quality.py`, `refinement.py`, `ClipQuality.jsx` | [Kualitas render](backend/CLIP_QUALITY.md) dinilai terpisah dari skor kandidat. [Perbaikan selektif](backend/REFINEMENT.md) untuk jalur otomatis bila dipilih. |
 | Unggahan | `upload_prep.py`, `PrepareUpload.jsx` | Draf per hasil render, judul, deskripsi, tag, kredit, sampul JPG 1080 × 1920 dan ZIP yang disusun di browser. [Panduan](README.md#siapkan-unggahan). |
 | Media sosial | `social.py`, `social_platforms.py`, `social_oauth.py`, `social_insights.py`, `SocialPage.jsx`, `SocialLogin.jsx`, `SocialReports.jsx` | Draf, pengiriman per tujuan, OAuth, pemeliharaan token, kalender dan statistik. [Panduan](README.md#media-sosial). |
@@ -148,6 +148,7 @@ Commit di bawah adalah penanda perubahan terpilih. Gunakan `git show --stat <has
 | 19 | `4d7c995` | [AI Highlight Discovery](backend/QUICK_CLIPS.md#meninjau-lima-kandidat-teratas) menambah opsi `refine_hooks`, kutipan dan pemutar lokal lima detik serta penilaian di peramban. Penilaian hanya berpengaruh bila diminta pada pencarian berikutnya untuk video dan batas klip yang sama. |
 | 19 | `45cdb00` | Tiga preset subtitle, lima font, warna teks dan sorotan, posisi vertikal dan batas baris. Hingga 12 template tersimpan di peramban melalui `clipforge.subtitleTemplates.v1`. Pekerjaan antrean memakai salinan setelan. Pilih **Bawaan** untuk memulihkan gaya lama. |
 | 19 | `574c9b6` | [Antrean render](backend/JOB_QUEUE.md) untuk 1–10 klip. Pilihan cepat menyimpan gaya berdasarkan ID rentang dan seleksi otomatis menggunakan nomor awal. Mode hemat membatasi satu thread per tahap render. Pengulangan mempertahankan ID dan memeriksa revisi sumber. |
+| 19 | `9b31b2a` | Pilihan 1080p pada empat tata letak. Batas unduhan cepat terpisah. Pelacakan memisahkan adegan dan menyaring lonjakan deteksi. Titik fokus manual tersimpan pada pekerjaan render. |
 
 ## Transkripsi dan eksperimen
 
@@ -208,12 +209,14 @@ Buka [Media sosial](http://localhost:5173/#social) melalui `localhost` dan gunak
 
 Satu pengukuran lokal memakai video sintetis 250 detik, 320 × 180 pada 15 fps dan nada 330 Hz. Transkrip siap pakai berisi 10 ujaran berbeda sepanjang 20 detik dengan jeda 5 detik. SQLite terpisah, mode hemat aktif, preset Podcast, Gaming dan Edukasi bergantian, perbaikan otomatis serta model konteks nonaktif. Seleksi sampai akhir render memerlukan 154,17 detik. Sampel tiap 200 ms mencatat paling banyak satu proses FFmpeg dan puncak total memori residen proses pengujian beserta anaknya 262 MiB. FFprobe memeriksa 10 MP4 720 × 1280 dengan video dan audio 20 detik (toleransi 40 ms). Semua SRT mulai di 0 dan berakhir di 20 detik. Angka ini belum mencakup Whisper, pengunduhan, atau perbandingan dengan mode biasa pada video nyata.
 
+**Uji Full HD pada 19 Desember 2026.** Sebanyak 317 tes backend, 9 tes frontend, ESLint dan build Vite lulus. Chrome memeriksa pilihan kelompok pada desktop, unduhan cepat, editor dan dua titik fokus pada layar 390 piksel. Permintaan pembuatan proyek dan render dicegat. [Uji FFmpeg terpisah](backend/VERTICAL_RENDER.md#persiapan-dan-pengujian) membandingkan keluaran 15 detik dari sumber sintetis vertikal 1080p. Pada pola sintetis mendatar dengan pergantian adegan di detik 15, video dan audio keluaran Full HD berdurasi tepat 30 dan 60 detik. Objek berada di tengah pada bingkai 449 dan 450, dengan indeks mulai dari nol. Pemilihan trek unduhan diuji memakai data simulasi. Pelacakan belum diuji lintas pembicara nyata pada tahap ini.
+
 Dari akar repositori pada Git Bash, jalankan pemeriksaan berikut. Setiap baris memakai subshell independen.
 
 ```bash
 (cd backend && source .venv312/Scripts/activate && python -m pip check)
 (cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python -m unittest discover -s tests)
-(cd frontend && node --test tests/batchPlan.test.mjs tests/momentRatings.test.mjs tests/subtitleTemplates.test.mjs && npm run lint && npm run build)
+(cd frontend && node --test tests/batchPlan.test.mjs tests/focusPoints.test.mjs tests/momentRatings.test.mjs tests/subtitleTemplates.test.mjs && npm run lint && npm run build)
 git diff --check
 ```
 

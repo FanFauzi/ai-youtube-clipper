@@ -30,7 +30,7 @@ Jika RAM tersedia turun di bawah 256 MiB pada pemeriksaan checkpoint, transkrips
 
 ## Estimasi selesai
 
-Perkiraan mencakup sisa pekerjaan aktif dan semua pekerjaan di depan item tersebut. Awalnya, dengan dua thread, perkiraan memakai 2 detik proses per detik media untuk adaptif, 4 untuk dua bahasa, 5 untuk Fokus streamer, dan 1 untuk render. Angka awal menyesuaikan jumlah thread dan berfungsi sebagai perkiraan kasar.
+Perkiraan mencakup sisa pekerjaan aktif dan semua pekerjaan di depan item tersebut. Awalnya, dengan dua thread, perkiraan memakai 2 detik proses per detik media untuk adaptif, 4 untuk dua bahasa, 5 untuk Fokus streamer, 1 untuk render 720p dan 2,25 untuk 1080p. Angka awal menyesuaikan jumlah thread dan berfungsi sebagai perkiraan kasar. Riwayat render dipisah berdasarkan resolusi dan opsi ukuran berkas. Pekerjaan lama tanpa pilihan resolusi memakai 720p.
 
 Setelah ada riwayat, antrean memakai rasio total waktu proses terhadap durasi media dari maksimal lima pekerjaan berhasil yang sejenis dengan jumlah thread sama, di antara 50 pekerjaan terakhir. Sampel harus berdurasi setidaknya lima detik setelah memperhitungkan checkpoint. Untuk transkripsi aktif, setelah tambahan progres lima poin persentase, laju aktual diberi bobot 70% dan acuan sebelumnya 30%. Jika estimasi terlewati atau pekerjaan menunggu RAM, waktu selesai dapat belum tersedia. Kepadatan dialog, durasi hening dan proses lain di komputer dapat memengaruhi perkiraan.
 

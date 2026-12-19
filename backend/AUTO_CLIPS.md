@@ -46,7 +46,7 @@ Penilaian ini memakai aturan tetap sehingga tidak memerlukan Ollama. Pemeringkat
 |---|---|
 | `POST /api/v1/projects/{id}/video?auto_clips_count=3&layout=gaming` | Unggah multipart dengan bidang `file`. Angka 0 atau tanpa parameter jumlah mempertahankan alur manual. |
 | `POST /api/v1/projects/{id}/auto-clips` | Jalankan pada video yang sudah ada dengan JSON `{"count":3,"layout":"portrait"}`. Mengembalikan 202 dan ID pekerjaan pertama. |
-| `render_plan` | Objek opsional pada setelan otomatis atau bidang JSON pada formulir unggah. Contoh `{"economy":true,"templates":[null,{"style":"pop"}]}`. Klip kedua memakai gaya khusus. Entri kosong (`null`) atau posisi yang tidak disertakan mengikuti `captions`. Jumlah entri tidak boleh melebihi jumlah klip yang diminta. |
+| `render_plan` | Objek opsional pada setelan otomatis atau bidang JSON pada formulir unggah. Contoh `{"economy":true,"resolution":1080,"templates":[null,{"style":"pop"}]}`. Seluruh kelompok memakai [Full HD](VERTICAL_RENDER.md) dan klip kedua memakai gaya khusus. Bawaan resolusi adalah 720. Entri kosong (`null`) atau posisi yang tidak disertakan mengikuti `captions`. Jumlah entri tidak boleh melebihi jumlah klip yang diminta. |
 | `GET /api/v1/queue` | Lihat tahap `transcribe`, `select` dan `render`. Render otomatis menyimpan ID seleksi pada `batch`, urutan awal pada `rank`, skor potensi pada `potential` dan jenis kamera pada `camera`. Periksa `quality`, `quality_rank` dan `best` setelah render. |
 | `GET /api/v1/queue/{id}/video` | Unduh MP4 memakai ID render yang sudah selesai. |
 | `GET /api/v1/queue/{id}/subtitles.srt` | Unduh SRT untuk render otomatis yang sama. |
