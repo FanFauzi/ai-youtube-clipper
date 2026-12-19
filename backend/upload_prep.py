@@ -7,6 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+import upload_copy
+
 
 class UploadDraft(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -41,7 +43,8 @@ def _excerpt(srt):
         cue = block.splitlines()
         if len(cue) < 3 or "-->" not in cue[1]:
             continue
-        current = [unescape(line).strip() for line in cue[2:]]
+        current = [re.sub(r"</?(?:[ibu]|font)\b[^>]*>", "", unescape(line), flags=re.I).strip()
+                   for line in cue[2:]]
         start, end = cue[1].split("-->", 1)
         shared = previous if start.strip() == last_end else set()
         lines.extend(line for line in current if line not in shared)
@@ -83,20 +86,17 @@ def suggest_titles(text, project):
 def prepare(project_title: str, srt: Path, saved: dict | None):
     text = _excerpt(srt.read_text(encoding="utf-8")) if srt.is_file() else ""
     project = " ".join(project_title.split()).replace("<", "").replace(">", "") or "Klip pilihan"
-    titles, tags, sentences = suggest_titles(text, project)
-    # End the excerpt at a sentence boundary when possible.
-    excerpt = ""
-    for sentence in sentences:
-        if len(excerpt) + len(sentence) > 240 and len(excerpt) >= 60:
-            break
-        excerpt = (excerpt + " " + sentence).strip()
-        if len(excerpt) >= 150:
-            break
-    draft = UploadDraft.model_validate(saved) if saved is not None else UploadDraft(
-        title=titles[0],
-        description=_short(excerpt or f"Cuplikan dari {project}.", 240),
-        hashtags=" ".join(["#Shorts", *["#" + w for w in tags[:3]]]),
-        tags=", ".join(tags),
-        headline=_short(titles[0], 44),
-    )
-    return dict(draft=draft, suggestions=titles, has_subtitles=bool(text), saved=saved is not None)
+    variants, topics = upload_copy.variants(text, project, _keywords(text))
+    titles = list(dict.fromkeys([v["title"] for v in variants] + [_short(project, 100)]))
+    if saved is not None:
+        draft = UploadDraft.model_validate(saved)
+    elif variants:
+        best = variants[0]
+        draft = UploadDraft(title=best["title"], description="\n\n".join(filter(None, [
+            best["description"], best["prompt"]])), hashtags=best["hashtags"], tags=best["tags"],
+            headline=_short(best["title"], 44))
+    else:
+        draft = UploadDraft(title=titles[0], description=_short(f"Cuplikan dari {project}.", 240),
+                            hashtags="#Shorts", tags="", headline=_short(titles[0], 44))
+    return dict(draft=draft, suggestions=titles, variants=variants, topics=topics,
+                has_subtitles=bool(text), saved=saved is not None)

@@ -14,6 +14,60 @@ class UploadTests(ProjectTestCase):
             db.add(WorkItem(id=1, state="done", kind="render", project_id="demo",
                             options={"clip_id": "0-3000"}, seconds=3))
 
+    def with_speech(self, text):
+        self.path.with_suffix(".srt").write_text("1\n0 --> 1\n" + text, encoding="utf-8")
+        return self.client.get(self.url).raise_for_status().json()
+
+    def test_setup_protects_the_twist_even_in_keywords(self):
+        data = self.with_speech("Oke guys, hari ini kita main <i>GTA 6</i>. Gue cuma mau pinjam mobil, "
+                                "malah dapat bintang lima! [tertawa] Kok bisa polisi datang secepat itu?")
+        self.assertEqual(data["draft"]["title"], "GTA 6 · Gue cuma mau pinjam mobil…")
+        self.assertIn("#GTA6", data["draft"]["hashtags"])
+        self.assertIn("pinjam mobil", data["draft"]["tags"])
+        self.assertNotIn("bintang", str(data["draft"]).lower())
+        self.assertIn("#BintangLima", data["topics"]["hashtags"])
+        self.assertEqual({v["kind"] for v in data["variants"]}, {"setup", "quote", "question"})
+        self.assertIn("langkahmu", data["draft"]["description"])
+
+    def test_noise_and_promo_cannot_supply_hooks_or_tags(self):
+        data = self.with_speech("[musik] [tertawa] Jangan lupa subscribe SPAM SPAM!")
+        self.assertEqual(data["variants"], [])
+        self.assertEqual(data["topics"], dict(hashtags=[], tags=[]))
+        self.assertEqual(data["draft"]["title"], "Local")
+
+    def test_unlisted_subject_and_no_competing_question(self):
+        data = self.with_speech("Kenapa harga cabai naik? Petani menjelaskan dampak hujan deras "
+                                "pada musim panen tahun ini.")
+        self.assertIn("#HargaCabai", data["draft"]["hashtags"])
+        self.assertIn("harga cabai", data["draft"]["tags"])
+        self.assertNotIn("?", data["draft"]["description"])
+        self.assertFalse(data["variants"][0]["prompt"])
+
+    def test_tip_and_named_guest_survive_without_overwriting_manual_copy(self):
+        data = self.with_speech("Dokter Bima berbagi tips memilih kopi hitam. Coba cium aromanya dulu.")
+        self.assertEqual(data["variants"][0]["kind"], "tip")
+        self.assertIn("#DokterBima", data["draft"]["hashtags"])
+        self.assertIn("kopi hitam", data["draft"]["tags"])
+        self.assertNotIn("Local", data["draft"]["tags"])
+        draft = dict(data["draft"], title="Judul pilihan", description="Kredit narasumber")
+        self.client.put(self.url, json=draft).raise_for_status()
+        updated = self.with_speech("Apa manfaat olahraga pagi?")
+        self.assertEqual(updated["draft"], draft)
+        self.assertEqual(updated["variants"][0]["title"], "Apa manfaat olahraga pagi?")
+        self.assertFalse(updated["variants"][0]["prompt"])
+        result = self.client.post("/api/v1/social/clips/1", headers={"X-Clipforge": "social"})
+        content = result.raise_for_status().json()["content"]
+        self.assertEqual(content["title"], draft["title"])
+        self.assertEqual(content["caption"], "Kredit narasumber\n\n" + draft["hashtags"])
+        self.assertEqual(content["tags"], draft["tags"])
+
+    def test_long_english_subtitle_fits_draft(self):
+        data = self.with_speech("How to build your first Minecraft house with the tools you have " +
+                                " ".join("block" + str(i) for i in range(100)))
+        self.assertLessEqual(len(data["draft"]["title"]), 100)
+        self.assertIn("What would you do next?", data["draft"]["description"])
+        self.client.put(self.url, json=data["draft"]).raise_for_status()
+
     def test_manual_render_without_srt_can_save_and_reopen(self):
         initial = self.client.get(self.url).raise_for_status().json()
         self.assertFalse(initial["saved"] or initial["has_subtitles"])

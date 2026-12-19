@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import axios from 'axios'
 import { descriptionFor, download, drawThumbnail, jpeg, uploadPackage } from './uploadPackage'
+import { copyHints, termChoice, uploadFields } from './uploadCopy'
 import './PrepareUpload.css'
 
 function validate(draft) {
@@ -13,12 +14,60 @@ function validate(draft) {
   return ''
 }
 
+const angles = { question: 'Pertanyaan', setup: 'Simpan kejutan', quote: 'Kutipan', tip: 'Tips' }
+
+function HookChoices({ variants, draft, apply, undo }) {
+  const [index, setIndex] = useState(0)
+  const fields = uploadFields(variants[index])
+  return <section className="publish-hooks" aria-label="Saran dari subtitle">
+    <div className="publish-chips">
+      {variants.map(({ kind }, i) => <button key={kind} aria-pressed={index === i}
+        onClick={() => setIndex(i)}>{angles[kind]}</button>)}
+    </div>
+    <div className="publish-preview" aria-live="polite">
+      <strong>{fields.title}</strong>
+      <p>{fields.description}</p>
+      <small>{fields.hashtags}</small>
+      {fields.tags && <small>Tag · {fields.tags}</small>}
+    </div>
+    <div className="publish-chips">
+      <button disabled={fields.title === draft.title} onClick={() => apply({ title: fields.title })}>Pakai judul</button>
+      <button disabled={Object.keys(fields).every(key => fields[key] === draft[key])}
+        onClick={() => apply(fields)}>Pakai 4 isian</button>
+      {undo && <button className="publish-link" onClick={undo}>Urungkan</button>}
+    </div>
+    <small>“Pakai 4 isian” mengganti judul, deskripsi, hashtag, dan tag.</small>
+  </section>
+}
+
+function KeywordInput({ name, label, placeholder, choices, draft, change, copy }) {
+  const limit = name === 'hashtags' ? 300 : 500
+  const value = draft[name]
+  return <div>
+    <div className="publish-row">
+      <label htmlFor={'upload-' + name}>{label}</label>
+      <small>{value.length}/{limit}</small>
+      <button className="publish-link" disabled={!value.trim()} onClick={() => copy(value.trim(), label)}>Salin</button>
+    </div>
+    <input id={'upload-' + name} value={value} onChange={e => change(name, e.target.value)}
+      placeholder={placeholder} maxLength={limit} />
+    <div className="publish-chips" role="group" aria-label={'Saran ' + label}>
+      {choices.map(term => {
+        const next = termChoice(value, name, term)
+        return <button key={term} aria-pressed={next.selected} disabled={next.value.length > limit}
+          onClick={() => change(name, next.value)}>{term}</button>
+      })}
+    </div>
+  </div>
+}
+
 function UploadDialog({ job, base, close }) {
   const dialog = useRef(null)
   const video = useRef(null)
   const canvas = useRef(null)
   const [data, setData] = useState(null)
   const [draft, setDraft] = useState(null)
+  const [previous, setPrevious] = useState(null)
   const [duration, setDuration] = useState(0)
   const [frameTime, setFrameTime] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -63,10 +112,20 @@ function UploadDialog({ job, base, close }) {
     if (!busy && (!dirty || window.confirm('Tutup tanpa menyimpan perubahan draf?'))) close()
   }
 
-  function change(key, value) {
-    setDraft(old => ({ ...old, [key]: value }))
+  function edit(fields) {
+    setDraft(old => ({ ...old, ...fields }))
     setError('')
     setNotice('')
+  }
+
+  function change(key, value) {
+    if (previous && key in previous) setPrevious(null)
+    edit({ [key]: value })
+  }
+
+  function apply(fields) {
+    setPrevious(Object.fromEntries(Object.keys(fields).map(key => [key, draft[key]])))
+    edit(fields)
   }
 
   function field(key) {
@@ -92,6 +151,7 @@ function UploadDialog({ job, base, close }) {
         const result = await axios.put(base + '/upload', draft)
         setData({ ...data, draft: result.data, saved: true })
         setDraft(result.data)
+        setPrevious(null)
         setNotice('Draf tersimpan.')
       } else {
         const image = await jpeg(canvas.current)
@@ -146,6 +206,8 @@ function UploadDialog({ job, base, close }) {
       </fieldset>
       <fieldset disabled={busy} className="publish-copy">
         <div className="publish-row"><h3>Detail video</h3><small>{dirty ? 'Perubahan belum disimpan' : data.saved ? 'Draf tersimpan' : 'Draf otomatis'}</small></div>
+        {!!data.variants?.length && <HookChoices variants={data.variants} draft={draft} apply={apply}
+          undo={previous && (() => { edit(previous); setPrevious(null) })} />}
         <div>
           <div className="publish-row"><label htmlFor="upload-title">Judul</label>
             <small>{draft.title.length}/100</small>
@@ -166,8 +228,13 @@ function UploadDialog({ job, base, close }) {
           </div>
           <textarea id="upload-description" rows="5" {...field('description')} maxLength={5000} />
         </div>
-        <label>Hashtag<input {...field('hashtags')} placeholder="#Shorts #Gaming" maxLength={300} /></label>
-        <label>Tag video<input {...field('tags')} maxLength={500} placeholder="Pisahkan dengan koma" /></label>
+        {!!data.topics?.tags?.length && <p>Klik kata kunci untuk menambah atau menghapusnya.
+          Semua topik klip tersedia, termasuk bagian akhir.</p>}
+        <KeywordInput name="hashtags" label="Hashtag" placeholder="#Shorts #Gaming"
+          choices={['#Shorts', ...(data.topics?.hashtags || [])]} draft={draft} change={change} copy={copy} />
+        <KeywordInput name="tags" label="Tag video" placeholder="Pisahkan dengan koma"
+          choices={data.topics?.tags || []} draft={draft} change={change} copy={copy} />
+        {copyHints(draft).map(hint => <p className="publish-hint" key={hint}>{hint}</p>)}
         <div className="publish-options">
           <label>Visibilitas<select {...field('visibility')}>
             <option value="">Pilih nanti</option><option>Pribadi</option><option>Tidak publik</option><option>Publik</option>
@@ -176,7 +243,7 @@ function UploadDialog({ job, base, close }) {
             <option value="">Pilih nanti</option><option>Untuk anak-anak</option><option>Bukan untuk anak-anak</option>
           </select></label>
         </div>
-        <p>{data.has_subtitles ? 'Periksa kembali kutipan dari subtitle.' : 'Subtitle tidak tersedia. Lengkapi teks dari judul proyek.'} Pastikan Anda punya izin menggunakan video dan audio. Penerbitan dilakukan manual.</p>
+        <p>{data.has_subtitles ? 'Periksa kembali kutipan dari subtitle.' : 'Subtitle tidak tersedia. Lengkapi teks dari judul proyek.'} Pastikan Anda punya izin menggunakan video dan audio. Simpan draf sebelum membuat postingan baru di Media sosial.</p>
       </fieldset>
     </div>}
     <footer>
