@@ -20,6 +20,38 @@ Subtitle yang jelas membantu penonton membaca saat menonton video.
 
 
 class DiscoveryTests(TestCase):
+    def test_fixed_windows_include_joke_without_crossing_chapters(self):
+        rows = [(54231, 59231, "Kenapa kamu bawa payung ke kantor?"),
+                (59231, 68123, "Katanya mau hujan pekerjaan. [tertawa]"),
+                (68123, 72000, "Akhir cerita di sini.")]
+        source = dict(segments=quick.normalize(rows, "id"), duration=140, chapters=[70])
+        query = quick.Search(source_url=URL, hook="auto", topic="lucu", seconds=60)
+        clip, = quick.candidates(source, query)
+        self.assertEqual((clip["start"], clip["end"], clip["id"]), (10, 70, "10000-70000"))
+        self.assertEqual(clip["hook"]["setup_at"], 54.231)
+        self.assertEqual(clip["fixed_seconds"], 60)
+        self.assertFalse(quick.candidates(source, query.model_copy(update={"start": 11})))
+        with self.assertRaises(HTTPException):
+            quick.candidates(source, query.model_copy(update={"end": 59}))
+        source["chapters"] = []
+        clip, = quick.candidates(source, query)
+        self.assertEqual((clip["start"], clip["end"]), (54.231, 114.231))
+        self.assertEqual(subtitles.cues(source["segments"], clip)[0].start, 54231)
+
+    def test_exact_general_durations_and_subtitles_across_partial_cue(self):
+        rows = [(123 + 7000*i, 7123 + 7000*i, f"Bagaimana cerita menarik di bagian nomor {i}?") for i in range(10)]
+        source = dict(segments=quick.normalize(rows, "id"), duration=70.123, chapters=[])
+        for seconds in (15, 30, 60):
+            query = quick.Search(source_url=URL, seconds=seconds)
+            clips = quick.candidates(source, query)
+            self.assertTrue(clips)
+            for clip in clips:
+                start, end = map(int, clip["id"].split("-"))
+                self.assertEqual(end - start, seconds * 1000)
+                self.assertLessEqual(end, 70123)
+                items = subtitles.cues(source["segments"], clip)
+                self.assertTrue(all(start <= item.start < item.end <= end for item in items))
+
     def test_rolling_captions_exclude_window_and_newlines(self):
         def line(start, text):
             return dict(tStartMs=start, dDurationMs=5100, segs=[dict(utf8=text)])
@@ -115,7 +147,7 @@ class QuickFlowTests(ProjectTestCase):
         self.fetch = self.enterContext(patch("video_links.fetch", side_effect=self.download))
         self.preview = "/api/v1/moments/preview"
         self.projects = "/api/v1/projects"
-        self.payload = dict(source_url=URL, srt=SRT, seconds=15)
+        self.payload = dict(source_url=URL, srt=SRT, seconds=15, duration_mode="flexible")
         self.enterContext(patch("quick_clips.youtube_source", side_effect=AssertionError("network")))
 
     def download(self, url, folder, progress, max_resolution):
@@ -195,6 +227,24 @@ class QuickFlowTests(ProjectTestCase):
             scan.assert_not_called()
             opts = render.call_args.args[3]
             self.assertEqual((opts["start"], opts["end"]), (clip["start"], clip["end"]))
+
+    def test_fixed_minute_survives_cached_search_and_render_queue(self):
+        raw = SRT + "\n3\n00:00:30,000 --> 00:01:05,000\nMasih ada pembahasan berikutnya."
+        body = dict(self.payload, srt=raw, seconds=60)
+        self.client.post(self.preview, json=body).raise_for_status()
+        result = self.client.post(self.preview, json=dict(body, duration_mode="fixed")).raise_for_status().json()
+        self.assertTrue(result["cached"])
+        clip, = result["clips"]
+        self.assertEqual(clip["id"], "0-60000")
+        self.fetch.side_effect = lambda url, folder, progress, max_resolution: (
+            *self.download(url, folder, progress, max_resolution)[:2], 65, 4)
+        with patch("job_queue.render", side_effect=lambda factory, work_id, pid, opts: opts) as render:
+            project = self.create(result, [clip["id"]]).raise_for_status().json()
+            opts = render.call_args.args[3]
+            self.assertEqual(opts["end"] - opts["start"], 60)
+        saved = self.client.get(f"/api/v1/projects/{project['id']}/highlights").raise_for_status().json()
+        self.assertEqual(saved["clips"][0]["fixed_seconds"], 60)
+        self.assertEqual(saved["clips"][0]["text"], clip["text"])
 
     def test_mismatched_subtitles_rollback(self):
         result = self.client.post(self.preview, json=dict(self.payload, srt=SRT.replace("30,000", "42,000"))).json()

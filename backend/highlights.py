@@ -134,7 +134,10 @@ def _ranked(groups, timeline, contextual, pinned):
             starts = {ms: k for k, ms in enumerate(context.starts)}
             ends = {ms: k for k, ms in enumerate(context.ends)}
             for clip in pinned:
-                i, j = starts[round(clip["start"] * 1000)], ends[round(clip["end"] * 1000)]
+                i, j = starts.get(round(clip["start"] * 1000)), ends.get(round(clip["end"] * 1000))
+                if i is None or j is None:
+                    # A fixed-length selection may end between caption boundaries.
+                    continue
                 clip["story"] = context.assess(i, j, describe=True)
         for index, (score, i, j, reasons, reviewed) in enumerate(windows):
             adjustment = context.assess(i, j)
@@ -159,7 +162,7 @@ def candidates(data, timeline=None, pinned=(), *, contextual=False):
     groups = _groups(data["segments"], float(data["duration"]))
     if timeline is None and not contextual and "_ranked" in data:
         return [{**clip, "text": " ".join(line for g in groups
-                    if clip["start"] <= g["start"] / 1000 and g["end"] / 1000 <= clip["end"]
+                    if clip["start"] < g["end"] / 1000 and g["start"] / 1000 < clip["end"]
                     for line in g["lines"])} for clip in data["_ranked"]]
     picked, fingerprints = [], []
     for clip in _ranked(groups, timeline, contextual, pinned):

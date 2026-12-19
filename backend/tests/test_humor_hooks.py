@@ -12,7 +12,7 @@ LAUGH = "[tertawa] Untung belum banjir."
 def find(rows, *, chapters=(), topic="lucu", hook="auto", **options):
     segments = quick.normalize([(a * 1000, b * 1000, t) for a, b, t in rows], "id")
     source = dict(segments=segments, duration=100, chapters=chapters)
-    query = quick.Search(source_url=URL, topic=topic, hook=hook, **options)
+    query = quick.Search(source_url=URL, topic=topic, hook=hook, duration_mode="flexible", **options)
     return quick.candidates(source, query)
 
 

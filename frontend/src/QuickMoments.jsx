@@ -59,6 +59,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
       const before = performance.now()
       const result = await axios.post(base + '/moments/preview', {
         source_url: normalizeLink(link), seconds: Number(fields.get('duration')),
+        duration_mode: fields.get('duration_mode'),
         start, end, topic: fields.get('topic'), hook: fields.get('hook'), srt,
       }, { signal: controller.signal })
       setData({ ...result.data, requestedEnd: end, elapsed: ((performance.now() - before) / 1000).toFixed(1) })
@@ -79,7 +80,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           <input name="topic" placeholder="Contoh: momen lucu, tips, subtitle" maxLength={100} />
         </label>
         <label>Target durasi
-          <select name="duration" defaultValue="30">{[15, 30, 60].map(n => <option key={n} value={n}>± {n} detik</option>)}</select>
+          <select name="duration" defaultValue="30">{[15, 30, 60].map(n => <option key={n} value={n}>{n} detik</option>)}</select>
         </label>
         <label>Pilih teratas
           <select name="count" defaultValue="3">{Array.from({ length: 10 }, (_, i) => <option key={i} value={i+1}>{i+1} klip</option>)}</select>
@@ -91,12 +92,18 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           <select name="hook" defaultValue="auto">
             <option value="auto">Otomatis dari kata kunci</option>
             <option value="humor">Humor · konteks dan punchline</option>
-            <option value="general">Umum · mendekati target durasi</option>
+            <option value="general">Umum</option>
           </select>
         </label>
-        <p className="quick-topic">Kata seperti “lucu” mengaktifkan humor secara otomatis. Dalam mode humor,
-          durasi menjadi batas maksimum agar klip bisa selesai setelah lelucon.</p>
+        <label className="quick-topic">Mode durasi
+          <select name="duration_mode" defaultValue="fixed">
+            <option value="fixed">Tepat sesuai target</option>
+            <option value="flexible">Fleksibel mengikuti dialog</option>
+          </select>
+        </label>
       </fieldset>
+      <p>Kata “lucu” mengaktifkan humor secara otomatis. Durasi tepat dapat memotong dialog.
+        Pilih Fleksibel jika klip boleh berakhir lebih awal setelah lelucon.</p>
       <div className="form-footer">
         <p>Gunakan video yang boleh Anda proses. Batas 2 jam dan 500 MB. Waktu boleh diisi dalam menit:detik.</p>
         {busy ? <button type="button" onClick={() => request.current?.abort()}>Batalkan</button> :
@@ -123,13 +130,14 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
             <label><input type="checkbox" checked={ids.includes(clip.id)}
               disabled={saving || (ids.length >= 10 && !ids.includes(clip.id))}
               onChange={e => setIds(e.target.checked ? [...ids, clip.id] : ids.filter(id => id !== clip.id))} />
-              <b>#{index+1} · {clip.potential.score}/100 · {Math.round(clip.end - clip.start)} dtk</b>
+              <b>#{index+1} · {clip.potential.score}/100 · {clip.fixed_seconds ?? Number((clip.end - clip.start).toFixed(3))} dtk</b>
               <strong>{clip.hook ? '“' + clip.hook.opening + '”' : clip.title}</strong>
             </label>
             <a href={data.url + '&t=' + Math.floor(clip.start)} target="_blank" rel="noreferrer">
               {timestamp(clip.start)} – {timestamp(clip.end)} ↗
             </a>
             {clip.hook && <div className="quick-payoff">
+              {clip.hook.setup_at > clip.start && <span>Pengantar lelucon mulai pada {timestamp(clip.hook.setup_at)}</span>}
               <b>{clip.hook.laughter ? 'Indikasi tawa' : 'Perubahan arah'} · {timestamp(clip.hook.at)}</b>
               <span>{clip.hook.reaction}</span>
             </div>}
@@ -165,7 +173,8 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           <p>{reuse ? 'Video disalin dari proyek lama dengan kualitas yang sama.' : 'Video lengkap diunduh satu kali untuk render.'} Takarir dipakai tanpa Whisper. Tidak ada publikasi otomatis.</p>
           <button type="button" disabled={!ids.length || saving}
             onClick={() => onImport({ ticket: data.ticket, ids, ...settings, reuse_project: reuse ? data.local.id : null })}>
-            {saving ? 'Menyimpan…' : 'Impor & render ' + ids.length + ' klip'}
+            {saving ? 'Menyimpan…' : 'Impor & render ' + ids.length + ' klip' +
+              (data.clips[0].fixed_seconds ? ' × ' + data.clips[0].fixed_seconds + ' dtk' : '')}
           </button>
         </div>
       </>}

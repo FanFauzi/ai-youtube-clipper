@@ -43,6 +43,7 @@ class Search(BaseModel):
     start: int = Field(0, ge=0, lt=MAX_VIDEO_SECONDS)
     end: int | None = Field(None, gt=0, le=MAX_VIDEO_SECONDS)
     seconds: Literal[15, 30, 60] = 30
+    duration_mode: Literal["fixed", "flexible"] = "fixed"
     topic: str = Field("", max_length=100)
     hook: Literal["general", "auto", "humor"] = "general"
 
@@ -176,40 +177,75 @@ def candidates(source, query):
     if left >= right:
         raise HTTPException(422, "Rentang pencarian berada di luar video atau terbalik.")
     target = query.seconds
+    fixed = query.duration_mode == "fixed"
     terms = set(highlights.WORD.findall(query.topic.casefold()))
     terms = terms - {"cari", "momen", "yang", "bagian", "tentang", "dan", "atau", "tolong", "klip"} or terms
     cuts = sorted(c for c in source["chapters"] if left < c < right) + [right]
+    if fixed and not any(round(b * 1000) - round(a * 1000) >= target * 1000
+                         for a, b in zip([left] + cuts, cuts)):
+        raise HTTPException(422, f"Rentang atau bab yang tersedia kurang dari {target} detik. "
+                                 "Perluas rentang, kurangi durasi, atau pilih durasi fleksibel.")
     groups = highlights._groups(source["segments"], source["duration"])
     if humor_mode(query):
         extra = terms - humor_hooks.TOPICS
         targets = [INTENTS.get(term, {term}) for term in extra]
         windows = humor_hooks.windows(groups, cuts, left, right, target, targets,
                                       require_topic=bool(extra and extra == terms))
+        if fixed:
+            windows = fixed_humor(windows, left, cuts, target)
     else:
         targets = [INTENTS.get(term, {term}) for term in terms]
-        windows = general_windows(groups, cuts, left, right, target, targets)
-    return select_clips(groups, windows)
+        windows = general_windows(groups, cuts, left, right, target, targets, fixed)
+    return select_clips(groups, windows, target if fixed else None)
 
 
-def general_windows(groups, cuts, left, right, target, targets):
+def fixed_humor(windows, left, cuts, target):
+    """Keep the setup at the start unless the end of the chapter forces an earlier start."""
+    boundaries = [round(t * 1000) for t in [left] + cuts]
+    span = target * 1000
+    for weight, a, b, potential, matches, hook in windows:
+        chapter = bisect_right(boundaries, a)
+        start = min(a, boundaries[chapter] - span)
+        if start < boundaries[chapter - 1] or b > start + span:
+            continue
+        yield weight, start, start + span, potential, matches, dict(hook, setup_at=a / 1000)
+
+
+def general_windows(groups, cuts, left, right, target, targets, fixed):
     windows = []
+    previous_start = None
+    ends = [g["end"] for g in groups]
     for i, first in enumerate(groups):
         start = first["start"] / 1000
-        if start < left or start >= right:
+        if start >= right or first["end"] <= left * 1000 or (not fixed and start < left):
             continue
-        limit = min(cuts[bisect_right(cuts, start)], start + min(target * 1.25, 60))
+        chapter = bisect_right(cuts, start)
+        limit = min(cuts[chapter], start + min(target * 1.25, 60))
+        if fixed:
+            lower = cuts[chapter-1] if chapter else left
+            start = max(start, lower)
+            start = min(round(start * 1000), round(cuts[chapter] * 1000) - target * 1000) / 1000
+            if start < lower or start == previous_start:
+                continue
+            previous_start = start
+            limit = round(start + target, 3)
+            i = bisect_right(ends, round(start * 1000))
         end, speech, lines, characters = start, 0, [], 0
         # Bound pathological subtitle density and keep individual sentences intact.
-        for group in groups[i:i+100]:
-            if group["start"] / 1000 - end > 4.5 or group["end"] / 1000 > limit:
+        for j, group in enumerate(groups[i:i+100], i):
+            if group["start"] / 1000 - end > 4.5 or group["start"] / 1000 >= limit:
                 break
-            end = group["end"] / 1000
-            speech += (group["end"] - group["start"]) / 1000
+            if not fixed and group["end"] / 1000 > limit:
+                break
+            end = min(group["end"] / 1000, limit)
+            speech += end - max(start, group["start"] / 1000)
             characters += sum(map(len, group["lines"]))
             if characters > 3000:
                 break
             lines.extend(group["lines"])
-            length = end - start
+            length = target if fixed else end - start
+            if fixed and j + 1 < len(groups) and groups[j+1]["start"] < round(limit * 1000):
+                continue
             if length < target * .7 or speech < length * .5:
                 continue
             text = " ".join(lines)
@@ -225,17 +261,17 @@ def general_windows(groups, cuts, left, right, target, targets):
             weight = potential["score"] + 40 * len(matches) / max(1, len(targets))
             if i == 0 or groups[i-1]["lines"][-1].endswith((".", "?", "!")):
                 weight += 8
-            windows.append((weight, first["start"], group["end"], potential,
+            windows.append((weight, round(start * 1000), round(limit * 1000) if fixed else group["end"], potential,
                             sorted(w for match in matches for w in seen & match), None))
     return windows
 
 
-def select_clips(groups, windows):
+def select_clips(groups, windows, fixed_seconds):
     picked, fingerprints = [], []
     for _, a, b, potential, matches, hook in sorted(windows, key=lambda row: -row[0]):
         if any(a < round(c["end"]*1000) and b > round(c["start"]*1000) for c in picked):
             continue
-        text = " ".join(line for g in groups if a <= g["start"] and g["end"] <= b for line in g["lines"])
+        text = " ".join(line for g in groups if a < g["end"] and g["start"] < b for line in g["lines"])
         words = highlights.WORD.findall(text.casefold())
         triples = set(zip(words, words[1:], words[2:]))
         if any(len(triples & other) >= .75 * min(len(triples), len(other)) for other in fingerprints):
@@ -247,6 +283,8 @@ def select_clips(groups, windows):
                            reasons=reasons, reviewed=False, text=text))
         if hook:
             picked[-1]["hook"] = hook
+        if fixed_seconds:
+            picked[-1]["fixed_seconds"] = fixed_seconds
         if len(picked) == MAX_RESULTS:
             break
     return picked
