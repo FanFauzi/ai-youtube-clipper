@@ -43,7 +43,9 @@ Format MP4, MOV, MKV, WEBM, dan M4V. Batas ukuran 500 MB dan durasi maksimal 2 j
 
 Di **Buat proyek baru**, tempel satu tautan YouTube publik atau tautan HTTPS langsung ke file video. Kosongkan nama proyek untuk memakai judul video, lalu pilih **Impor video**. Anda juga bisa memilih **Impor dari tautan** pada proyek kosong. Pantau kemajuan atau batalkan di antrean. Jika gagal, pilih **Coba lagi / edit tautan**. Lihat [format tautan, pengaturan dan API](backend/VIDEO_LINKS.md).
 
-Untuk YouTube, pilihan awal **Cari momen cepat** membaca takarir sebelum mengunduh video. Pilih 15, 30 atau 60 detik. Durasi tepat menjadi bawaan. Pilih **Fleksibel mengikuti dialog** bila potongan boleh mengikuti batas percakapan. Masukkan rentang atau kata kunci bila perlu, lalu klik **Cari momen**. Tinjau maksimal 20 kandidat dan pilih hingga 10 untuk dirender. Gunakan **Impor biasa · Whisper** untuk alur impor dan transkripsi lokal di atas. Lihat [cara memilih mode, pengujian waktu, dan batasan](backend/QUICK_CLIPS.md).
+Untuk YouTube, pilihan awal **Cari momen cepat** membaca takarir sebelum mengunduh video. Pilih 15, 30 atau 60 detik. Durasi tepat menjadi bawaan. Pilih **Fleksibel mengikuti dialog** bila potongan boleh mengikuti batas percakapan. Masukkan rentang atau kata kunci bila perlu, lalu klik **Cari momen**. Tinjau maksimal 30 kandidat dan pilih hingga 10 untuk dirender. Gunakan **Impor biasa · Whisper** untuk alur impor dan transkripsi lokal di atas. Lihat [cara memilih mode, pengujian waktu, dan batasan](backend/QUICK_CLIPS.md).
+
+Untuk mencoba urutan baru, pilih **Humor · konteks dan punchline** dan centang **Utamakan batas dialog dan variasi topik**. Tinjau pembuka dan peringatan akhir klip. Jika ada salinan lokal, klik **Putar 5 detik**. Tandai **Cocok** atau **Kurang cocok**, lalu aktifkan **Dahulukan klip yang saya nilai cocok** saat mencari ulang video tersebut.
 
 Untuk mengunggah file lokal, kosongkan kolom tautan, beri nama proyek, lalu pilih **Upload video**. Untuk menyimpan alamat tanpa mengunduh, centang **Simpan tautan sebagai referensi saja**.
 

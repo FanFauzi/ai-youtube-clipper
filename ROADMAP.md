@@ -1,8 +1,8 @@
 # Prioritas pengembangan Clipforge
 
-Disusun ulang 19 Desember 2026. Acuan implementasi `92aa743`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
+Diperbarui 19 Desember 2026. Acuan implementasi `4d7c995`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
 
-**Prioritas terdekat adalah memperbaiki lima kandidat teratas.** Mulai dari kualitas pembuka, konteks humor, punchline, dan variasi topik. Perluas pilihan hingga 30 ketika materi mendukung. Pertahankan durasi tepat 15, 30, atau 60 detik dan pilihan fleksibel mengikuti dialog.
+**Prioritas terdekat adalah menilai lima kandidat teratas pada episode baru.** Pencarian sudah mencapai 30 kandidat bila materi mendukung. Bandingkan kualitas pembuka, konteks humor, punchline dan variasi topik sebelum mengaktifkan urutan baru secara bawaan.
 
 ## Urutan pengembangan
 
@@ -10,7 +10,7 @@ Prioritas dan kompleksitas mengikuti usulan pengguna. Urutan dalam setiap kelomp
 
 | Urutan | Pengembangan | Prioritas | Kompleksitas | Kondisi saat ini dan sasaran berikutnya |
 |---|---|---|---|---|
-| 1 | AI Highlight Discovery · 20–30 kandidat | Tinggi | Sedang | [Cari momen cepat](backend/QUICK_CLIPS.md) menilai teks lokal hingga 20 kandidat. Tingkatkan relevansi, saring topik berulang, lalu uji batas 30. Tampilkan lebih sedikit bila momen layak terbatas. |
+| 1 | AI Highlight Discovery · 20–30 kandidat | Tinggi | Sedang | [Cari momen cepat](backend/QUICK_CLIPS.md) mendukung 30 kandidat, pratinjau dan penilaian lokal. Pemeringkatan baru tersedia untuk uji. Validasi editorial masih terbuka. |
 | 2 | Subtitle dinamis dan template | Tinggi | Sedang | Gaya Bersih, Pop kapital, Sorot kata dan garis progres sudah ada. Tambahkan pilihan font, warna, posisi, batas baris serta preset podcast, gaming dan edukasi yang bisa disimpan. |
 | 3 | Batch generation hingga 10 klip | Tinggi | Sedang | Jalur cepat sudah menerima 10 pilihan. [Klip otomatis](backend/AUTO_CLIPS.md) masih maksimal 5. Perluas jalur otomatis hingga 10 dan terapkan preset per kelompok dengan opsi per klip. |
 | 4 | Render 1080p dan smart reframing | Tinggi | Sedang | [Render vertikal](backend/VERTICAL_RENDER.md) sudah mendukung 720 × 1280 dan pelacakan posisi. Tambahkan 1080 × 1920 opsional, perpindahan fokus yang stabil dan koreksi manual. |
@@ -26,12 +26,14 @@ Prioritas dan kompleksitas mengikuti usulan pengguna. Urutan dalam setiap kelomp
 
 ### 1. Seleksi kandidat dan kualitas humor
 
+**Status 19 Desember.** Pembanding awal `92bdb18` telah dicatat. Versi `4d7c995` menyediakan pemilihan awal humor, penalti pergantian topik, variasi lima teratas, penilaian lokal yang bisa dihapus dan pratinjau lima detik. [Hasil per sumber](backend/QUICK_CLIPS.md#uji-pemeringkatan-19-desember-2026) menunjukkan bahwa pengaturan durasi tepat masih bisa memotong takarir. Opsi `refine_hooks` tetap nonaktif secara bawaan. Penilaian lintas episode, preferensi otomatis dan konfirmasi lewat audio belum diterapkan.
+
 **Masalah.** Penanda tawa memberi petunjuk lokasi lelucon. Tawa bisa berasal dari penonton atau muncul setelah konteks hilang. Memaksa durasi tepat juga dapat memasukkan topik baru. Pengukuran terdahulu hanya memeriksa batas takarir.
 
 1. Bekukan hasil saat ini untuk pembanding. Ambil beberapa rekaman baru berizin dari pembicara berbeda, termasuk dialog cepat, humor tanpa tanda tawa, tawa latar dan pergantian topik. Pisahkan data pengembangan dan data uji.
 2. Bandingkan fokus Umum dan Humor memakai sumber, rentang dan target yang sama. Bandingkan mode Tepat dan Fleksibel secara terpisah. Untuk setiap pilihan, simpan ID sampel anonim, waktu, pengaturan dan alasan skor. Simpan materi privat di luar Git.
 3. Acak urutan peninjauan. Nilai apakah lima detik pertama menarik, konteks dapat dimengerti, punchline terbayar, akhir tidak menggantung dan kandidat tidak mengulang topik. Laporkan berapa dari lima pertama yang layak serta jumlah kandidat tersedia jika kurang dari lima. Jangan mengisi kekurangan dengan duplikat.
-4. Mulai dengan perubahan ringan pada `backend/humor_hooks.py` dan `backend/quick_clips.py`. Untuk durasi tetap, pertimbangkan beberapa posisi awal di dalam bab yang mempertahankan lelucon utuh. Kurangi nilai jika topik berubah setelah tawa. Hindari pemindaian ulang seluruh media.
+4. Periksa kasus saat beberapa posisi awal dalam bab tetap memotong kalimat. Bandingkan dengan mode fleksibel dan catat selisih durasi. Hindari pemindaian ulang seluruh media.
 5. Terima perbaikan bila penilaian pada rekaman terpisah membaik, pilihan durasi tetap valid, dan biaya CPU serta memori masih sebanding. Jika bukti campuran, tampilkan per kasus dan pertahankan perilaku yang sudah diuji.
 
 **Uji regresi** berada di `test_humor_hooks.py`, `test_quick_clips.py`, `test_highlights.py`, `test_subtitles.py` dan `test_vertical.py` di bawah `backend/tests/`. Periksa durasi nyata 15, 30 dan 60 detik, ujung bab, sumber lebih pendek, SRT parsial, takarir bertumpuk, perubahan fokus dengan cache dan render ulang pilihan lama.

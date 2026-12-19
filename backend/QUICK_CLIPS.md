@@ -34,9 +34,19 @@ Pilih **Humor · konteks dan punchline** untuk mencari lelucon. Pilihan **Otomat
 
 - Untuk humor tentang subjek tertentu, pilih **Humor** dan isi subjeknya saja, misalnya `kantor`. Setidaknya satu kata kunci harus cocok. Jika kata `lucu` juga disertakan, kata lain hanya menambah skor.
 - Pencarian menelusuri dialog sebelum tanda tawa atau perubahan arah cerita. Pembuka pendek yang memberikan konteks, pertanyaan dan kata yang muncul kembali mendapat nilai tambahan. Tanpa tanda tawa, diperlukan pertanyaan diikuti perubahan arah yang jelas. Lelucon tanpa petunjuk tertulis bisa terlewat.
-- Bila durasi fleksibel dipilih, target menjadi batas maksimum dan durasi minimum 5 detik. Klip bisa selesai lebih awal agar percakapan selanjutnya tidak ikut terpotong. Hasil bisa kurang dari 20 dan pilihan awal bisa kurang dari jumlah yang diminta.
+- Bila durasi fleksibel dipilih, target menjadi batas maksimum dan durasi minimum 5 detik. Klip bisa selesai lebih awal agar percakapan selanjutnya tidak ikut terpotong. Pencarian menampilkan hingga 30 kandidat dan memilih maksimal 10 untuk render. Hasil bisa lebih sedikit jika momen yang memenuhi syarat terbatas.
 - Periksa kutipan pembuka dan bagian akhir di kartu, lalu dengarkan sumber melalui tautan waktu. Waktu reaksi mengikuti awal kelompok takarir. Penanda tawa dapat berasal dari penonton atau latar. Aplikasi tidak menambahkan ucapan, memindahkan punchline atau menjalankan model tambahan.
 - API menerima `hook` bernilai `auto`, `humor`, atau `general` pada permintaan pratinjau. Antarmuka memilih `auto`. Klien lama yang tidak mengirim nilai tetap memakai `general`. Perubahan fokus dapat memakai kembali takarir yang tersimpan di cache.
+
+## Meninjau lima kandidat teratas
+
+Centang **Utamakan batas dialog dan variasi topik** untuk menguji pemeringkatan alternatif. Parameter API `refine_hooks` bernilai `false` secara bawaan. Coba kedua urutan pada sumber dan pengaturan yang sama. Peringkat dapat berbeda dari skor teks karena mempertimbangkan kata kunci, batas potongan dan variasi.
+
+- Pada Humor dengan durasi tepat, aplikasi membandingkan awal pengantar dengan hingga enam awal takarir sebelumnya dalam lima detik. Pengantar dan reaksi harus utuh di bab dan rentang yang sama. Posisi di dekat akhir bab bisa memerlukan pengantar lebih panjang. Pergantian topik eksplisit setelah reaksi, akhir menggantung dan potongan di tengah takarir mengurangi prioritas. Mode fleksibel mempertahankan waktu lelucon.
+- Pada Umum, aplikasi menilai ujaran pembuka. Mode tepat juga mengurangi prioritas akhir yang memotong takarir. Kedua fokus menyaring interval bertumpuk dan frasa yang sangat mirip. Lima posisi pertama mengutamakan variasi bila sedikitnya tiga kata penting berulang dan nilai kandidat berdekatan. Kata kunci pencarian dikecualikan dari perbandingan topik.
+- Kartu menampilkan hingga 240 karakter dari takarir yang menyentuh lima detik pertama. Satu takarir bisa mencakup dialog yang lebih panjang. Periksa waktu pengantar, reaksi dan peringatan akhir. **Putar 5 detik** memakai satu pemutar lokal saat diklik jika tersedia salinan impor yang cocok. Tautan waktu tetap tersedia. API video lokal memeriksa proyek, ID video, nama, lokasi dan ukuran berkas serta mendukung permintaan rentang byte.
+- **Cocok** dan **Kurang cocok** mencatat hingga 100 penilaian terakhir di peramban. Hanya ID video, batas milidetik dan kode pilihan atau alasan yang disimpan. Klik kembali pilihan aktif untuk membatalkannya atau pilih **Hapus semua penilaian**. Bila penyimpanan diblokir, perubahan hanya bertahan sementara.
+- **Dahulukan klip yang saya nilai cocok** mengurutkan hasil pada pencarian berikutnya untuk video dan rentang klip yang persis sama. Klip cocok muncul pertama, disusul yang belum dinilai lalu yang kurang cocok. Pilihan otomatis mengikuti urutan tersebut. Penilaian tidak dikirim ke server, tidak mengubah skor dan belum digunakan untuk mempelajari preferensi lintas video.
 
 ## Batasan dan perilaku
 
@@ -47,6 +57,27 @@ Pilih **Humor · konteks dan punchline** untuk mencari lelucon. Pilihan **Otomat
 - Kandidat dijaga di dalam bab bila tersedia. Pada fokus Umum dengan durasi fleksibel, durasi mengikuti batas takarir, sekitar 70–125% target dengan maksimum 60 detik. Kandidat yang bertumpuk atau sangat mirip disaring. Jika waktunya meleset, periksa subtitle atau pilih jalur Whisper.
 - Cache dalam memori mempertahankan hingga 12 sesi hasil pencarian selama 15 menit per sesi. Jika kedaluwarsa atau server dimulai ulang sebelum mengimpor, cari kembali. Sesudah konfirmasi, data yang diperlukan masuk ke antrean lokal agar proses bisa dilanjutkan setelah restart. Mode cepat melewati Whisper, pemindaian multimodal penuh, pemeringkatan model dan render ulang otomatis. Pemeriksaan kualitas MP4 tetap berjalan.
 - API lokal memakai `POST /api/v1/moments/preview` dengan `source_url`, `seconds`, `topic`, `start`, `end` dan `srt` opsional. Setelah meninjau hasil, gunakan `quick` berisi `ticket` dan `ids` pada pembuatan proyek dengan `import_video=true` atau endpoint impor proyek kosong. Tiket harus cocok dengan URL dan kandidat dari server.
+
+## Uji pemeringkatan 19 Desember 2026
+
+Pembanding awal memakai `92bdb18` dengan batas 20. Tabel membandingkan `refine_hooks=false` dan `true` pada versi baru dengan batas 30 untuk keduanya. Lima posisi pertama pembanding awal pada mode tepat memotong takarir sama seringnya dengan opsi nonaktif. Kolom potongan menghitung akhir yang jatuh di dalam blok takarir, termasuk bila selisihnya hanya beberapa milidetik. Satu blok dapat memuat beberapa kalimat.
+
+| Sampel dan fokus | Kandidat biasa → uji | Akhir memotong takarir dari 5 | CPU rata-rata (ms) | Waktu median (ms) |
+|---|---:|---:|---:|---:|
+| Podcast 60 detik, Humor | 7 → 7 | 5 → 5 | 40,6 → 43,8 | 40,8 → 43,0 |
+| Podcast 60 detik, Umum | 21 → 20 | 5 → 5 | 103,1 → 150,0 | 102,2 → 134,9 |
+| A 30 detik, Humor | 0 → 0 | Tidak ada | 43,8 → 43,8 | 41,2 → 41,1 |
+| A 30 detik, Umum | 30 → 30 | 5 → 3 | 118,8 → 143,8 | 117,8 → 146,9 |
+| B 30 detik, Humor | 25 → 25 | 4 → 4 | 100,0 → 103,1 | 97,3 → 103,3 |
+| B 30 detik, Umum | 30 → 30 | 5 → 4 | 331,2 → 415,6 | 337,3 → 406,2 |
+| C 30 detik, Humor | 14 → 14 | 5 → 4 | 100,0 → 103,1 | 100,2 → 103,7 |
+| C 30 detik, Umum | 30 → 30 | 5 → 5 | 240,6 → 287,5 | 239,5 → 291,3 |
+
+Uji lokal memanggil `quick_clips.candidates` setelah satu pemanasan, lalu lima kali per kombinasi dengan `time.process_time_ns` dan `time.perf_counter_ns`. Rentang 0–3.060 detik dibatasi akhir takarir, tanpa bab. SRT podcast memakai kata kunci `lucu, tips hidup, informasi kesehatan` dengan Otomatis atau Umum. A, B dan C memakai 793, 1.950 dan 2.526 baris transkrip lokal tanpa kata kunci. Biaya tidak mencakup jaringan, pembacaan berkas atau render.
+
+Pada pengukuran terpisah, puncak alokasi Python terbesar yang terpantau melalui `tracemalloc` adalah 2,91 MiB untuk opsi nonaktif dan 2,84 MiB untuk opsi aktif. Pengukuran ini hanya mencakup alokasi selama pencarian. Penggunaan RAM keseluruhan aplikasi tidak diukur.
+
+Pada podcast, mode fleksibel mempertahankan 7 kandidat humor dan tidak memotong takarir pada lima teratas. Pada mode tepat, akhir yang berjarak maksimal 250 ms dari batas takarir turun dari 3 menjadi 2 pada lima kandidat humor podcast. Hasilnya beragam. Uji ini belum mengukur kelucuan, retensi atau kualitas berdasarkan pilihan penonton. Urutan alternatif tetap opsional sampai ada peninjauan manusia pada episode baru.
 
 ## Uji lokal 18 Desember 2026
 

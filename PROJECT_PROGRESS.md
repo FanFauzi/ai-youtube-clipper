@@ -10,8 +10,8 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
 | Versi kode acuan | [`92aa743`](https://github.com/FanFauzi/ai-youtube-clipper/commit/92aa743472ce6be9ca4bebf31c28d2285c2137be), 82 commit dalam riwayat sebelum dokumentasi ini. Saat diperiksa, `main` berada di `6a04e78`, tertinggal 79 commit. |
-| Perubahan terakhir pada aplikasi | Cari momen cepat menggunakan durasi tepat 15, 30, atau 60 detik secara bawaan. Jalankan pencarian baru untuk mendapat rentang baru. Hasil lama mempertahankan waktu tersimpan. |
-| Pekerjaan berikut yang disarankan | Nilai lima kandidat teratas pada rekaman baru, termasuk konteks, punchline dan akhir klip. Targetkan hingga 30 kandidat bila materi mendukung. Lanjutkan dengan template subtitle, perluasan batch otomatis hingga 10 klip dan opsi 1080p. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
+| Perubahan terakhir pada aplikasi | [`4d7c995`](https://github.com/FanFauzi/ai-youtube-clipper/commit/4d7c995) menambahkan hingga 30 kandidat, uji pemeringkatan, pratinjau pembuka dan penilaian lokal. Durasi tepat 15, 30 atau 60 detik tetap menjadi bawaan. Hasil lama mempertahankan waktu tersimpan. |
+| Pekerjaan berikut yang disarankan | Bandingkan lima kandidat teratas secara acak pada episode baru, termasuk konteks, punchline dan akhir klip. Pertahankan urutan alternatif sebagai opsi sampai ada penilaian manusia. Lanjutkan dengan template subtitle, perluasan batch otomatis hingga 10 klip dan opsi 1080p. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
 Nama cabang dan angka di atas adalah catatan pada tanggal tersebut. Periksa Git untuk perubahan sesudahnya. Dokumen ini merangkum kode dan keputusan yang dapat ditelusuri. Riwayat percakapan akun lama, media dan kredensial pribadi tidak diperlukan untuk membaca panduan.
@@ -121,7 +121,7 @@ Berkas Python pada tabel berada di `backend/` dan komponen JSX di `frontend/src/
 
 1. `POST /api/v1/moments/preview` menerima `source_url`, `seconds`, `start`, `end`, `topic`, `hook`, `duration_mode` dan `srt` opsional. Waktu API dalam detik. SRT UTF-8 hingga 1 MB memakai garis waktu sumber dan bisa dicari tanpa jaringan. Catatan dalam kurung berdurasi nol dilewati. Rentang pencarian berhenti pada akhir takarir terakhir.
 2. Antarmuka memakai `hook=auto`. Kata seperti “lucu” mengaktifkan fokus humor. API tanpa `hook` memakai `general`. Humor mencari reaksi lalu menelusuri pengantar. Kata kunci khusus dapat membatasi topik. Target tepat mempertahankan durasi walau dialog berlanjut. Fleksibel mempertahankan batas percakapan bila memungkinkan.
-3. Hasil berisi tiket sementara dan hingga 20 kandidat. Cache berada di memori, maksimum 12 sesi selama 15 menit. Bila server dimulai ulang atau tiket kedaluwarsa, cari kembali. Pratinjau belum membuat proyek. ID klip berasal dari batas awal dan akhir dalam milidetik.
+3. Hasil berisi tiket sementara dan hingga 30 kandidat. Cache berada di memori, maksimum 12 sesi selama 15 menit. Bila server dimulai ulang atau tiket kedaluwarsa, cari kembali. Pratinjau belum membuat proyek. ID klip berasal dari batas awal dan akhir dalam milidetik.
 4. `POST /api/v1/projects` dengan `import_video=true` atau `POST /api/v1/projects/{id}/import` untuk proyek kosong mengirim pilihan `quick` berisi tiket, ID dan opsi. Jangan gabungkan `quick` dengan `automatic`. Server memeriksa sumber dan pilihan, menyimpan rencana dalam antrean lalu menjadwalkan hingga 10 render. Pencarian rentang belum membatasi byte unduhan baru.
 5. `GET /api/v1/queue` menampilkan status. Tinjau MP4, audio, SRT dan laporan kualitas. Pada klip cepat, waktu tersimpan di `moment_analysis` dan pilihan mengacu pada revisi media. Mengulang render pilihan lama tetap mempertahankan rentangnya. Untuk mengubah durasi, ulangi pencarian.
 
@@ -145,6 +145,7 @@ Commit di bawah adalah penanda perubahan terpilih. Gunakan `git show --stat <has
 | 17 | `af50e2f`, `0b06deb`, `61e25cf`, `6d8a5ef` | Izin Facebook bertahap, penautan Halaman serta penampilan status akses setelah memuat ulang. |
 | 18 | `f51482c`, `9038feb`, `df9b03c` | Pencarian takarir, penggunaan ulang video, penanganan catatan SRT nol detik dan pemeringkatan humor. |
 | 19 | `92aa743` | Perbaikan durasi tepat pada jalur cepat. Pilihan fleksibel tetap tersedia. |
+| 19 | `4d7c995` | [AI Highlight Discovery](backend/QUICK_CLIPS.md#meninjau-lima-kandidat-teratas) menambah opsi `refine_hooks`, kutipan dan pemutar lokal lima detik serta penilaian di peramban. Penilaian hanya berpengaruh bila diminta pada pencarian berikutnya untuk video dan batas klip yang sama. |
 
 ## Transkripsi dan eksperimen
 
@@ -197,12 +198,14 @@ Buka [Media sosial](http://localhost:5173/#social) melalui `localhost` dan gunak
 
 **Dijalankan ulang saat serah terima, 19 Desember 2026.** Git Bash mengenali lingkungan Python 3.12.10. `pip check` lulus, 302 tes backend lulus dalam 61,956 detik dengan basis data pengujian di memori, ESLint lulus dan Vite berhasil membangun frontend. Layanan lokal merespons `/health` dengan status `ok` dan halaman Vite mengembalikan HTTP 200. Hasil ini memakai lingkungan yang sudah terpasang. Instalasi ulang dari nol, pemulihan ke komputer baru, dan publikasi nyata belum diuji dalam tahap dokumentasi ini.
 
+**Uji Discovery pada 19 Desember 2026.** Sebanyak 305 tes backend dan 2 tes penilaian frontend lulus. ESLint dan build Vite lulus. Chrome memeriksa SRT podcast, urutan berdasarkan penilaian, penghapusan, tampilan 390 piksel, 30 kandidat, batas 10 pilihan dan pemutaran lokal. Sumber sintetis 25 fps dengan awal klip 123 ms menghasilkan MP4 720 × 1280 dengan video, audio dan batas SRT sesuai 15, 30 dan 60 detik. [Pengukuran terpisah](backend/QUICK_CLIPS.md#uji-pemeringkatan-19-desember-2026) menunjukkan manfaat yang bervariasi.
+
 Dari akar repositori pada Git Bash, jalankan pemeriksaan berikut. Setiap baris memakai subshell independen.
 
 ```bash
 (cd backend && source .venv312/Scripts/activate && python -m pip check)
 (cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python -m unittest discover -s tests)
-(cd frontend && npm run lint && npm run build)
+(cd frontend && node --test tests/momentRatings.test.mjs && npm run lint && npm run build)
 git diff --check
 ```
 
