@@ -7,7 +7,7 @@ import SocialPage from './SocialPage'
 import { AutoSettings, ClipResults } from './AutoClips'
 import VideoLink from './VideoLink'
 import QuickMoments from './QuickMoments'
-import { linkSettings, linkError, normalizeLink, isYouTube } from './videoLinkUtils'
+import { automaticSettings, linkSettings, linkError, normalizeLink, isYouTube } from './videoLinkUtils'
 import './App.css'
 
 const API = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
@@ -192,6 +192,7 @@ function App() {
         !window.confirm('Ganti video dan hapus progres transkripsi yang tersimpan?')) return
     const formData = new FormData()
     formData.append('file', file)
+    if (automation.enabled && automation.captions) formData.append('captions', JSON.stringify(automation.captions))
     setUploadingId(id)
     setError('')
     try {
@@ -215,9 +216,7 @@ function App() {
         !window.confirm('Gunakan transkrip aktif untuk memilih klip baru? Pilihan highlight akan diperbarui jika ada kandidat. MP4 lama tetap tersedia di riwayat.')) return
     setTranscribingId(project.id)
     try {
-      await axios.post(`${API}/api/v1/projects/${project.id}/auto-clips`, {
-        count: automation.count, layout: automation.layout, refine: automation.refine,
-      })
+      await axios.post(`${API}/api/v1/projects/${project.id}/auto-clips`, automaticSettings(automation))
       await loadProjects()
     } catch (err) {
       const detail = err.response?.data?.detail

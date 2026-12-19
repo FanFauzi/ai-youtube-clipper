@@ -19,6 +19,7 @@ class Settings(BaseModel):
     count: int = Field(default=3, ge=1, le=highlights.MAX_CLIPS, strict=True)
     layout: Literal["portrait", "gaming"] = "portrait"
     refine: bool = Field(default=True, strict=True)
+    captions: subtitles.Options | None = None
 
 
 def pending_settings(db, project_id):
@@ -78,7 +79,7 @@ def select_clips(factory, item_id):
         if clips:
             db.merge(HighlightSelection(project_id=project.id, revision=revision,
                                         clip_ids=[clip["id"] for clip in clips]))
-        settings = vertical.Settings(layout=config.layout, auto=True, full_game=True, burn=True)
+        settings = vertical.Settings(layout=config.layout, **(config.captions.model_dump() if config.captions else {}))
         for rank, clip in enumerate(clips, 1):
             options = dict(clip_id=clip["id"], revision=revision, settings=settings.model_dump(),
                            refine=config.refine, extension=extensions.get(clip["id"]),

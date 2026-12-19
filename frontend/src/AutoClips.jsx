@@ -3,6 +3,8 @@ import MomentEvidence, { Channels } from './MomentEvidence'
 import ClipQuality from './ClipQuality'
 import PrepareUpload from './PrepareUpload'
 import Refinement from './Refinement'
+import SubtitleOptions from './SubtitleOptions'
+import { defaults } from './subtitleTemplates'
 import './AutoClips.css'
 
 const cameraNames = {
@@ -19,6 +21,7 @@ export function AutoSettings({ config, onChange }) {
   function update(values) {
     onChange({ ...config, ...values })
   }
+  const captions = config.captions ?? defaults
   return <section className="auto-settings" aria-label="Pengaturan klip otomatis">
     <div>
       <h2>Klip otomatis</h2>
@@ -44,6 +47,10 @@ export function AutoSettings({ config, onChange }) {
         <option value="gaming">Gaming</option>
       </select>
     </label>
+    <details className="auto-subtitles">
+      <summary>Subtitle untuk klip otomatis</summary>
+      <SubtitleOptions settings={captions} change={fields => update({ captions: { ...captions, ...fields } })} />
+    </details>
   </section>
 }
 

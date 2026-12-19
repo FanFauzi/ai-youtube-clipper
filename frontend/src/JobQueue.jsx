@@ -5,6 +5,7 @@ import ClipQuality from './ClipQuality'
 import PrepareUpload from './PrepareUpload'
 import Refinement from './Refinement'
 import { ImportProgress } from './VideoLink'
+import { automaticSettings } from './videoLinkUtils'
 
 const titles = { import: 'Impor video', transcribe: 'Transkripsi', render: 'Render MP4', focus: 'Fokus streamer', select: 'Seleksi dan skor highlight' }
 const states = { running: 'Berjalan', waiting: 'Menunggu', failed: 'Gagal', done: 'Selesai', paused: 'Dijeda', cancelled: 'Dibatalkan', cancelling: 'Membatalkan…' }
@@ -54,9 +55,7 @@ export default function JobQueue({ url, data, reload, videos, automation }) {
         try {
           const project = `${url.replace(/queue$/, 'projects')}/${video.id}`
           if (automation.enabled) {
-            await axios.post(`${project}/auto-clips`, {
-              count: automation.count, layout: automation.layout, refine: automation.refine,
-            })
+            await axios.post(`${project}/auto-clips`, automaticSettings(automation))
           } else {
             await axios.post(`${project}/transcribe`)
           }

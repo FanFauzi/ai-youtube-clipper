@@ -1,8 +1,9 @@
 import unittest
 from types import SimpleNamespace
 
+from pydantic import ValidationError
 from streamer_focus import RATE, restore_words
-from subtitles import Cue, cues, render
+from subtitles import Appearance, Cue, cues, render, styled
 
 
 def caption(a, b, text, **values):
@@ -10,6 +11,54 @@ def caption(a, b, text, **values):
 
 
 class SubtitleTests(unittest.TestCase):
+    def test_appearance_is_bounded_and_never_injects_ass(self):
+        for field, value in (("font", "Arial,0"), ("color", "#000000\nStyle:"),
+                             ("highlight", "red"), ("position", 98), ("size", 99),
+                             ("lines", 0), ("lines", True), ("filter", "raw")):
+            with self.subTest(field=field), self.assertRaises(ValidationError):
+                Appearance(**{field: value})
+        item = Cue(1250, 3050, r"Halo {\pos(0,0)} teman")
+        look = Appearance(font="Verdana", color="#112233", highlight="#66aaff", position=50)
+        for style in ("clean", "pop", "karaoke"):
+            text = styled([item], style, 1000, look)
+            self.assertIn(r"\pos(360,640)", text)
+            self.assertIn("Verdana,44", text)
+            self.assertIn("&H00332211", text)
+            self.assertIn("0:00:00.25,0:00:02.05", text)
+            self.assertNotIn(r"\pos(0,0)", text)
+            self.assertEqual(r"\k" in text, style == "karaoke")
+            self.assertEqual(r"\t(" in text, style == "pop")
+            if style == "karaoke":
+                self.assertIn("&H00FFAA66,&H00332211", text)
+
+    def test_display_reflows_without_changing_sidecars_or_word_times(self):
+        text = "Waktu pertama kali mencoba permainan ini semua teman ikut tertawa"
+        words = [dict(start=10+i*.25, end=10+(i+1)*.25, word=w) for i, w in enumerate(text.split())]
+        rows = [caption(10, 13, text, words=words)]
+        clip = dict(start=10, end=13)
+        original = cues(rows, clip)
+        for limit in (1, 2, 3):
+            look = Appearance(size=64, lines=limit)
+            shown = cues(rows, clip, look, True)
+            self.assertEqual(" ".join(" ".join(c.text.split()) for c in shown), text)
+            self.assertEqual((shown[0].start, shown[-1].end), (10000, 12500))
+            self.assertTrue(all(c.end % 250 == 0 for c in shown))
+            ass = styled(shown, "pop", 10000, look)
+            self.assertTrue(all(line.count(r"\N") < limit for line in ass.splitlines()))
+        self.assertEqual(original, cues(rows, clip))
+        for extension in ("vtt", "srt"):
+            self.assertNotIn(r"\pos", render(original, extension))
+
+    def test_overlapping_speakers_share_the_same_interval(self):
+        rows = [caption(1, 3, "Kamu siap?"), caption(2, 4, "Aku siap!")]
+        look = Appearance(lines=1, size=50)
+        output = styled(cues(rows, dict(start=0, end=4), look), "clean", 0, look)
+        self.assertIn("Kamu siap? Aku siap!", output)
+        self.assertIn("0:00:02.00,0:00:03.00", output)
+        look = Appearance(lines=2)
+        output = styled(cues(rows, dict(start=0, end=4), look), "clean", 0, look)
+        self.assertIn(r"Kamu siap?\NAku siap!", output)
+
     def test_clip_edges_empty_captions_and_gaps(self):
         rows = [caption(5, 7, "Di luar"), caption(7, 8.125, "Halo!"),
                 caption(9, 10, "   "), caption(11.02, 13, "Kumaha?"),

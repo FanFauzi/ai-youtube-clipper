@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import ClipQuality from './ClipQuality'
 import PrepareUpload from './PrepareUpload'
-import { RenderOptions } from './QuickMoments'
+import SubtitleOptions from './SubtitleOptions'
+import { defaults } from './subtitleTemplates'
 
 const modes = {
   screen: 'Layar utuh dengan latar buram',
@@ -16,7 +17,7 @@ const modes = {
 
 const initial = {
   layout: 'portrait', auto: true, x: 0.5, y: 0.5, zoom: 1,
-  full_game: true, game_x: 0.5, burn: true, compact: false, style: 'clean', progress_bar: false,
+  full_game: true, game_x: 0.5, burn: true, compact: false, ...defaults,
 }
 
 function Slider({ name, value, onChange, min = 0, max = 1, step = 0.01, unit = '%' }) {
@@ -138,7 +139,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
             </>}
             <label><input type="checkbox" checked={settings.burn}
               onChange={e => change({ burn: e.target.checked })} />Tanam subtitle di video</label>
-            <RenderOptions settings={settings} change={change} />
+            <SubtitleOptions settings={settings} change={change} />
             <label><input type="checkbox" checked={settings.compact}
               onChange={e => change({ compact: e.target.checked })} />Utamakan MP4 lebih kecil (render lebih lama)</label>
             <Slider name="Waktu pratinjau" value={at} max={Math.floor((clip.end - clip.start - .1) * 10) / 10}

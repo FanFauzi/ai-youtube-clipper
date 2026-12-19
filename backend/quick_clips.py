@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
 import highlights
 import humor_hooks
+import subtitles
 import upload_prep
 import video_links
 from video_service import MAX_VIDEO_SECONDS
@@ -49,13 +50,11 @@ class Search(BaseModel):
     refine_hooks: bool = False
 
 
-class Choice(BaseModel):
+class Choice(subtitles.Options):
     model_config = ConfigDict(extra="forbid")
     ticket: str = Field(max_length=64)
     ids: list[str] = Field(min_length=1, max_length=MAX_RENDER)
     layout: Literal["portrait", "gaming", "split", "screen"] = "portrait"
-    style: Literal["clean", "pop", "karaoke"] = "clean"
-    progress_bar: bool = False
     max_resolution: Literal[480, 720] = 720
     reuse_project: str | None = Field(None, max_length=36)
 
@@ -421,7 +420,8 @@ def schedule(db, project, batch, plan, duration):
     _, revision = dialogue_review.snapshot(project, media_only=True)
     db.merge(MomentAnalysis(project_id=project.id, revision=revision, channels=[], clips=clips))
     db.merge(HighlightSelection(project_id=project.id, revision=revision, clip_ids=choice["ids"]))
-    settings = vertical.Settings(layout=choice["layout"], style=choice["style"], progress_bar=choice["progress_bar"])
+    settings = vertical.Settings(layout=choice["layout"], style=choice["style"],
+                                 progress_bar=choice["progress_bar"], subtitle=choice.get("subtitle"))
     selected = {c["id"]: c for c in clips}
     for rank, key in enumerate(choice["ids"], 1):
         clip = selected[key]

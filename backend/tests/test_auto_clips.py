@@ -53,6 +53,23 @@ class AutomaticClipTests(ProjectTestCase):
         rows = self.client.get(self.queue).raise_for_status().json()["jobs"]
         return sorted([r for r in rows if r["kind"] == kind], key=lambda r: r["id"])
 
+    def test_caption_template_reaches_all_renders_and_bad_form_is_rejected(self):
+        config = dict(style="karaoke", progress_bar=True, subtitle=dict(font="Georgia", position=60))
+        bad = self.client.post(self.base + "/video", params={"auto_clips_count": 2},
+                               files={"file": ("sample.mp4", b"file")},
+                               data={"captions": '{"subtitle":{"size":900}}'})
+        self.assertEqual(bad.status_code, 422)
+        main.save_upload.assert_not_called()
+        response = self.client.post(self.base + "/video", params={"auto_clips_count": 2},
+                                    files={"file": ("sample.mp4", b"file")},
+                                    data={"captions": json.dumps(config)})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.render.call_count, 2)
+        for call in self.render.call_args_list:
+            settings = call.args[4]
+            self.assertEqual((settings.style, settings.progress_bar), ("karaoke", True))
+            self.assertEqual((settings.subtitle.font, settings.subtitle.position), ("Georgia", 60))
+
     def test_upload_to_two_ranked_videos_and_matching_srt(self):
         result = self.upload(auto_clips_count=2, layout="gaming")
         self.assertEqual(result.status_code, 200, result.text)

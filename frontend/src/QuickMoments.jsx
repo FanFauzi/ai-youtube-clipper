@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { linkError, normalizeLink } from './videoLinkUtils'
 import { byRating, readRatings, reasons, updateRating } from './momentRatings'
+import SubtitleOptions from './SubtitleOptions'
+import { defaults } from './subtitleTemplates'
 import './QuickMoments.css'
 
 function timestamp(seconds) {
@@ -48,21 +50,6 @@ function Rating({ value, change }) {
   </>
 }
 
-export function RenderOptions({ settings, change }) {
-  return <div className="quick-render">
-    <label>Gaya subtitle
-      <select value={settings.style} onChange={e => change({ style: e.target.value })}>
-        <option value="clean">Bersih</option>
-        <option value="pop">Pop kapital</option>
-        <option value="karaoke">Sorot kata</option>
-      </select>
-    </label>
-    <label className="quick-check"><input type="checkbox" checked={settings.progress_bar}
-      onChange={e => change({ progress_bar: e.target.checked })} />Garis progres</label>
-    {settings.style === 'karaoke' && <small>Waktu sorotan kata diperkirakan dari durasi frasa.</small>}
-  </div>
-}
-
 export default function QuickMoments({ link, base, onImport, initialLayout, saving }) {
   const [data, setData] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -73,7 +60,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
   const [ratings, setRatings] = useState(readRatings)
   const [saved, setSaved] = useState(true)
   const [preferRated, setPreferRated] = useState(false)
-  const [settings, setSettings] = useState({ layout: initialLayout, style: 'clean', progress_bar: false, max_resolution: 720 })
+  const [settings, setSettings] = useState({ layout: initialLayout, ...defaults, max_resolution: 720 })
   const request = useRef(null)
   useEffect(() => () => request.current?.abort(), [])
   const change = fields => setSettings(old => ({ ...old, ...fields }))
@@ -237,7 +224,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
               <option value="split">Podcast dua sisi</option>
             </select>
           </label>
-          <RenderOptions settings={settings} change={change} />
+          <SubtitleOptions settings={settings} change={change} />
         </fieldset>
         {!reuse && settings.max_resolution === 480 && <p>Unduhan lebih kecil dapat mengurangi ketajaman wajah dan teks saat dipotong vertikal.</p>}
         {settings.layout === 'split' && <p>Cocok untuk dua orang dalam satu bingkai lebar. Sisi kiri di atas, sisi kanan di bawah.</p>}

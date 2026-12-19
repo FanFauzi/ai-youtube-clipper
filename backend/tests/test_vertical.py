@@ -105,6 +105,43 @@ class CameraTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
 class RenderTests(unittest.TestCase):
+    def test_template_colors_position_and_preview_match_export(self):
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "source.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                            "color=black:s=320x180:r=30:d=3", "-c:v", "libx264", str(source)], check=True)
+            clip = dict(start=.5, end=2.5)
+            segments = [dict(start=.5, end=2.5, text="Coba lihat!")]
+            for style, position, font in [("pop", 12, "Impact"), ("clean", 85, "Verdana"),
+                                          ("karaoke", 50, "Trebuchet MS")]:
+                with self.subTest(style=style):
+                    settings = video.Settings(auto=False, style=style, subtitle=dict(
+                        font=font, size=56, position=position, color="#00FF00", highlight="#FF0000"))
+                    args = (source, "rev", clip, segments, settings)
+                    _, jpeg = video.produce(*args, preview_at=.4)
+                    preview = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+                    output = Path(directory) / (style + ".mp4")
+                    video.produce(*args, destination=output)
+                    decoder = cv2.VideoCapture(str(output))
+                    try:
+                        decoder.set(cv2.CAP_PROP_POS_FRAMES, 12)
+                        ok, frame = decoder.read()
+                        self.assertTrue(ok)
+                        self.assertEqual(int(decoder.get(cv2.CAP_PROP_FRAME_COUNT)), 60)
+                    finally:
+                        decoder.release()
+                    centers = []
+                    for image in (preview, frame):
+                        green, red = image[:, :, 1], image[:, :, 2]
+                        y, x = np.where(green > 160)
+                        self.assertGreater(len(y), 80)
+                        self.assertEqual(np.count_nonzero(red > 160) > 80, style == "karaoke")
+                        self.assertGreater(x.min(), 35)
+                        self.assertLess(x.max(), 685)
+                        self.assertAlmostEqual(y.mean(), 12.8 * position, delta=20)
+                        centers.append(y.mean())
+                    self.assertAlmostEqual(*centers, delta=2)
+
     def test_moving_target_stays_in_view_with_no_audio(self):
         self.addCleanup(video.analyze.cache_clear)
         with TemporaryDirectory() as directory:

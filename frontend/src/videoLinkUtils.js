@@ -6,9 +6,12 @@ export function isYouTube(value) {
   }
 }
 
+export function automaticSettings({ count, layout, refine, captions }) {
+  return { count, layout, refine, captions }
+}
+
 export function linkSettings(automation) {
-  const { count, layout, refine } = automation
-  return automation.enabled ? { count, layout, refine } : null
+  return automation.enabled ? automaticSettings(automation) : null
 }
 
 export function normalizeLink(value) {

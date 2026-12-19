@@ -2,7 +2,26 @@
 
 from collections import defaultdict
 from html import escape
-from typing import NamedTuple
+from typing import Literal, NamedTuple
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class Appearance(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    font: Literal["Arial", "Verdana", "Georgia", "Trebuchet MS", "Impact"] = "Arial"
+    size: int = Field(44, ge=32, le=64)
+    color: str = Field("#FFFFFF", pattern=r"^#[0-9A-Fa-f]{6}$")
+    highlight: str = Field("#FFE83C", pattern=r"^#[0-9A-Fa-f]{6}$")
+    position: int = Field(76, ge=12, le=85)
+    lines: int = Field(2, ge=1, le=3)
+
+
+class Options(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    style: Literal["clean", "pop", "karaoke"] = "clean"
+    progress_bar: bool = False
+    subtitle: Appearance | None = None
 
 
 class Cue(NamedTuple):
@@ -71,7 +90,26 @@ def _wrap(text):
     return text[:middle] + "\n" + text[middle + 1:]
 
 
-def _phrases(words):
+def _width(word):
+    """Estimate glyph widths in em for the supported system fonts."""
+    return sum(.36 if c == " " else .38 if c in "iltI.,'!:|" else 1.1 if c in "WMwm" or ord(c) > 255
+               else .82 if c.isupper() else .67 for c in word)
+
+
+def _wrap_display(text, size):
+    rows, width = [], 0
+    for word in text.split():
+        length = _width(word) * size
+        if not rows or width + .36 * size + length > 610:
+            rows.append(word)
+            width = length
+        else:
+            rows[-1] += " " + word
+            width += .36 * size + length
+    return rows
+
+
+def _phrases(words, appearance=None, uppercase=False):
     """Choose breaks across the entire sentence to avoid stranding its last word."""
     n = len(words)
     cost = [float("inf")] * n + [0]
@@ -82,9 +120,15 @@ def _phrases(words):
             word = words[j]
             duration = word.end - words[i].start
             text = (text + " " + word.text).strip()
-            if j > i and (word.start - words[j - 1].end >= 500 or duration > 5500
-                          or max(map(len, _wrap(text).splitlines())) > 32):
-                break
+            if j > i:
+                if word.start - words[j - 1].end >= 500 or duration > 5500:
+                    break
+                if appearance:
+                    rows = _wrap_display(text.upper() if uppercase else text, appearance.size)
+                    if len(rows) > appearance.lines:
+                        break
+                elif max(map(len, _wrap(text).splitlines())) > 32:
+                    break
             # Aim for readable phrases around three seconds, with breaks at punctuation.
             score = cost[j + 1] + 1 + ((duration - 3200) / 2400) ** 2
             if i == j or duration < 900:
@@ -98,12 +142,12 @@ def _phrases(words):
     i = 0
     while i < n:
         j = following[i]
-        text = _wrap(" ".join(w.text for w in words[i:j]))
-        yield Cue(words[i].start, words[j - 1].end, text)
+        text = " ".join(w.text for w in words[i:j])
+        yield Cue(words[i].start, words[j - 1].end, text if appearance else _wrap(text))
         i = j
 
 
-def cues(segments, clip):
+def cues(segments, clip, appearance=None, uppercase=False):
     """Overlay simultaneous dialogue on a single timeline without filling real gaps."""
     left, right = _ms(clip["start"]), _ms(clip["end"])
     events = defaultdict(list)
@@ -112,7 +156,7 @@ def cues(segments, clip):
         text = " ".join(segment["text"].replace("\x00", "").split())
         if not text or start >= end or start >= right or end <= left:
             continue
-        for phrase in _phrases(_words(segment, start, end, text)):
+        for phrase in _phrases(_words(segment, start, end, text), appearance, uppercase):
             a, b = max(left, phrase.start), min(right, phrase.end)
             if a < b:
                 events[a].append((index, phrase.text))
@@ -133,20 +177,49 @@ def cues(segments, clip):
     return result
 
 
-def styled(items, style, offset_ms):
+def _ass_color(rgb):
+    return "&H00" + (rgb[5:7] + rgb[3:5] + rgb[1:3]).upper()
+
+
+def _display(text, appearance):
+    # Overlapping speakers, revised cues and single long tokens can exceed the
+    # normal phrase budget. Keep the interval and shrink instead of dropping text.
+    size = appearance.size
+    # Preserve a separate line for each simultaneous speaker when it fits.
+    rows = [line for turn in text.splitlines() for line in _wrap_display(turn, size)]
+    if len(rows) > appearance.lines:
+        rows = _wrap_display(text, size)
+    while len(rows) > appearance.lines and size > 16:
+        size -= 2
+        rows = _wrap_display(text, size)
+    if len(rows) > appearance.lines:
+        rows = rows[:appearance.lines-1] + [" ".join(rows[appearance.lines-1:])]
+    widest = max((_width(row) for row in rows), default=0) * size
+    scale = min(100, max(1, int(61000 / max(1, widest))))
+    return "\n".join(rows), size, scale
+
+
+def styled(items, style, offset_ms, appearance=None):
     """Burn-only ASS. Keep sidecars as ordinary text. Never interpolate raw override tags."""
     def clock(cs):
         minutes, seconds = divmod(cs // 100, 60)
         return f"{minutes // 60}:{minutes % 60:02}:{seconds:02}.{cs % 100:02}"
 
+    if appearance:
+        primary = _ass_color(appearance.highlight if style == "karaoke" else appearance.color)
+        secondary = _ass_color(appearance.color)
+        header = (f"Style: Main,{appearance.font},{appearance.size},{primary},{secondary},"
+                  "&H00111111,&H99000000,-1,0,0,0,100,100,0,0,1,3,1,5,45,45,0,1")
+    else:
+        header = ("Style: Main,Arial,42,&H003CE8FF,&H00FFFFFF,&H00111111,&H99000000,"
+                  "-1,0,0,0,100,100,0,0,1,3,2,2,45,45,250,1")
     lines = [
         "[Script Info]", "ScriptType: v4.00+", "PlayResX: 720", "PlayResY: 1280",
         "ScaledBorderAndShadow: yes", "[V4+ Styles]",
         "Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,"
         "Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,"
         "Alignment,MarginL,MarginR,MarginV,Encoding",
-        "Style: Main,Arial,42,&H003CE8FF,&H00FFFFFF,&H00111111,&H99000000,"
-        "-1,0,0,0,100,100,0,0,1,3,2,2,45,45,250,1",
+        header,
         "[Events]", "Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text",
     ]
     for cue in items:
@@ -154,8 +227,18 @@ def styled(items, style, offset_ms):
         end = max(start + 1, round((cue.end - offset_ms) / 10))
         text = cue.text.translate(str.maketrans({"\\": "＼", "{": "｛", "}": "｝"}))
         if style == "pop":
-            body = r"{\fscx85\fscy85\t(0,110,\fscx100\fscy100)}" + text.upper().replace("\n", r"\N")
-        else:
+            text = text.upper()
+        tags, scale = "", 100
+        if appearance:
+            text, size, scale = _display(text, appearance)
+            y = round(1280 * appearance.position / 100)
+            tags = rf"\q2\pos(360,{y})\fs{size}"
+        if style == "pop":
+            tags += rf"\fscx{round(.85 * scale)}\fscy85\t(0,110,\fscx{scale}\fscy100)"
+        elif scale < 100:
+            tags += rf"\fscx{scale}"
+        body = text.replace("\n", r"\N")
+        if style == "karaoke":
             # Cue times may be estimated. Allocate the exact cue duration by token length.
             total = sum(map(len, text.split())) or 1
             used = previous = 0
@@ -169,7 +252,8 @@ def styled(items, style, offset_ms):
                     previous = at
                 rows.append(" ".join(row))
             body = r"\N".join(rows)
-        lines.append(f"Dialogue: 0,{clock(start)},{clock(end)},Main,,0,0,0,,{body}")
+        prefix = "{" + tags + "}" if tags else ""
+        lines.append(f"Dialogue: 0,{clock(start)},{clock(end)},Main,,0,0,0,,{prefix}{body}")
     return "\n".join(lines) + "\n"
 
 

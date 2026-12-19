@@ -10,17 +10,15 @@ from tempfile import TemporaryDirectory
 from typing import Literal, NamedTuple
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
 import subtitles
 from worker_limits import threads
 
 
-class Settings(BaseModel):
+class Settings(subtitles.Options):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     layout: Literal["portrait", "gaming", "split", "screen"] = "portrait"
-    style: Literal["clean", "pop", "karaoke"] = "clean"
-    progress_bar: bool = False
     auto: bool = True
     x: float = Field(default=.5, ge=0, le=1)
     y: float = Field(default=.5, ge=0, le=1)
@@ -229,7 +227,7 @@ def _graph(settings, camera, offset, duration=None):
     if settings.progress_bar and duration:
         filters += (f"[base];color=c=0xd7f36a:s=720x8:r=30:d={duration + 1}[bar];"
                     f"[base][bar]overlay=x='-w+w*clip(t/{duration},0,1)':y=H-h:shortest=1")
-    if settings.burn and settings.style != "clean":
+    if settings.burn and (settings.style != "clean" or settings.subtitle):
         filters += ",ass=captions.ass"
     elif settings.burn:
         filters += (",subtitles=captions.srt:force_style='FontName=Arial,FontSize=10,Bold=1,"
@@ -248,17 +246,23 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, destin
         raise HTTPException(422, "Waktu pratinjau di luar highlight.")
     camera = camera_override or camera_for(path, revision, clip, settings)
     with TemporaryDirectory(prefix="clipforge-") as directory:
-        if settings.burn or on_export:
-            items = render_cues if render_cues is not None else subtitles.cues(segments, clip)
+        if on_export:
+            export_items = render_cues if render_cues is not None else subtitles.cues(segments, clip)
         if settings.burn:
+            if render_cues is not None:
+                items = render_cues
+            elif on_export and not settings.subtitle:
+                items = export_items
+            else:
+                items = subtitles.cues(segments, clip, settings.subtitle, settings.style == "pop")
             if not items:
                 raise HTTPException(409, "Tidak ada subtitle pada highlight ini.")
             origin = round(clip["start"] * 1000)
-            if settings.style == "clean":
+            if settings.style == "clean" and not settings.subtitle:
                 text = subtitles.render(items, "srt", offset_ms=origin)
                 Path(directory, "captions.srt").write_text(text, encoding="utf-8")
             else:
-                text = subtitles.styled(items, settings.style, origin)
+                text = subtitles.styled(items, settings.style, origin, settings.subtitle)
                 Path(directory, "captions.ass").write_text(text, encoding="utf-8")
         args = ["-ss", f"{clip['start'] + offset:.3f}", "-t", f"{duration - offset:.3f}",
                 "-i", path, "-filter_complex", _graph(settings, camera, offset, duration), "-map", "[out]"]
@@ -283,7 +287,7 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, destin
             _run(args, cwd=directory, timeout=420)
             result = Path(directory, "result.mp4")
             if on_export:
-                on_export(result, camera.kind, items)
+                on_export(result, camera.kind, export_items)
             output = result.read_bytes()
     if not output:
         raise HTTPException(422, "Tidak ada frame video pada posisi ini.")

@@ -9,10 +9,10 @@ from pathlib import Path
 from typing import Literal
 
 from dotenv import dotenv_values
-from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Query, UploadFile, status
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, Json
 from sqlalchemy import create_engine, delete, inspect, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -283,7 +283,7 @@ def create_project(payload: ProjectCreate, background_tasks: BackgroundTasks, db
     db.add(project)
     if payload.import_video:
         db.flush()
-        link_import.enqueue(db, project, url, payload.automatic.model_dump() if payload.automatic else None,
+        link_import.enqueue(db, project, url, payload.automatic.model_dump(exclude_none=True) if payload.automatic else None,
                             name_from_video=not payload.title.strip(), quick=payload.quick)
         background_tasks.add_task(queue.wake)
     db.commit()
@@ -298,7 +298,7 @@ def import_project_video(project_id: str, payload: LinkRequest, background_tasks
     if not project:
         raise HTTPException(404, "Proyek tidak ditemukan.")
     link = str(payload.source_url or project.source_url or "")
-    job_id = link_import.enqueue(db, project, link, payload.automatic.model_dump() if payload.automatic else None,
+    job_id = link_import.enqueue(db, project, link, payload.automatic.model_dump(exclude_none=True) if payload.automatic else None,
                                  quick=payload.quick)
     db.commit()
     background_tasks.add_task(queue.wake)
@@ -311,6 +311,7 @@ async def upload_project_video(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     auto_clips_count: int = Query(0, ge=0, le=highlights.MAX_CLIPS),
+    captions: Json[subtitles.Options] | None = Form(None),
     layout: Literal["portrait", "gaming"] = "portrait",
     refine: bool = True,
     db: Session = Depends(get_db),
@@ -338,7 +339,7 @@ async def upload_project_video(
     db.execute(delete(HighlightSelection).filter_by(project_id=project_id))
     if auto_clips_count:
         db.flush()
-        config = auto_clips.Settings(count=auto_clips_count, layout=layout, refine=refine)
+        config = auto_clips.Settings(count=auto_clips_count, layout=layout, refine=refine, captions=captions)
         schedule_transcription(db, project, automatic=config.model_dump())
         background_tasks.add_task(queue.wake)
     db.commit()
