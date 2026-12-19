@@ -64,6 +64,8 @@ class Choice(subtitles.Options):
     def validate_plan(self):
         if self.render_plan:
             self.render_plan.check_count(len(self.ids))
+            if self.layout in ("screen", "split") and self.render_plan.effects.zoom != "off":
+                raise ValueError("Pilih Vertikal atau Gaming untuk zoom dinamis.")
         return self
 
 

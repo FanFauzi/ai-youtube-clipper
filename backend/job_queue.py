@@ -54,6 +54,10 @@ def assert_unlocked(db, project_id):
 def clear_project(db, project):
     assert_unlocked(db, project.id)
     exports = []
+    if project.video_path:
+        folder = Path(project.video_path).parent / "music"
+        exports.extend(path for path in folder.glob("*.pcm")
+                       if len(path.stem) == 64 and all(ch in "0123456789abcdef" for ch in path.stem))
     for item in db.scalars(select(WorkItem).filter_by(project_id=project.id, kind="render")):
         path = export_path(project.video_path, item.id)
         exports.append(path)

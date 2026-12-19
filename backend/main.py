@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, sessionmaker
 import adaptive_vocabulary as dictionary
 import auto_clips
 import batch_render
+import clip_effects
 import clip_quality
 import dialogue_review as review
 import highlights
@@ -584,8 +585,9 @@ def queue_render(project_id: str, clip_id: str, revision: str, settings: vertica
     if db.scalar(select(WorkItem.id).filter_by(project_id=project_id, kind="select")
                  .where(WorkItem.state.in_(queue.ACTIVE))):
         raise HTTPException(409, "Tunggu pemilihan klip otomatis selesai.")
-    _, _, clip = saved_highlight(db, project_id, clip_id, revision)
+    path, _, clip = saved_highlight(db, project_id, clip_id, revision)
     settings.check_duration(clip)
+    clip_effects.require_track(path, settings.effects)
     options = dict(clip_id=clip_id, revision=revision, settings=settings.model_dump())
     active = select(WorkItem).filter_by(project_id=project_id, kind="render").where(
         WorkItem.state.in_(queue.ACTIVE))
@@ -597,16 +599,24 @@ def queue_render(project_id: str, clip_id: str, revision: str, settings: vertica
     return {"id": item_id}
 
 
+@app.post("/api/v1/projects/{project_id}/highlights/{clip_id}/vertical/music")
+def upload_music(project_id: str, clip_id: str, revision: str, file: UploadFile = File(...),
+                 db: Session = Depends(get_db)):
+    with review.exclusive():
+        path, _, _ = saved_highlight(db, project_id, clip_id, revision)
+        return clip_effects.save_track(path, file)
+
+
 @app.post("/api/v1/projects/{project_id}/highlights/{clip_id}/vertical/{action}")
-def vertical_highlight(project_id: str, clip_id: str, action: Literal["preview", "render"],
+def vertical_highlight(project_id: str, clip_id: str, action: Literal["preview", "render", "sample"],
                        revision: str, settings: vertical.Settings, at: float = 0,
                        db: Session = Depends(get_db)):
     with review.exclusive():
-        if action == "render" and db.scalar(select(WorkItem.id).where(WorkItem.state.in_(queue.ACTIVE))):
+        if action != "preview" and db.scalar(select(WorkItem.id).where(WorkItem.state.in_(queue.ACTIVE))):
             raise HTTPException(409, "Gunakan antrean render selama pemrosesan berjalan.")
         path, data, clip = saved_highlight(db, project_id, clip_id, revision)
         limits = queue.limits(db)
-        if action == "render" and queue.available_mb() < limits.reserve_mb:
+        if action != "preview" and queue.available_mb() < limits.reserve_mb:
             raise HTTPException(409, "RAM belum cukup. Gunakan antrean render.")
         db.close()
         report = {}
@@ -618,10 +628,13 @@ def vertical_highlight(project_id: str, clip_id: str, action: Literal["preview",
         try:
             camera, output = vertical.produce(path, revision, clip, data["segments"], settings,
                                               preview_at=at if action == "preview" else None,
+                                              sample_at=at if action == "sample" else None,
                                               on_export=evaluate_output if action == "render" else None)
         finally:
             queue.threads.reset(token)
         saved_highlight(db, project_id, clip_id, revision)
+    if action == "sample":
+        return Response(content=output, media_type="video/mp4", headers={"Cache-Control": "private, no-store"})
     if action == "preview":
         return dict(image=base64.b64encode(output).decode("ascii"), kind=camera.kind,
                     position=camera.at(at), zoom=round(camera.zoom, 2))

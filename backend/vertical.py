@@ -13,6 +13,7 @@ from typing import Literal, NamedTuple
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+import clip_effects
 import subtitles
 from worker_limits import threads
 
@@ -39,6 +40,7 @@ class Settings(subtitles.Options):
     burn: bool = True
     compact: bool = False
     resolution: Resolution = 720
+    effects: clip_effects.Effects = Field(default_factory=clip_effects.Effects)
     focus_points: list[FocusPoint] = Field(default_factory=list, max_length=12)
 
     @property
@@ -47,6 +49,8 @@ class Settings(subtitles.Options):
 
     @model_validator(mode="after")
     def validate_focus(self):
+        if self.effects.zoom != "off" and self.layout not in ("portrait", "gaming"):
+            raise ValueError("Zoom dinamis memerlukan tata letak Vertikal atau Gaming.")
         if self.focus_points and (self.auto or self.layout not in ("portrait", "gaming")):
             raise ValueError("Titik fokus memerlukan kamera manual Vertikal atau Gaming.")
         if any(b.at - a.at < .09999 for a, b in zip(self.focus_points, self.focus_points[1:])):
@@ -54,6 +58,7 @@ class Settings(subtitles.Options):
         return self
 
     def check_duration(self, clip):
+        self.effects.check_duration(round(clip["end"] - clip["start"], 3))
         if self.focus_points and self.focus_points[-1].at >= round(clip["end"] - clip["start"], 3):
             raise HTTPException(422, "Titik fokus berada di luar klip.")
 
@@ -270,13 +275,15 @@ def _fit(camera, width, height, blur):
             "[blur][full]overlay=(W-w)/2:(H-h)/2")
 
 
-def _graph(settings, camera, offset, duration=None):
+def _graph(settings, camera, offset, duration=None, cue=0, sample=False):
     # Use clip time for both a single preview frame and the full render.
     filters = (f"[0:v:0]fps=30:start_time=0,setpts=PTS+{offset}/TB,"
                "scale='max(2,trunc(iw*sar/2)*2)':ih,setsar=1,format=yuv420p,")
     width, height = settings.resolution, settings.height
+    fx = settings.effects
     if settings.layout == "portrait":
         filters += _crop(camera, width, height)
+        filters += clip_effects.zoom_filter(fx, width, height, duration, offset, cue)
     elif settings.layout == "screen":
         filters += _fit(camera, width, height, 6)
     elif settings.layout == "split":
@@ -285,7 +292,8 @@ def _graph(settings, camera, offset, duration=None):
                     + _crop(right, width, height // 2) + "[bottom];[top][bottom]vstack")
     else:
         top = height * 5 // 16
-        filters += "split[cam][game];[cam]" + _crop(camera, width, top) + "[top];"
+        filters += "split[cam][game];[cam]" + _crop(camera, width, top)
+        filters += clip_effects.zoom_filter(fx, width, top, duration, offset, cue) + "[top];"
         game = Camera("game", ((settings.game_x, .5),), 1)
         if settings.full_game:
             filters += "[game]" + _fit(game, width, height - top, 5)
@@ -300,19 +308,51 @@ def _graph(settings, camera, offset, duration=None):
     elif settings.burn:
         filters += (",subtitles=captions.srt:force_style='FontName=Arial,FontSize=10,Bold=1,"
                     "Outline=1,Shadow=0,MarginV=30,MarginL=12,MarginR=12,Alignment=2'")
+    filters += clip_effects.transition_filter(fx, duration)
+    if sample:
+        filters += ",setpts=PTS-STARTPTS"
     return filters + "[out]"
 
 
-def produce(path, revision, clip, segments, settings, preview_at=None, *, destination=None, on_export=None,
+def _mix(path, directory, fx, clip, segments, cue, offset, length, gain_db):
+    import av
+
+    with av.open(path) as source:
+        has_audio = bool(source.streams.audio)
+    stem = clip_effects.soundtrack(path, fx, clip, segments, cue)
+    start = round(offset * clip_effects.RATE)
+    stem[start:start+round(length * clip_effects.RATE)].tofile(Path(directory, "bed.pcm"))
+    inputs = ["-f", "s16le", "-ar", str(clip_effects.RATE), "-ac", "1", "-i", "bed.pcm"]
+    stereo = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
+    filters = f";[1:a]{stereo}[bed];"
+    if has_audio:
+        filters += f"[0:a:0]{stereo},apad=whole_dur={length}"
+        if gain_db is not None:
+            filters += f",volume={gain_db:.1f}dB"
+        filters += "[voice];[voice][bed]amix=inputs=2:duration=longest:normalize=0,"
+    else:
+        filters += "[bed]"
+    return inputs, filters + "alimiter=limit=0.90:level=false:latency=1[mix]"
+
+
+def produce(path, revision, clip, segments, settings, preview_at=None, *, sample_at=None, destination=None, on_export=None,
             render_cues=None, camera_override=None, gain_db=None):
     """Render to disk for queued jobs, or return bytes for synchronous callers."""
     path = str(Path(path).resolve())
     duration = round(clip["end"] - clip["start"], 3)
     settings.check_duration(clip)
     preview = preview_at is not None
-    offset = preview_at if preview else 0
+    sample = sample_at is not None
+    offset = preview_at if preview else (sample_at if sample else 0)
     if not 0 <= offset < duration:
         raise HTTPException(422, "Waktu pratinjau di luar highlight.")
+    length = round(min(4, duration - offset), 3) if sample else duration
+    if sample and length < .04:
+        raise HTTPException(422, "Geser waktu pratinjau sebelum akhir klip.")
+    if sample:
+        settings = settings.model_copy(update={"resolution": 720})
+    fx = settings.effects
+    cue = clip_effects.accent(clip, segments) if fx.zoom == "auto" or fx.sfx != "off" else 0
     camera = camera_override or camera_for(path, revision, clip, settings)
     with TemporaryDirectory(prefix="clipforge-") as directory:
         if on_export:
@@ -333,21 +373,28 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, destin
             else:
                 text = subtitles.styled(items, settings.style, origin, settings.subtitle)
                 Path(directory, "captions.ass").write_text(text, encoding="utf-8")
-        args = ["-ss", f"{clip['start'] + offset:.3f}", "-t", f"{duration - offset:.3f}",
-                "-i", path, "-filter_complex", _graph(settings, camera, offset, duration), "-map", "[out]"]
+        args = ["-ss", f"{clip['start'] + offset:.3f}", "-t", f"{min(length, duration-offset):.3f}",
+                "-i", path]
+        graph = _graph(settings, camera, offset, duration, cue, sample)
+        if not preview and fx.audio:
+            inputs, audio = _mix(path, directory, fx, clip, segments, cue, offset, length, gain_db)
+            args += inputs
+            graph += audio
+        args += ["-filter_complex", graph, "-map", "[out]"]
         if preview:
             args += ["-frames:v", "1", "-fps_mode", "passthrough", "-c:v", "mjpeg",
                      "-q:v", "3", "-f", "image2pipe", "pipe:1"]
             output = _run(args, cwd=directory)
         else:
-            if gain_db is not None:
+            if gain_db is not None and not fx.audio:
                 args += ["-af", f"volume={gain_db:.1f}dB,alimiter=limit=0.90:level=false:latency=1"]
-            args += ["-map", "0:a:0?", "-map_metadata", "-1", "-c:v", "libx264", "-threads", str(threads.get()),
+            args += ["-map", "[mix]" if fx.audio else "0:a:0?", "-map_metadata", "-1",
+                     "-c:v", "libx264", "-threads", str(threads.get()),
                      "-preset", "veryfast" if settings.compact else "superfast", "-crf", "21",
                      "-maxrate", "8M" if settings.resolution == 1080 else "4M",
                      "-bufsize", "16M" if settings.resolution == 1080 else "8M",
                      "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ac", "2",
-                     "-movflags", "+faststart", "-t", str(duration)]
+                     "-movflags", "+faststart", "-t", str(length)]
             if destination is not None:
                 _run([*args, "-y", str(destination.resolve())], cwd=directory, timeout=420)
                 if not destination.stat().st_size:

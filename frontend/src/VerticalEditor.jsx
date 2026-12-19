@@ -4,6 +4,7 @@ import ClipQuality from './ClipQuality'
 import PrepareUpload from './PrepareUpload'
 import SubtitleOptions from './SubtitleOptions'
 import OutputResolution from './OutputResolution'
+import ClipEffects from './ClipEffects'
 import { focusAt, maxPoints, setFocus } from './focusPoints'
 import { defaults } from './subtitleTemplates'
 
@@ -38,6 +39,8 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
   const [settings, setSettings] = useState(initial)
   const [at, setAt] = useState(1)
   const [preview, setPreview] = useState(null)
+  const [sample, setSample] = useState(null)
+  const [musicName, setMusicName] = useState('')
   const [render, setRender] = useState(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -47,6 +50,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
   const split = settings.layout === 'split'
   const screen = settings.layout === 'screen'
   const current = preview && preview.settings === settings && at === preview.at
+  const playing = sample && sample.settings === settings && at === sample.at
   const points = settings.focus_points
   const position = focusAt(points, at, settings)
   const marked = points.some(point => point.at === at)
@@ -56,9 +60,15 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
   const downloading = job?.download && `${queueUrl}/${job.id}/video`
 
   useEffect(() => () => request.current?.abort(), [])
+  useEffect(() => () => { if (sample) URL.revokeObjectURL(sample.src) }, [sample])
 
   function change(fields) {
-    setSettings({ ...settings, ...fields })
+    const next = { ...settings, ...fields }
+    if (['screen', 'split'].includes(next.layout) && next.effects) {
+      next.effects = { ...next.effects, zoom: 'off' }
+    }
+    setSettings(next)
+    setSample(null)
     setError('')
   }
 
@@ -76,27 +86,44 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
     change({ focus_points: setFocus(points, at, { ...position, ...fields }) })
   }
 
-  async function processVideo(action) {
+  async function processVideo(action, file) {
     const exporting = action === 'render'
+    const sampling = action === 'sample'
+    const uploading = action === 'music'
     request.current = new AbortController()
     setBusy(action)
     onProcessing(action)
     setError('')
     try {
-      const payload = settings.auto ? { ...settings, focus_points: [] } : settings
+      let payload = settings.auto ? { ...settings, focus_points: [] } : settings
+      if (uploading) {
+        if (file.size > 12 * 1024 * 1024) return setError('Musik maksimal 12 MiB.')
+        payload = new FormData()
+        payload.append('file', file)
+      }
       const { data } = await axios.post(`${url}/${exporting ? 'queue' : action}`, payload, {
         signal: request.current.signal,
-        params: { revision, at: exporting ? undefined : at },
+        responseType: sampling ? 'blob' : 'json',
+        params: { revision, at: exporting || uploading ? undefined : at },
       })
-      if (exporting) {
+      if (uploading) {
+        setMusicName(file.name)
+        change({ effects: { ...settings.effects, music: 'off', track: data.track } })
+      } else if (sampling) {
+        setSample({ src: URL.createObjectURL(data), at, settings })
+      } else if (exporting) {
         setRender({ id: data.id, settings })
         await reload()
       } else {
+        setSample(null)
         setPreview({ ...data, settings, at })
       }
     } catch (err) {
       if (axios.isCancel(err)) return
-      const response = err.response?.data
+      let response = err.response?.data
+      if (response instanceof Blob) {
+        try { response = JSON.parse(await response.text()) } catch { response = null }
+      }
       setError(typeof response?.detail === 'string' ? response.detail
         : 'Video tidak dapat diproses. Periksa backend lokal dan coba lagi.')
     } finally {
@@ -106,6 +133,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
   }
 
   function toggle() {
+    if (open) setSample(null)
     if (!open && !preview) processVideo('preview')
     setOpen(!open)
   }
@@ -119,10 +147,12 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
         <div className="crop-grid">
           <div className="crop-view">
             <div className="crop-frame">
-              {preview ? <img alt={`Pratinjau vertikal pada detik ${preview.at}`}
+              {playing ? <video src={sample.src} aria-label="Cuplikan efek dan audio" controls playsInline autoPlay /> :
+                preview ? <img alt={`Pratinjau vertikal pada detik ${preview.at}`}
                 src={`data:image/jpeg;base64,${preview.image}`} /> : '9:16'}
             </div>
-            {preview && <p>{current ? (preview.kind === 'manual' && points.length > 1
+            {playing ? <p>Cuplikan 720p dari detik {at}. Hasil akhir mengikuti Resolusi MP4.</p> :
+              preview && <p>{current ? (preview.kind === 'manual' && points.length > 1
               ? 'Mengikuti titik fokus manual' : modes[preview.kind]) : 'Pengaturan berubah. Perbarui pratinjau.'}</p>}
           </div>
           <fieldset disabled={blocked}>
@@ -141,6 +171,9 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
                 {gaming ? 'Cari wajah untuk panel kamera' : 'Ikuti wajah atau gerakan'}</label>}
             <Slider name="Waktu pratinjau" value={at} max={Math.floor((clip.end - clip.start - .1) * 10) / 10}
               step={0.1} unit=" dtk" onChange={setAt} />
+            <ClipEffects value={settings.effects} layout={settings.layout} at={at}
+              duration={Math.floor((clip.end - clip.start) * 10) / 10} change={effects => change({ effects })}
+              onUpload={file => processVideo('music', file)} musicName={musicName} sample={() => processVideo('sample')} />
             {!settings.auto && <>
               <fieldset disabled={full}>
                 <Slider name="Posisi horizontal" value={position.x} onChange={x => move({ x })} />
@@ -182,7 +215,8 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
             </div>
           </fieldset>
         </div>
-        {busy && <p role="status">{busy === 'preview' ? 'Menyiapkan pratinjau…' : 'Menambahkan ke antrean…'}</p>}
+        {busy && <p role="status">{busy === 'music' ? 'Menyiapkan musik…' :
+          busy === 'render' ? 'Menambahkan ke antrean…' : 'Menyiapkan pratinjau…'}</p>}
         {['waiting', 'running'].includes(job?.state) && <p role="status">Render ada di antrean. Panel boleh ditutup.</p>}
         {job?.error && <p role="alert">{job.error}</p>}
         {error && <p role="alert">{error}</p>}

@@ -222,7 +222,13 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
             </select>
           </label>}
           <label>Tata letak
-            <select value={settings.layout} onChange={e => change({ layout: e.target.value })}>
+            <select value={settings.layout} onChange={e => {
+              const layout = e.target.value
+              if (['screen', 'split'].includes(layout) && batch.effects?.zoom === 'auto') {
+                setBatch(old => ({ ...old, effects: { ...old.effects, zoom: 'off' } }))
+              }
+              change({ layout })
+            }}>
               <option value="portrait">Vertikal</option>
               <option value="screen">Layar utuh · tutorial</option>
               <option value="gaming">Gaming</option>
@@ -233,7 +239,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           <BatchOptions items={ids.map(id => {
             const clip = data.clips.find(c => c.id === id)
             return { id, label: timestamp(clip.start) + ' – ' + timestamp(clip.end) }
-          })} captions={settings} {...batch} change={fields => setBatch(old => ({ ...old, ...fields }))} />
+          })} captions={settings} layout={settings.layout} {...batch} change={fields => setBatch(old => ({ ...old, ...fields }))} />
         </fieldset>
         {!reuse && settings.max_resolution === 1080 && <p>Unduhan dapat lebih lama. Jika 1080p tidak tersedia atau melebihi batas ukuran, aplikasi mencari versi lebih kecil.</p>}
         {!reuse && batch.resolution === 1080 && settings.max_resolution < 1080 &&
@@ -244,7 +250,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           <p>{reuse ? 'Video disalin dari proyek lama dengan kualitas yang sama.' : 'Video lengkap diunduh satu kali untuk render.'} Takarir dipakai tanpa Whisper. Tidak ada publikasi otomatis.</p>
           <button type="button" disabled={!ids.length || saving}
             onClick={() => onImport({ ticket: data.ticket, ids, ...settings, reuse_project: reuse ? data.local.id : null,
-              render_plan: renderPlan(ids, batch.overrides, batch.economy, batch.resolution) })}>
+              render_plan: renderPlan(ids, batch.overrides, batch.economy, batch.resolution, batch.effects) })}>
             {saving ? 'Menyimpan…' : 'Impor & render ' + ids.length + ' klip' +
               (data.clips[0].fixed_seconds ? ' × ' + data.clips[0].fixed_seconds + ' dtk' : '')}
           </button>

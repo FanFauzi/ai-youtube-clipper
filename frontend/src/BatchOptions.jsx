@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import SubtitleOptions from './SubtitleOptions'
 import OutputResolution from './OutputResolution'
+import ClipEffects from './ClipEffects'
 import { effects } from './subtitleTemplates'
 import './BatchOptions.css'
 
-export default function BatchOptions({ items, captions, overrides = {}, economy, resolution, change, automatic }) {
+export default function BatchOptions({ items, captions, overrides = {}, economy, resolution, layout,
+  effects: preset, change, automatic }) {
   const [editing, setEditing] = useState(null)
   const count = items.filter(item => overrides[item.id]).length
   const selected = items.find(item => item.id === editing)
@@ -23,6 +25,7 @@ export default function BatchOptions({ items, captions, overrides = {}, economy,
 
   return <div className="batch-options">
     <OutputResolution resolution={resolution} change={change} />
+    <ClipEffects value={preset} layout={layout} change={effects => change({ effects })} />
     {automatic && resolution === 1080 && <p>Impor YouTube biasa dibatasi hingga 720p. Untuk sumber 1080p, unggah video lokal atau pilih unduhan 1080p di Cari momen cepat.</p>}
     <label className="batch-economy">
       <input type="checkbox" checked={economy} onChange={e => change({ economy: e.target.checked })} />

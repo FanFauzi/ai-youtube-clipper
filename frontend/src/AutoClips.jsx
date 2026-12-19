@@ -56,7 +56,7 @@ export function AutoSettings({ config, onChange }) {
     </details>
     <BatchOptions automatic items={ranks(config.count).map(id => ({ id }))}
       captions={captions} overrides={config.overrides} economy={config.economy}
-      resolution={config.resolution} change={update} />
+      resolution={config.resolution} layout={config.layout} effects={config.effects} change={update} />
   </section>
 }
 

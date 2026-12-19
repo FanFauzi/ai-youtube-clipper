@@ -19,6 +19,15 @@ test('output resolution follows the batch independently of the source download l
   assert.equal(automatic.max_resolution, undefined)
 })
 
+test('both batch routes carry the optional effects without changing subtitles', () => {
+  const effects = { music: 'pulse', zoom: 'auto', sfx: 'pop' }
+  const quick = renderPlan(['clip'], {}, true, 720, effects)
+  const automatic = automaticSettings({ count: 1, effects })
+  assert.deepEqual(quick, automatic.render_plan)
+  assert.deepEqual(quick.templates, [])
+  assert.equal(quick.effects, effects)
+})
+
 test('automatic overrides use original ranks and skip slots outside the batch', () => {
   assert.equal(maxBatch, 10)
   assert.equal(ranks(maxBatch).at(-1), '10')
