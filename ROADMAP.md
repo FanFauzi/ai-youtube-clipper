@@ -1,8 +1,8 @@
 # Prioritas pengembangan Clipforge
 
-Diperbarui 19 Desember 2026. Acuan implementasi `45cdb00`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
+Diperbarui 19 Desember 2026. Acuan implementasi `574c9b6`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
 
-**Prioritas implementasi berikutnya adalah memperluas Klip otomatis hingga 10 klip.** Template subtitle sudah tersedia untuk satu kelompok. Tambahkan penyesuaian per klip dan lanjutkan penilaian lima kandidat teratas pada episode baru sebelum mengaktifkan urutan alternatif secara bawaan.
+**Prioritas berikutnya adalah render 1080p opsional dan penyesuaian bingkai otomatis.** Pertahankan 720p sebagai pilihan ringan. Lanjutkan penilaian lima kandidat teratas pada episode baru sebelum mengaktifkan urutan alternatif secara bawaan.
 
 ## Urutan pengembangan
 
@@ -12,7 +12,7 @@ Prioritas dan kompleksitas mengikuti usulan pengguna. Urutan dalam setiap kelomp
 |---|---|---|---|---|
 | 1 | AI Highlight Discovery · 20–30 kandidat | Tinggi | Sedang | [Cari momen cepat](backend/QUICK_CLIPS.md) mendukung 30 kandidat, pratinjau dan penilaian lokal. Pemeringkatan baru tersedia untuk uji. Validasi editorial masih terbuka. |
 | 2 | Subtitle dinamis dan template | Tinggi | Sedang | [Fitur inti tersedia](backend/SUBTITLES.md#template-subtitle-dinamis) di editor, pencarian cepat dan Klip otomatis. Tiga preset, lima font, ukuran, warna, posisi vertikal, batas baris dan penyimpanan lokal sudah diuji. Penyuntingan waktu masih terbuka. |
-| 3 | Batch generation hingga 10 klip | Tinggi | Sedang | Jalur cepat sudah menerima 10 pilihan. [Klip otomatis](backend/AUTO_CLIPS.md) masih maksimal 5. Perluas jalur otomatis hingga 10 dan terapkan preset per kelompok dengan opsi per klip. |
+| 3 | Batch generation hingga 10 klip | Tinggi | Sedang | Jalur cepat dan [Klip otomatis](backend/AUTO_CLIPS.md) mendukung hingga 10 klip, template per klip, mode hemat dan pengulangan render yang gagal. Uji berikutnya mencakup video panjang dengan gerakan kamera nyata. |
 | 4 | Render 1080p dan smart reframing | Tinggi | Sedang | [Render vertikal](backend/VERTICAL_RENDER.md) sudah mendukung 720 × 1280 dan pelacakan posisi. Tambahkan 1080 × 1920 opsional, perpindahan fokus yang stabil dan koreksi manual. |
 | 5 | Auto zoom, transisi, musik dan SFX | Menengah | Sedang | Sudah ada zoom manual. Tambahkan pengaturan waktu efek, transisi, musik berizin, efek suara dan penurunan volume musik saat orang berbicara. |
 | 6 | AI Editor berbasis perintah teks | Menengah | Tinggi | Mulai dengan perintah Indonesia untuk kontrol yang sudah tersedia. Tampilkan perubahan pada pratinjau dan sediakan pembatalan sebelum render. |
@@ -52,7 +52,7 @@ Prioritas dan kompleksitas mengikuti usulan pengguna. Urutan dalam setiap kelomp
 ### 2–4. Kriteria penerimaan
 
 - **Subtitle dan template.** Versi `45cdb00` sudah diuji dengan teks panjang, dialog cepat, dua pembicara, pemuatan ulang preset, pratinjau FFmpeg dan ekspor. Berikutnya periksa keterbacaan berdasarkan tampilan MP4 aktual dan akurasi waktu sorotan kata.
-- **Batch.** Uji kelompok berisi 1, 5 dan 10 klip, kandidat kurang dari permintaan, serta satu render gagal. Jalankan antrean secara berurutan agar 10 pilihan tidak memicu 10 proses bersamaan. Tampilkan status tiap klip dan coba ulang hanya yang gagal. Pastikan pilihan, draf dan hasil yang berhasil tetap utuh.
+- **Batch.** Versi `574c9b6` lulus pengujian 1, 5 dan 10 klip, kandidat terbatas, RAM rendah dan pengulangan satu render tanpa kehilangan draf klip lain. Uji ekspor sintetis menghasilkan 10 MP4 dan SRT. Bandingkan waktu dan RAM kedua mode pada sumber nyata yang sama sebelum menyimpulkan besarnya penghematan.
 - **1080p dan pembingkaian.** Pertahankan 720p sebagai bawaan ringan. Jalur YouTube cepat saat ini membatasi sumber hingga 720p. Bedakan peningkatan ukuran dari sumber asli beresolusi tinggi. Uji dahulu file lokal 1080p, lalu evaluasi pilihan sumber unduhan. Bandingkan ketajaman, pergeseran wajah, posisi subtitle, durasi, ukuran berkas, waktu dan RAM pada kedua resolusi. Sesuaikan pemeriksaan kualitas yang saat ini mengharapkan 720 × 1280.
 
 ## Prioritas menengah — penyuntingan kreatif

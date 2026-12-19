@@ -4,7 +4,7 @@ Mode ini membuat MP4 vertikal dan subtitle di komputer lokal. Aplikasi tidak mem
 
 ## Cara menggunakan
 
-1. Di **Klip otomatis**, pilih batas satu hingga lima klip per video dan tata letak **Vertikal** atau **Gaming**. Pilihan awal adalah tiga klip vertikal. Buka **Subtitle untuk klip otomatis** untuk menggunakan [template](SUBTITLES.md#template-subtitle-dinamis) pada semua klip yang akan dibuat. Preset subtitle tidak mengubah tata letak kamera.
+1. Di **Klip otomatis**, pilih batas 1–10 klip per video dan tata letak **Vertikal** atau **Gaming**. Pilihan awal adalah tiga klip vertikal. Buka **Subtitle untuk klip otomatis** untuk memilih [template](SUBTITLES.md#template-subtitle-dinamis) kelompok. Di **Atur template per klip**, pilih nomor urut awal lalu sesuaikan subtitle dan garis progres. Gunakan **Ikuti kelompok lagi** untuk menghapus pengaturan khusus. Tata letak kamera berlaku untuk seluruh kelompok.
 2. Aktifkan **Proses otomatis setelah upload** sebelum mengunggah video ke kartu proyek. Opsi ini awalnya mati agar unggahan biasa tetap tersedia. Untuk beberapa video yang sudah diunggah dan belum ditranskripsikan, aktifkan opsi tadi lalu pilih **Antrekan … video baru · Klip otomatis**. Setelan ini berlaku untuk permintaan yang dikirim dari halaman saat ini.
 3. Pada proyek yang sudah ada, tombol **Buat klip otomatis** menjalankan pengaturan yang dipilih untuk proyek itu saja. Bila transkrip sudah selesai, aplikasi menggunakan versi aktif beserta koreksinya. Jika ada kandidat, pemilihan otomatis memperbarui pilihan highlight. Ekspor lama tetap dapat diunduh melalui riwayat.
 4. Pantau [antrean](JOB_QUEUE.md). Anda boleh menutup tab selama backend masih hidup. Jika transkripsi dijeda, gunakan **Lanjutkan** untuk mempertahankan target jumlah klip dan tata letaknya.
@@ -13,7 +13,7 @@ Mode ini membuat MP4 vertikal dan subtitle di komputer lokal. Aplikasi tidak mem
 ## Cara kerja
 
 - Transkripsi baru memakai [pemilihan bahasa adaptif](ADAPTIVE_LANGUAGE.md), petunjuk kamus dan [checkpoint](TRANSCRIPTION_RESUME.md). Ketika transkripsi selesai, pekerjaan seleksi dibuat dalam transaksi yang sama dengan pembaruan status pekerjaan awal.
-- Seleksi menggunakan hingga lima [kandidat highlight](HIGHLIGHTS.md) berdurasi 20–60 detik. Aplikasi mempertimbangkan [keutuhan cerita](STORY.md) bersama skor potensi, lalu menyaring rentang bertumpuk dan dialog yang terlalu mirip. Urutan ini dipertahankan hingga render. Hanya kandidat yang punya subtitle yang bisa masuk antrean render.
+- Seleksi menggunakan hingga 10 [kandidat highlight](HIGHLIGHTS.md) berdurasi 20–60 detik. Aplikasi mempertimbangkan [keutuhan cerita](STORY.md) bersama skor potensi, lalu menyaring rentang bertumpuk dan dialog yang terlalu mirip. Hanya kandidat yang punya subtitle yang bisa masuk antrean render. Jika ada 7 momen layak dari permintaan 10, template nomor 8–10 dilewati. Peringkat kualitas akhir tidak mengubah nomor klip.
 - Jumlah klip adalah batas maksimum. Jika tidak ada kandidat, transkrip tetap tersedia untuk ditinjau. Aplikasi tidak menambah jeda hening untuk mencapai target. Seleksi dan pembuatan seluruh pekerjaan render disimpan dalam satu transaksi. Pembatalan seleksi tidak menghapus transkrip.
 - Setiap klip dirender sebagai pekerjaan terpisah, dengan pelacakan otomatis dan [subtitle tertanam](SUBTITLES.md). Kegagalan satu render tidak membatalkan klip lain. Pilihan **Gaming** mempertahankan layar game penuh di bawah panel kamera. Jika wajah tidak terdeteksi, panel kamera memakai sudut kiri atas dan pengguna mendapat pemberitahuan untuk memeriksanya.
 - MP4 720 × 1280 pada 30 fps dan SRT dengan waktu relatif terhadap awal klip tersedia di folder `exports` proyek. SRT dibuat dari revisi yang sama dengan MP4. Unduh hasil sebelum mengganti video atau menghapus proyek.
@@ -46,6 +46,7 @@ Penilaian ini memakai aturan tetap sehingga tidak memerlukan Ollama. Pemeringkat
 |---|---|
 | `POST /api/v1/projects/{id}/video?auto_clips_count=3&layout=gaming` | Unggah multipart dengan bidang `file`. Angka 0 atau tanpa parameter jumlah mempertahankan alur manual. |
 | `POST /api/v1/projects/{id}/auto-clips` | Jalankan pada video yang sudah ada dengan JSON `{"count":3,"layout":"portrait"}`. Mengembalikan 202 dan ID pekerjaan pertama. |
+| `render_plan` | Objek opsional pada setelan otomatis atau bidang JSON pada formulir unggah. Contoh `{"economy":true,"templates":[null,{"style":"pop"}]}`. Klip kedua memakai gaya khusus. Entri kosong (`null`) atau posisi yang tidak disertakan mengikuti `captions`. Jumlah entri tidak boleh melebihi jumlah klip yang diminta. |
 | `GET /api/v1/queue` | Lihat tahap `transcribe`, `select` dan `render`. Render otomatis menyimpan ID seleksi pada `batch`, urutan awal pada `rank`, skor potensi pada `potential` dan jenis kamera pada `camera`. Periksa `quality`, `quality_rank` dan `best` setelah render. |
 | `GET /api/v1/queue/{id}/video` | Unduh MP4 memakai ID render yang sudah selesai. |
 | `GET /api/v1/queue/{id}/subtitles.srt` | Unduh SRT untuk render otomatis yang sama. |

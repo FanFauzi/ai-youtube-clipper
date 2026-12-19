@@ -50,7 +50,9 @@ Untuk mencoba urutan baru, pilih **Humor · konteks dan punchline** dan centang 
 Untuk mengunggah file lokal, kosongkan kolom tautan, beri nama proyek, lalu pilih **Upload video**. Untuk menyimpan alamat tanpa mengunduh, centang **Simpan tautan sebagai referensi saja**.
 
 ## Klip otomatis dari unggahan
-Pada panel **Klip otomatis**, pilih hingga lima klip dan tata letak **Vertikal** atau **Gaming**. Aktifkan **Proses otomatis setelah upload atau impor** lalu unggah file atau pilih **Impor dan buat klip**. Aplikasi akan mengantrekan transkripsi, memilih highlight yang berbeda, menghitung skor potensi viral, mengatur kamera dan merender MP4 9:16 dengan subtitle tertanam. Buka kartu hasil untuk meninjau video dan mengunduh MP4 serta SRT.
+Pada panel **Klip otomatis**, pilih hingga 10 klip dan tata letak **Vertikal** atau **Gaming**. Aktifkan **Proses otomatis setelah upload atau impor** lalu unggah file atau pilih **Impor dan buat klip**. Aplikasi akan mengantrekan transkripsi, memilih highlight yang berbeda, menghitung skor potensi viral, mengatur kamera dan merender MP4 9:16 dengan subtitle tertanam. Buka kartu hasil untuk meninjau video dan mengunduh MP4 serta SRT.
+
+Di **Klip otomatis** dan **Cari momen cepat**, tentukan gaya subtitle bersama lalu buka **Atur template per klip** jika ada klip yang perlu gaya berbeda. Mode **Hemat CPU dan RAM saat render** aktif secara bawaan. [Antrean](backend/JOB_QUEUE.md) memproses klip bergiliran dan menunggu RAM tersedia. Jika satu render gagal, pilih **Ulangi klip** pada kartu itu. Klip yang sudah berhasil tetap tersedia.
 
 Untuk video yang sudah ada, klik **Buat klip otomatis**. Transkrip aktif dan koreksi yang telah disimpan dapat dipakai kembali. Target awal tiga klip bisa menghasilkan lebih sedikit jika kandidat terbatas. Lihat [panduan klip otomatis](backend/AUTO_CLIPS.md).
 
@@ -207,7 +209,7 @@ Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpis
 
 ## Batasan dan keamanan
 - Impor memerlukan internet. Gunakan hanya video yang boleh Anda unduh dan proses. Aplikasi tidak menggunakan cookie akun atau mencoba membuka video terbatas.
-- Durasi sumber maksimal 2 jam dengan batas ukuran 500 MB. Jalur highlight standar mencari hingga 5 klip berdurasi 20–60 detik. Cari momen cepat memakai pilihan durasi dan jumlah tersendiri.
+- Durasi sumber maksimal 2 jam dengan batas ukuran 500 MB. Seleksi manual standar mencari hingga 5 kandidat dan Klip otomatis hingga 10 klip berdurasi 20–60 detik. Cari momen cepat menawarkan hingga 30 kandidat dengan maksimal 10 pilihan render.
 
 ## Tahap yang sudah tersedia
 1. Fondasi proyek, API, dan database lokal.

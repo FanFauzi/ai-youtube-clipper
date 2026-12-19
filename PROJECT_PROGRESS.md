@@ -9,9 +9,9 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pemeriksaan | Keadaan saat serah terima |
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
-| Versi kode acuan | [`92aa743`](https://github.com/FanFauzi/ai-youtube-clipper/commit/92aa743472ce6be9ca4bebf31c28d2285c2137be), 82 commit dalam riwayat sebelum dokumentasi ini. Saat diperiksa, `main` berada di `6a04e78`, tertinggal 79 commit. |
-| Perubahan terakhir pada aplikasi | [`45cdb00`](https://github.com/FanFauzi/ai-youtube-clipper/commit/45cdb00) menambahkan [template subtitle](backend/SUBTITLES.md#template-subtitle-dinamis) untuk pencarian cepat, Klip otomatis dan editor 9:16. Tampilan diterapkan pada MP4 dan pratinjau vertikal. SRT serta VTT tetap berupa teks biasa. |
-| Pekerjaan berikut yang disarankan | Perluas Klip otomatis hingga 10 klip dengan penyesuaian template per klip, lalu lanjutkan opsi 1080p. Pertahankan urutan kandidat alternatif sebagai opsi sampai ada penilaian manusia pada episode baru. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
+| Versi kode acuan | [`574c9b6`](https://github.com/FanFauzi/ai-youtube-clipper/commit/574c9b6), 89 commit dalam riwayat sebelum pembaruan dokumentasi ini. Cabang lokal `main` berada di `6a04e78`. |
+| Perubahan terakhir pada aplikasi | [Klip otomatis](backend/AUTO_CLIPS.md) dan [Cari momen cepat](backend/QUICK_CLIPS.md) menerima hingga 10 klip, dengan template per klip, mode hemat dan opsi mengulang satu render gagal. |
+| Pekerjaan berikut yang disarankan | Tambahkan opsi 1080p dan perbaiki kestabilan fokus kamera. Pertahankan urutan kandidat alternatif sebagai opsi sampai ada penilaian manusia pada episode baru. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
 Nama cabang dan angka di atas adalah catatan pada tanggal tersebut. Periksa Git untuk perubahan sesudahnya. Dokumen ini merangkum kode dan keputusan yang dapat ditelusuri. Riwayat percakapan akun lama, media dan kredensial pribadi tidak diperlukan untuk membaca panduan.
@@ -109,7 +109,7 @@ Hasil yang diharapkan adalah `{"status":"ok"}` dan HTTP 200. Gunakan Ctrl+C sete
 | Antrean | `job_queue.py`, `worker_limits.py`, `JobQueue.jsx` | Satu pekerjaan media aktif, pengaturan 1–4 thread dan cadangan RAM. [Antrean](backend/JOB_QUEUE.md) dan [pemulihan transkripsi](backend/TRANSCRIPTION_RESUME.md). |
 | Transkripsi | `transcription_service.py`, `language_routing.py`, `transcription_checkpoint.py` | Faster-Whisper CPU INT8, model `small` bawaan. Jalur adaptif ID/EN, pilihan pemeriksaan dua bahasa, jeda dan lanjut. [Hasil uji](backend/ADAPTIVE_LANGUAGE.md). |
 | Koreksi | `dialogue_review.py`, `dialogue_asr.py`, `adaptive_vocabulary.py` | [Pratinjau dan koreksi dialog](backend/DIALOGUE_REVIEW.md) termasuk bahasa percakapan, Jawa dan Sunda. [Kamus](backend/ADAPTIVE_VOCABULARY.md) belajar dari suntingan yang dipilih. |
-| Seleksi standar | `auto_clips.py`, `highlights.py`, `moments.py`, `story.py` | [Otomatis](backend/AUTO_CLIPS.md) atau [manual](backend/HIGHLIGHTS.md), hingga 5 klip 20–60 detik. [Sinyal audiovisual](backend/MULTIMODAL.md) dan [alur cerita](backend/STORY.md), dengan bantuan Qwen opsional. |
+| Seleksi standar | `auto_clips.py`, `batch_render.py`, `highlights.py`, `moments.py`, `story.py` | [Otomatis](backend/AUTO_CLIPS.md) hingga 10 klip atau [manual](backend/HIGHLIGHTS.md) hingga 5 kandidat, durasi 20–60 detik. [Sinyal audiovisual](backend/MULTIMODAL.md) dan [alur cerita](backend/STORY.md), dengan bantuan Qwen opsional. |
 | Ekspor | `vertical.py`, `subtitles.py`, `VerticalEditor.jsx` | [MP4 vertikal](backend/VERTICAL_RENDER.md) 720 × 1280, 30 fps, H.264 dan audio AAC bila tersedia. [Subtitle](backend/SUBTITLES.md) SRT/VTT, gaya bersih, pop atau sorot kata. |
 | Peninjauan | `clip_quality.py`, `refinement.py`, `ClipQuality.jsx` | [Kualitas render](backend/CLIP_QUALITY.md) dinilai terpisah dari skor kandidat. [Perbaikan selektif](backend/REFINEMENT.md) untuk jalur otomatis bila dipilih. |
 | Unggahan | `upload_prep.py`, `PrepareUpload.jsx` | Draf per hasil render, judul, deskripsi, tag, kredit, sampul JPG 1080 × 1920 dan ZIP yang disusun di browser. [Panduan](README.md#siapkan-unggahan). |
@@ -147,6 +147,7 @@ Commit di bawah adalah penanda perubahan terpilih. Gunakan `git show --stat <has
 | 19 | `92aa743` | Perbaikan durasi tepat pada jalur cepat. Pilihan fleksibel tetap tersedia. |
 | 19 | `4d7c995` | [AI Highlight Discovery](backend/QUICK_CLIPS.md#meninjau-lima-kandidat-teratas) menambah opsi `refine_hooks`, kutipan dan pemutar lokal lima detik serta penilaian di peramban. Penilaian hanya berpengaruh bila diminta pada pencarian berikutnya untuk video dan batas klip yang sama. |
 | 19 | `45cdb00` | Tiga preset subtitle, lima font, warna teks dan sorotan, posisi vertikal dan batas baris. Hingga 12 template tersimpan di peramban melalui `clipforge.subtitleTemplates.v1`. Pekerjaan antrean memakai salinan setelan. Pilih **Bawaan** untuk memulihkan gaya lama. |
+| 19 | `574c9b6` | [Antrean render](backend/JOB_QUEUE.md) untuk 1–10 klip. Pilihan cepat menyimpan gaya berdasarkan ID rentang dan seleksi otomatis menggunakan nomor awal. Mode hemat membatasi satu thread per tahap render. Pengulangan mempertahankan ID dan memeriksa revisi sumber. |
 
 ## Transkripsi dan eksperimen
 
@@ -203,12 +204,16 @@ Buka [Media sosial](http://localhost:5173/#social) melalui `localhost` dan gunak
 
 **Uji template pada 19 Desember 2026.** Sebanyak 310 tes backend dan 4 tes frontend lulus, termasuk pemeriksaan warna serta posisi pratinjau terhadap MP4. ESLint dan Vite lulus. Chrome menguji simpan, muat ulang, hapus, pratinjau proyek lokal serta layar 390 piksel. Permintaan pembuatan proyek cepat dicegat di browser. Pengujian antrean menggunakan simulasi. Ekspor FFmpeg terpisah pada sumber sintetis dengan awal 123 ms menghasilkan MP4 720 × 1280, audio dan SRT yang sesuai untuk Podcast 15 detik, Gaming 30 detik dan Edukasi 60 detik. Tidak ada model baru. Lebar teks dan waktu sorotan kata masih memakai perkiraan.
 
+**Uji batch pada 19 Desember 2026.** Sebanyak 313 tes backend dan 6 tes frontend lulus, termasuk batas 1, 5 dan 10 klip, kandidat terbatas, simulasi RAM rendah serta pemulihan satu render gagal. ESLint dan build Vite lulus. Chrome memeriksa alur otomatis pada desktop dan perubahan urutan pilihan cepat di layar 390 piksel dengan pembuatan proyek dicegat.
+
+Satu pengukuran lokal memakai video sintetis 250 detik, 320 × 180 pada 15 fps dan nada 330 Hz. Transkrip siap pakai berisi 10 ujaran berbeda sepanjang 20 detik dengan jeda 5 detik. SQLite terpisah, mode hemat aktif, preset Podcast, Gaming dan Edukasi bergantian, perbaikan otomatis serta model konteks nonaktif. Seleksi sampai akhir render memerlukan 154,17 detik. Sampel tiap 200 ms mencatat paling banyak satu proses FFmpeg dan puncak total memori residen proses pengujian beserta anaknya 262 MiB. FFprobe memeriksa 10 MP4 720 × 1280 dengan video dan audio 20 detik (toleransi 40 ms). Semua SRT mulai di 0 dan berakhir di 20 detik. Angka ini belum mencakup Whisper, pengunduhan, atau perbandingan dengan mode biasa pada video nyata.
+
 Dari akar repositori pada Git Bash, jalankan pemeriksaan berikut. Setiap baris memakai subshell independen.
 
 ```bash
 (cd backend && source .venv312/Scripts/activate && python -m pip check)
 (cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python -m unittest discover -s tests)
-(cd frontend && node --test tests/momentRatings.test.mjs tests/subtitleTemplates.test.mjs && npm run lint && npm run build)
+(cd frontend && node --test tests/batchPlan.test.mjs tests/momentRatings.test.mjs tests/subtitleTemplates.test.mjs && npm run lint && npm run build)
 git diff --check
 ```
 

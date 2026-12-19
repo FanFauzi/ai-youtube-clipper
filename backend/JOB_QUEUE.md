@@ -10,11 +10,14 @@ Jalankan satu proses Uvicorn per database dengan perintah di README. Perbarui de
 - Untuk render, simpan pilihan highlight dan klik **Antrekan render MP4** di editor 9:16. Tiap permintaan memakai pengaturan yang dipilih saat itu. Anda bisa menambahkan beberapa cuplikan. Render identik yang masih aktif akan ditolak.
 - Antrean menjalankan satu pekerjaan pada satu waktu, sesuai urutan masuk. Pekerjaan berikutnya dapat berjalan setelah pekerjaan aktif selesai, dijeda atau gagal. Menutup tab tidak menghentikan backend. Daftar diperbarui setiap 2,5 detik selama ada pekerjaan aktif.
 - **Keluarkan** membatalkan render atau Fokus streamer yang masih menunggu. Transkripsi standar yang dikeluarkan masuk status jeda agar checkpoint tetap bisa dipakai. Setelah transkripsi standar berjalan, gunakan **Jeda** dan **Lanjutkan** pada kartu proyek. Render dan Fokus streamer yang sudah berjalan perlu menunggu hingga selesai.
-- **Riwayat dan hasil MP4** menampilkan sepuluh pekerjaan terakhir dan hasil MP4 yang lebih lama. Unduh hasil yang ingin disimpan sebelum mengganti video atau menghapus proyek. Ekspor lokal memakai ruang disk sampai video diganti atau proyek dihapus. Perubahan video dan transkrip dibatasi selama proyek memiliki pekerjaan aktif.
+- **Riwayat dan hasil MP4** menampilkan sepuluh pekerjaan terakhir serta render lama yang selesai, gagal atau dibatalkan. Unduh hasil yang ingin disimpan sebelum mengganti video atau menghapus proyek. Ekspor lokal memakai ruang disk sampai video diganti atau proyek dihapus. Perubahan video dan transkrip dibatasi selama proyek memiliki pekerjaan aktif.
+- Pilih **Ulangi klip** pada render yang gagal. Aplikasi memeriksa kembali revisi dan pilihan lalu menggunakan ID, posisi antrean dan template semula. Render ini bisa mendahului pekerjaan yang masuk lebih baru. Hasil dan draf lain tetap utuh.
 
 ## CPU dan RAM
 
 Buka **Pengaturan CPU dan RAM**. Perubahan tersimpan untuk pekerjaan berikutnya dan bertahan setelah restart.
+
+Pada Klip otomatis dan Cari momen cepat, **Hemat CPU dan RAM saat render** aktif secara bawaan di antarmuka. Setiap tahap render memakai satu thread sehingga waktu proses bisa lebih lama. Impor, transkripsi dan seleksi mengikuti pengaturan umum. API tanpa `render_plan.economy=true` tetap menggunakan jumlah thread umum. Saat merender kelompok, aplikasi hanya mempertahankan segmen transkrip yang menyentuh klip atau perluasan batasnya. Antrean memeriksa RAM kembali sebelum memulai klip berikutnya.
 
 | Pengaturan | Bawaan | Pengaruh |
 |---|---|---|
@@ -40,6 +43,7 @@ Sesudah backend dimulai ulang, pekerjaan yang menunggu tetap dalam antrean. Tran
 | `GET /api/v1/queue` | Pekerjaan aktif, riwayat, estimasi detik hingga selesai, thread dan memori |
 | `PUT /api/v1/queue/limits` | Menyimpan `threads` dan `reserve_mb` |
 | `DELETE /api/v1/queue/{id}` | Mengeluarkan pekerjaan yang masih menunggu |
+| `POST /api/v1/queue/{id}/retry` | Mengantrekan ulang satu render gagal dan mengembalikan 202. Permintaan ganda saat menunggu, berjalan atau selesai ditolak. |
 | `GET /api/v1/queue/{id}/video` | Mengunduh MP4 yang sudah selesai |
 | `POST /api/v1/projects/{id}/transcribe` | Menambahkan transkripsi ke antrean dan mengembalikan 202 |
 | `POST /api/v1/projects/{id}/highlights/{clip}/vertical/queue?revision=…` | Mengantrekan render dengan JSON pengaturan editor dan mengembalikan ID pekerjaan |
