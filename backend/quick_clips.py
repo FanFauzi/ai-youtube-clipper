@@ -1,5 +1,6 @@
 """Caption-first discovery. Keep media downloads and rendering behind explicit selection."""
 from bisect import bisect_left, bisect_right
+from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
 import json
@@ -242,6 +243,11 @@ def general_windows(groups, cuts, left, right, target, targets, fixed, refine=Fa
     windows = []
     previous_start = None
     ends = [g["end"] for g in groups]
+    texts = [" ".join(g["lines"]) for g in groups]
+    tokens = [highlights.WORD.findall(text.casefold()) for text in texts]
+    sizes = [sum(map(len, g["lines"])) for g in groups]
+    starts_sec = [g["start"] / 1000 for g in groups]
+    ends_sec = [end / 1000 for end in ends]
     for i, first in enumerate(groups):
         start = first["start"] / 1000
         if start >= right or first["end"] <= left * 1000 or (not fixed and start < left):
@@ -257,42 +263,56 @@ def general_windows(groups, cuts, left, right, target, targets, fixed, refine=Fa
             previous_start = start
             limit = round(start + target, 3)
             i = bisect_right(ends, round(start * 1000))
-        end, speech, lines, characters = start, 0, [], 0
+        limit_ms = round(limit * 1000)
+        end, speech, characters = start, 0, 0
+        words, seen = [], set()
+        intro = humor_hooks.opening(groups[i]["lines"][0], False) if refine and i < len(groups) else None
         # Bound pathological subtitle density and keep individual sentences intact.
-        for j, group in enumerate(groups[i:i+100], i):
-            if group["start"] / 1000 - end > 4.5 or group["start"] / 1000 >= limit:
+        for j in range(i, min(i+100, len(groups))):
+            group = groups[j]
+            if starts_sec[j] - end > 4.5 or starts_sec[j] >= limit:
                 break
             if not fixed and group["end"] / 1000 > limit:
                 break
-            end = min(group["end"] / 1000, limit)
-            speech += end - max(start, group["start"] / 1000)
-            characters += sum(map(len, group["lines"]))
+            end = min(ends_sec[j], limit)
+            speech += end - max(start, starts_sec[j])
+            characters += sizes[j]
             if characters > 3000:
                 break
-            lines.extend(group["lines"])
+            if len(words) < 10:
+                words.extend(tokens[j])
+            seen.update(tokens[j])
             length = target if fixed else end - start
-            if fixed and j + 1 < len(groups) and groups[j+1]["start"] < round(limit * 1000):
+            if fixed and j + 1 < len(groups) and groups[j+1]["start"] < limit_ms:
                 continue
             if length < target * .7 or speech < length * .5:
                 continue
-            text = " ".join(lines)
-            words = highlights.WORD.findall(text.casefold())
-            seen = set(words)
             matches = [term for term in targets if seen & term]
             if len(seen) < 6 or (targets and not matches):
                 continue
+            text = " ".join(texts[i:j+1])
             potential = highlights._dialogue(text, words, seen, length, speech / length)
             factors = potential["factors"]
+            if refine:
+                # A later speaker's question and punctuation outside the clip earn no credit.
+                opening = humor_hooks.first_sentence(groups[i]["lines"][0])
+                if not intro or groups[i]["start"] < round(start * 1000):
+                    factors.pop("Pembuka menarik", None)
+                elif intro[1] or set(highlights.WORD.findall(opening.casefold())[:6]) & highlights.REACTIONS:
+                    factors["Pembuka menarik"] = 25
+                else:
+                    factors.pop("Pembuka menarik", None)
+                if fixed and group["end"] > limit_ms:
+                    factors.pop("Akhir kalimat", None)
             factors["Durasi"] = round(10 * max(0, 1 - abs(length-target) / (.3 * target)))
             potential["score"] = sum(factors.values())
             weight = potential["score"] + 40 * len(matches) / max(1, len(targets))
             if i == 0 or groups[i-1]["lines"][-1].endswith((".", "?", "!")):
                 weight += 8
             if refine:
-                intro = humor_hooks.opening(lines[0], False)
-                weight += min(6, intro[0] / 4) if intro else -3
+                weight += min(6, intro[0] / 4) if intro else -8
                 if fixed:
-                    weight -= humor_hooks.cut_penalty(group, round(limit * 1000))
+                    weight -= humor_hooks.cut_penalty(group, limit_ms)
             windows.append((weight, round(start * 1000), round(limit * 1000) if fixed else group["end"], potential,
                             sorted(w for match in matches for w in seen & match), None))
     return windows
@@ -361,33 +381,43 @@ def preview(query):
     url, kind, title = video_links.parse(str(query.source_url))
     if kind != "youtube":
         raise HTTPException(422, "Cari momen cepat membutuhkan tautan YouTube.")
-    key = url, sha256(query.srt.encode()).digest() if query.srt is not None else None
+    key = (url, sha256(query.srt.encode()).digest() if query.srt is not None else None,
+           query.model_dump(exclude={"source_url", "srt"}))
     with _lock:
         now = time.monotonic()
         for ticket in list(_previews):
             if _previews[ticket][0] <= now:
                 del _previews[ticket]
-        source = next((s for _, k, s, _ in _previews.values() if k == key), None)
+        source = clips = None
+        for _, k, s, results in _previews.values():
+            if k[:2] == key[:2]:
+                source = s
+                if k == key:
+                    clips = results
+                    break
     cached = source is not None
-    if not _slots.acquire(blocking=False):
-        raise HTTPException(429, "Analisis lain sedang berjalan. Coba lagi sebentar.")
-    try:
-        if not cached:
-            if query.srt is not None:
-                segments = read_srt(query.srt)
-                source = dict(segments=segments, duration=max(s["end"] for s in segments),
-                              source="SRT", language="und", chapters=[], title=title)
-            else:
-                source = youtube_source(url)
-        clips = candidates(source, query)
-    finally:
-        _slots.release()
+    ranked = clips is not None
+    if not ranked:
+        if not _slots.acquire(blocking=False):
+            raise HTTPException(429, "Analisis lain sedang berjalan. Coba lagi sebentar.")
+        try:
+            if not cached:
+                if query.srt is not None:
+                    segments = read_srt(query.srt)
+                    source = dict(segments=segments, duration=max(s["end"] for s in segments),
+                                  source="SRT", language="und", chapters=[], title=title)
+                else:
+                    source = youtube_source(url)
+            clips = candidates(source, query)
+        finally:
+            _slots.release()
     ticket = secrets.token_urlsafe(24)
     with _lock:
         if len(_previews) >= 12:
             del _previews[next(iter(_previews))]
         _previews[ticket] = time.monotonic() + TTL, key, source, clips
-    return dict(ticket=ticket, clips=clips, cached=cached, humor=humor_mode(query), url=url, title=source["title"],
+    return dict(ticket=ticket, clips=deepcopy(clips), cached=cached, ranked_cached=ranked,
+                humor=humor_mode(query), url=url, title=source["title"],
                 source=source["source"], language=source["language"], duration=source["duration"])
 
 

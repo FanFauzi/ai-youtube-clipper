@@ -82,6 +82,7 @@ function HookStats({ post, platform, item, base, busy, run }) {
   const snapshot = history[age]
   const [percent, setPercent] = useState(snapshot?.retention ?? '')
   if (!item.profile) return <small>Belum ada pembuka dari hasil render.</small>
+  if (item.profile.version === 1) return <small>Profil lama. Perbarui statistik dengan MP4 dan SRT asli tersedia.</small>
   if (!snapshot || !['published', 'posted'].includes(item.state) ||
       (platform === 'tiktok' && item.video_ids?.length !== 1)) {
     return <small>{item.profile.hook} · Belum memenuhi syarat perbandingan.</small>
@@ -107,6 +108,46 @@ function HookStats({ post, platform, item, base, busy, run }) {
       {snapshot.retention != null && <button type="button" disabled={busy} onClick={() => save(null)}>Hapus</button>}
     </form>
   </details>
+}
+
+function HookValidation({ base, platform, busy }) {
+  const [report, setReport] = useState(null)
+  const [loading, setLoading] = useState(false)
+  async function validate() {
+    setLoading(true)
+    try {
+      const { data } = await axios.get(base + '/validation', { params: { platform } })
+      setReport(data)
+    } catch {
+      setReport({ error: true })
+    } finally {
+      setLoading(false)
+    }
+  }
+  if (!platform) return <p>Pilih satu platform untuk menguji skor hook dengan riwayat publikasi.</p>
+  const names = { ...metrics, retention: 'Retensi' }
+  return <div className="sm-validation">
+    <button disabled={busy || loading} onClick={validate}>{loading ? 'Menghitung…' : 'Uji skor hook'}</button>
+    <div role="status">
+      {report && (report.error ? <p>Gagal membaca riwayat lokal. Coba lagi.</p> :
+        !report.connected ? <p>Hubungkan akun {platforms[platform]} terlebih dahulu.</p> : <>
+          <p><strong>{platforms[platform]} · Semua tanggal · Akun aktif</strong></p>
+          <p>{report.published} kiriman publik dari render Clipforge · {report.sources} video sumber teridentifikasi
+            {' · '}{report.eligible} klip dengan metrik yang memenuhi syarat · {report.retention} dengan retensi</p>
+          <p>{Object.entries(report.hooks).map(([hook, n]) => hook + ' ' + n).join(' · ') ||
+            'Belum ada pembuka teridentifikasi. Perbarui statistik jika berkas ekspor tersedia.'}</p>
+          <p>Pada pengukuran terakhir, {report.early} kiriman berusia kurang dari 24 jam dan {report.low_views} di bawah {report.min_views} tayangan. Keduanya dapat mencakup kiriman yang sama.</p>
+          {!report.test.episodes ? <p>Belum cukup data untuk mengukur akurasi. Perlu dua klip berbeda hook dari
+            satu video baru dan riwayat sebelumnya dari minimal {report.min_sources} sumber untuk tiap kelompok pembanding.</p> : <>
+            <p>Ketepatan memilih klip dengan performa lebih tinggi pada {report.test.episodes} video uji.
+              Skor seri mendapat setengah poin. Hasil ini mengukur kecocokan historis.</p>
+            {Object.entries(report.test.signals).filter(([, s]) => s.pairs).map(([key, s]) =>
+              <p key={key}>{names[key]} · {s.pairs} pasang · Awal {format(100 * s.base / s.pairs)}%
+                {' · '}Disesuaikan {format(100 * s.adjusted / s.pairs)}%</p>)}
+          </>}
+        </>)}
+    </div>
+  </div>
 }
 
 export function Insights({ posts, base, labels, busy, run }) {
@@ -164,6 +205,8 @@ export function Insights({ posts, base, labels, busy, run }) {
       </button>)}
     </div>
     <p>Angka kumulatif untuk kiriman pada periode terpilih. Definisi tayangan berbeda tiap platform. Tanda — berarti data belum tersedia.</p>
+    <HookValidation key={platform + posts.map(p => p.id + '-' + p.revision).join(',')}
+      base={base} platform={platform} busy={busy} />
     <details className="sm-retention">
       <summary>Performa hook dan retensi</summary>
       <p>Perbarui statistik klip publik yang dikirim dari hasil render Clipforge. Sistem membandingkan rasio suka,

@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import axios from 'axios'
 import DialogueReview from './DialogueReview'
 import Highlights from './Highlights'
 import JobQueue from './JobQueue'
-import SocialPage from './SocialPage'
 import { AutoSettings, ClipResults } from './AutoClips'
 import VideoLink from './VideoLink'
 import QuickMoments from './QuickMoments'
@@ -11,6 +10,17 @@ import { automaticSettings, linkSettings, linkError, normalizeLink, isYouTube } 
 import './App.css'
 
 const API = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
+const SocialPage = lazy(() => import('./SocialPage'))
+const isActive = job => ['waiting', 'running', 'cancelling'].includes(job.state)
+
+async function fetchWorkspace(signal, renderOnly) {
+  const get = name => axios.get(`${API}/api/v1/${name}`, { signal })
+  const [work, listing] = await Promise.all([get('queue'), renderOnly ? null : get('projects')])
+  const active = work.data.jobs.filter(isActive)
+  const refresh = !active.length || active.some(job => job.kind !== 'render')
+  const projects = listing || (refresh && await get('projects'))
+  return { queue: work.data, projects: projects?.data }
+}
 
 function TranscriptionControls({ project, disabled, starting, onStart }) {
   const saved = project.transcription_progress
@@ -118,12 +128,12 @@ function App() {
   const [transcribingId, setTranscribingId] = useState('')
   const [error, setError] = useState('')
 
-  const loadProjects = useCallback((signal) => {
-    return Promise.all(['projects', 'queue'].map(name => axios.get(`${API}/api/v1/${name}`, { signal })))
-      .then(([{ data }, work]) => {
+  const loadProjects = useCallback((signal, renderOnly = false) => {
+    return fetchWorkspace(signal, renderOnly)
+      .then(({ projects, queue }) => {
         if (signal?.aborted) return
-        setProjects(data)
-        setQueue(work.data)
+        if (projects) setProjects(projects)
+        setQueue(queue)
         setError('')
       })
       .catch(() => {
@@ -140,14 +150,16 @@ function App() {
     return () => controller.abort()
   }, [loadProjects])
 
-  const active = queue?.jobs.filter(job => ['waiting', 'running', 'cancelling'].includes(job.state)) || []
-  const running = !!active.length || projects.some(project => ['transcribing', 'importing'].includes(project.status))
+  const active = queue?.jobs.filter(isActive) || []
+  const processing = projects.some(project => ['transcribing', 'importing'].includes(project.status))
+  const running = !!active.length || processing
+  const renderOnly = !processing && !!active.length && active.every(job => job.kind === 'render')
   useEffect(() => {
     if (!running) return
     const controller = new AbortController()
     let timer
     async function poll() {
-      await loadProjects(controller.signal)
+      await loadProjects(controller.signal, renderOnly)
       if (!controller.signal.aborted) timer = setTimeout(poll, 2500)
     }
     timer = setTimeout(poll, 2500)
@@ -155,7 +167,7 @@ function App() {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [running, loadProjects])
+  }, [running, renderOnly, loadProjects])
 
   function refreshProjects() {
     setLoading(true)
@@ -294,7 +306,9 @@ function App() {
           <span className="local-pill"><span className="status-dot" /> Local environment</span>
         </header>
 
-        {social ? <SocialPage api={API} /> : <div className="content">
+        {social ? <Suspense fallback={<p role="status">Memuat media sosial…</p>}>
+          <SocialPage api={API} />
+        </Suspense> : <div className="content">
           <div className="page-heading">
             <div>
               <div className="eyebrow">YOUR CREATIVE WORKSPACE</div>

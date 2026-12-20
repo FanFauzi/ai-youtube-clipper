@@ -20,9 +20,15 @@ QUESTION = re.compile(r"\b(?:kenapa|mengapa|siapa(?! tahu)|gimana|bagaimana|apak
                       r"why|what|how|when)\b", re.I)
 
 
+def first_sentence(line):
+    # Preserve decimal numbers, stop at the first completed utterance.
+    match = re.search(r"[?!]|(?<!\d)\.|\.(?!\d)", line)
+    return line[:match.end()] if match else line
+
+
 def opening(line, boundary):
     """Judge the first utterance, not a question buried later in the clip."""
-    first = re.split(r"(?<=[.?!])\s*", line, maxsplit=1)[0]
+    first = first_sentence(line)
     words = highlights.WORD.findall(first.casefold())[:12]
     content = set(words) - FILLER
     if (not content or len(words) < 3 or len(set(words)) < len(words) / 2
@@ -47,7 +53,7 @@ def cut_penalty(group, end):
     if end >= group["end"]:
         return 0
     distance = min(end - group["start"], group["end"] - end)
-    return 4 + min(8, distance / 125)
+    return 8 + min(10, distance / 100)
 
 
 def fixed_positions(groups, windows, boundaries, span):
@@ -98,8 +104,7 @@ def windows(groups, cuts, left, right, target, targets, require_topic):
     lines = [" ".join(g["lines"]) for g in groups]
     tokens = [highlights.WORD.findall(line.casefold()) for line in lines]
     laughs = [bool(LAUGH.search(line)) for line in lines]
-    openings = [opening(line, not i or groups[i]["start"] - groups[i-1]["end"] >= 350
-                        or lines[i-1].endswith((".", "!", "?"))) for i, line in enumerate(lines)]
+    openings = {}
     keywords = set().union(*targets)
     matches = [keywords.intersection(row) for row in tokens]
     for j, reaction in enumerate(groups):
@@ -135,6 +140,10 @@ def windows(groups, cuts, left, right, target, targets, require_topic):
             seen.update(tokens[i])
             length = end - start
             lead = reaction["start"] - start
+            if i not in openings:
+                boundary = (not i or groups[i]["start"] - groups[i-1]["end"] >= 350
+                            or lines[i-1].endswith((".", "!", "?")))
+                openings[i] = opening(lines[i], boundary)
             if (openings[i] and not laughs[i] and lead >= 2000 and length >= 5000
                     and spoken >= .5 * length and len(seen) >= 6 and (topics or not require_topic)):
                 points, question, content = openings[i]

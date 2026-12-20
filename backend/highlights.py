@@ -3,6 +3,7 @@
 import json
 import math
 import re
+from bisect import bisect_left, bisect_right
 from http.client import HTTPException
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
@@ -38,6 +39,7 @@ def _groups(segments, duration):
 
 
 def _windows(groups, timeline=None, contextual=False):
+    tokens_by_group = [WORD.findall(" ".join(g["lines"]).casefold()) for g in groups]
     for i, first in enumerate(groups):
         start = end = first["start"]
         lines, tokens, seen = [], [], set()
@@ -50,11 +52,9 @@ def _windows(groups, timeline=None, contextual=False):
             end = group["end"]
             speech += end - group["start"]
             reviewed |= group["reviewed"]
-            for line in group["lines"]:
-                lines.append(line)
-                words = WORD.findall(line.casefold())
-                tokens.extend(words)
-                seen.update(words)
+            lines.extend(group["lines"])
+            tokens.extend(tokens_by_group[j])
+            seen.update(tokens_by_group[j])
             length = end - start
             if length < 20000 or speech < length * .25 or len(tokens) < 8 or len(seen) < 6:
                 continue
@@ -98,7 +98,7 @@ def _windows(groups, timeline=None, contextual=False):
 def _dialogue(text, words, seen, duration, coverage):
     opening = set(words[:10])
     points = {}
-    if opening & (QUESTIONS | REACTIONS) or "?" in " ".join(text.split()[:10]):
+    if opening & (QUESTIONS | REACTIONS) or "?" in " ".join(text.split(None, 10)[:10]):
         points["Pembuka menarik"] = 25
     if seen & TURNS:
         points["Perubahan cerita"] = 15
@@ -161,9 +161,13 @@ def candidates(data, timeline=None, pinned=(), *, contextual=False, limit=MAX_CL
     """Select distinct moments. The manual view keeps its original five-clip default."""
     groups = _groups(data["segments"], float(data["duration"]))
     if timeline is None and not contextual and "_ranked" in data:
-        return [{**clip, "text": " ".join(line for g in groups
-                    if clip["start"] < g["end"] / 1000 and g["start"] / 1000 < clip["end"]
-                    for line in g["lines"])} for clip in data["_ranked"]]
+        starts = [g["start"] / 1000 for g in groups]
+        ends = [g["end"] / 1000 for g in groups]
+        ranked = []
+        for clip in data["_ranked"]:
+            excerpt = groups[bisect_right(ends, clip["start"]):bisect_left(starts, clip["end"])]
+            ranked.append({**clip, "text": " ".join(line for g in excerpt for line in g["lines"])})
+        return ranked
     picked, fingerprints = [], []
     for clip in _ranked(groups, timeline, contextual, pinned):
         if any(clip["start"] < other["end"] and other["start"] < clip["end"] for other in picked):

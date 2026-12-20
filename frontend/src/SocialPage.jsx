@@ -213,7 +213,7 @@ function PostRow({ post, base, accounts, open, run, busy }) {
 
 export default function SocialPage({ api }) {
   const base = api + '/api/v1/social'
-  const [data, setData] = useState({ clips: [], posts: [], accounts: {} })
+  const [data, setData] = useState({ clips: [], posts: [], accounts: {}, loading: true })
   const [active, setActive] = useState(null)
   const [clip, setClip] = useState('')
   const [filter, setFilter] = useState('')
@@ -286,7 +286,8 @@ export default function SocialPage({ api }) {
       if (item.state === 'draft') setActive(item.id)
       else requestAnimationFrame(() => document.getElementById('post-' + item.id)?.scrollIntoView({ block: 'center' }))
     }} />}
-    {tab === 'stats' && <Insights posts={data.posts} base={base} labels={labels} busy={busy} run={run} />}
+    {tab === 'stats' && (data.loading && !error ? <p role="status">Memuat statistik…</p> :
+      <Insights posts={data.posts} base={base} labels={labels} busy={busy} run={run} />)}
     {tab === 'posts' && <>
     {post ? <Editor key={post.id} post={post} base={base} accounts={data.accounts} planned={planned}
         close={() => { setActive(null); setPlanned('') }} busy={busy} run={run} />

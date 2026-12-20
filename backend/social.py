@@ -109,7 +109,8 @@ def exported_hook(db, post):
         segments = quick_clips.read_srt(srt.read_text(encoding="utf-8"))
         variant = "refined" if (item.options.get("refinement") or {}).get("state") == "accepted" else "original"
         return performance.profile(project, job_queue.export_id(item), item.options.get("settings", {}),
-                                   performance.intro(segments, 0, 5), variant)
+                                   performance.intro(segments, 0, 5), variant,
+                                   (item.options.get("potential") or {}).get("score"))
     except (HTTPException, OSError, ValueError, AttributeError):
         return None
 
@@ -304,6 +305,11 @@ def router(get_db, origin):
 
     api = APIRouter(prefix="/api/v1/social", dependencies=[Depends(guard)])
 
+    @api.get("/validation")
+    def validation(platform: Platform, db=Depends(get_db)):
+        account = accounts.get(platform)
+        return performance.validation(db, platform, account.id if account else None)
+
     @api.post("/performance")
     def compare(payload: Comparison, db=Depends(get_db)):
         if payload.ticket and not payload.project_id:
@@ -464,7 +470,7 @@ def router(get_db, origin):
         for key, info in results.items():
             if platform and key != platform:
                 continue
-            if not info.get("profile"):
+            if (info.get("profile") or {}).get("version") != performance.PROFILE_VERSION:
                 profile = exported_hook(db, row)
                 if profile:
                     info["profile"] = profile
@@ -491,8 +497,9 @@ def router(get_db, origin):
         if payload.percent is None:
             snapshot.pop("retention", None)
             snapshot.pop("retention_at", None)
+            snapshot.pop("entered_at", None)
         else:
-            snapshot.update(retention=payload.percent, retention_at=snapshot["at"])
+            snapshot.update(retention=payload.percent, retention_at=snapshot["at"], entered_at=time.time())
         info["observations"] = {**history, age: snapshot}
         row.deliveries = {**row.deliveries, platform: info}
         return commit(db, row)

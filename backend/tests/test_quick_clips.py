@@ -20,6 +20,16 @@ Subtitle yang jelas membantu penonton membaca saat menonton video.
 
 
 class DiscoveryTests(TestCase):
+    def test_refinement_does_not_credit_late_question_or_unheard_ending(self):
+        rows = [(0, 5000, "Besok libur. Kenapa masih masuk kerja?"),
+                (5000, 17500, "Ternyata besok memang harus pergi ke kantor.")]
+        source = dict(segments=quick.normalize(rows, "id"), duration=20, chapters=[])
+        query = quick.Search(source_url=URL, seconds=15, end=15, refine_hooks=True)
+        clip = quick.candidates(source, query)[0]
+        self.assertTrue(clip["cuts_caption"])
+        self.assertNotIn("Pembuka menarik", clip["potential"]["factors"])
+        self.assertNotIn("Akhir kalimat", clip["potential"]["factors"])
+
     def test_fixed_windows_include_joke_without_crossing_chapters(self):
         rows = [(54231, 59231, "Kenapa kamu bawa payung ke kantor?"),
                 (59231, 68123, "Katanya mau hujan pekerjaan. [tertawa]"),
@@ -209,6 +219,20 @@ class QuickFlowTests(ProjectTestCase):
         with patch("quick_clips.TTL", -1):
             expired = self.client.post(self.preview, json=self.payload).json()
         self.assertEqual(self.create(expired, [expired["clips"][0]["id"]]).status_code, 409)
+
+    def test_repeated_search_reuses_only_identical_results_and_isolates_tickets(self):
+        request = quick.Search(**self.payload)
+        with patch.object(quick, "candidates", wraps=quick.candidates) as rank:
+            a = quick.preview(request)
+            a["clips"][0]["potential"]["score"] = -1
+            b = quick.preview(request)
+            self.assertTrue(b["ranked_cached"])
+            self.assertGreaterEqual(b["clips"][0]["potential"]["score"], 0)
+            self.assertNotEqual(a["ticket"], b["ticket"])
+            rank.assert_called_once()
+            for fields in (dict(topic="subtitle"), dict(start=15), dict(refine_hooks=True),
+                           dict(duration_mode="fixed"), dict(srt=SRT.replace("judul", "hook"))):
+                self.assertFalse(quick.preview(request.model_copy(update=fields))["ranked_cached"])
 
     def create(self, result, ids, link=URL):
         return self.client.post(self.projects, json=dict(source_url=link, import_video=True,

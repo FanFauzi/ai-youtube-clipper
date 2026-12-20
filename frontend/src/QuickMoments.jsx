@@ -177,7 +177,8 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
     {busy && <p role="status">Membaca takarir dan menilai kandidat…</p>}
     {error && <p className="error-banner" role="alert">{error}</p>}
     {data && <div className="quick-results">
-      <strong role="status">{data.clips.length} kandidat · {data.elapsed} dtk · {data.source}{data.cached && ' · dari cache'}</strong>
+      <strong role="status">{data.clips.length} kandidat · {data.elapsed} dtk · {data.source}
+        {data.cached && (data.ranked_cached ? ' · hasil tersimpan' : ' · takarir tersimpan')}</strong>
       {data.source === 'SRT' && <p className={data.requestedEnd > data.duration ? 'quick-warning' : undefined}>
         SRT berakhir pada {timestamp(data.duration)}.
         {data.requestedEnd > data.duration && <> Bagian setelahnya hingga {timestamp(data.requestedEnd)} belum dicari.

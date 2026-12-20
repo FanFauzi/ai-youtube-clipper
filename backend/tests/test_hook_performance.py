@@ -15,7 +15,7 @@ from test_quick_clips import URL, SRT
 def delivery(source, hook, likes=60, retention=None, *, days=3, views=1000,
              state="published", account="channel", seconds=30):
     now = time.time()
-    info = dict(profile=dict(version=1, source=source, hook=hook, seconds=seconds,
+    info = dict(profile=dict(version=hp.PROFILE_VERSION, source=source, hook=hook, seconds=seconds,
                              clip_id=f"0-{seconds*1000}"), remote="mock-" + source, state=state,
                 sent_at=now-days*hp.DAY, measured_at=now, account=account,
                 metrics=dict(views=views, likes=likes, comments=None))
@@ -42,6 +42,49 @@ class HookTests(ProjectTestCase):
 
     def preview(self):
         return self.client.post("/api/v1/moments/preview", json=dict(source_url=URL, srt=SRT)).raise_for_status().json()
+
+    def test_opening_does_not_borrow_a_question_from_another_speaker(self):
+        self.assertEqual(hp.opening("Besok libur. Kenapa masih kerja?"), "Pernyataan")
+        self.assertEqual(hp.opening("Kapan libur? Besok pagi."), "Pertanyaan")
+        self.assertEqual(hp.opening("Harga tiket 3.500 rupiah. Kok murah?"), "Angka")
+        self.assertEqual(hp.opening("Besok libur [tertawa] satu hari. Kenapa?"), "Pernyataan")
+        self.assertIsNone(hp.opening("[tertawa]. Kenapa masih kerja?"))
+
+    def test_validation_counts_real_zeros_but_not_unknowns_or_other_accounts(self):
+        early = delivery("early", "Tips", days=.5, views=8)
+        missing = delivery("missing", "Tips", likes=None)
+        self.seed(early, missing, delivery("zero", "Tips", likes=0),
+                  delivery("other", "Tips", account="other"), delivery("private", "Tips", state="private"))
+        report = self.client.get(self.base + "/validation?platform=youtube").raise_for_status().json()
+        self.assertEqual((report["published"], report["eligible"], report["sources"]), (3, 1, 3))
+        self.assertEqual((report["early"], report["low_views"], report["retention"]), (1, 1, 0))
+        self.assertFalse(report["test"]["episodes"])
+        self.assertNotIn("channel", json.dumps(report))
+        self.assertFalse(self.client.get(self.base + "/validation?platform=facebook").json()["connected"])
+
+    def test_forward_validation_holds_out_episode_and_ignores_late_measurements(self):
+        past = []
+        for i in range(3):
+            for hook, likes in (("Tips", 80), ("Pertanyaan", 10)):
+                info = delivery(hook + str(i), hook, likes, 0 if likes == 80 else 100)
+                info["sent_at"] -= 6 * hp.DAY
+                snap = info["observations"]["2"]
+                snap.update(at=snap["at"] - 6 * hp.DAY, entered_at=time.time())
+                past.append(info)
+        a, b = delivery("test", "Tips", 50), delivery("test", "Pertanyaan", 30)
+        a["profile"].update(base=70)
+        b["profile"].update(base=71, clip_id="30000-60000")
+        self.seed(a, b, *past)
+        url = self.base + "/validation?platform=youtube"
+        test = self.client.get(url).raise_for_status().json()["test"]
+        self.assertEqual(test["episodes"], 1)
+        self.assertEqual(test["signals"]["likes"], dict(pairs=1, base=0, adjusted=1))
+        self.assertEqual(test["signals"]["retention"]["pairs"], 0)
+        with self.session() as db:
+            records = hp.observations(db, "youtube", "channel", None)
+        # One of three control sources was only observed after the evaluation clips were posted.
+        records[(("Tips0", "0-30000"), 2)][1]["at"] = time.time()
+        self.assertFalse(hp.backtest(records)["episodes"])
 
     def test_holdout_rates_and_retention_do_not_mutate_ticket_or_use_views_as_retention(self):
         data = self.preview()
@@ -98,7 +141,8 @@ class HookTests(ProjectTestCase):
         file = job_queue.refinement.variant(path)
         file.write_bytes(b"demo")
         file.with_suffix(".srt").write_text(SRT)
-        info = dict(account="channel", state="published", remote="mock", sent_at=time.time()-3*hp.DAY)
+        info = dict(account="channel", state="published", remote="mock", sent_at=time.time()-3*hp.DAY,
+                    profile=dict(version=1, hook="Tips"))
         with self.session.begin() as db:
             db.add(WorkItem(id=1, state="done", kind="render", project_id="demo", seconds=25,
                             options=dict(clip_id="0-25000", export_clip_id="0-30000",
@@ -111,6 +155,7 @@ class HookTests(ProjectTestCase):
         with patch.object(social.providers, "request", return_value=response):
             post = self.client.post(url+"/insights").raise_for_status().json()
         delivery_info = post["deliveries"]["youtube"]
+        self.assertEqual(delivery_info["profile"]["version"], hp.PROFILE_VERSION)
         self.assertEqual(delivery_info["profile"]["clip_id"], "0-30000")
         self.assertEqual(delivery_info["profile"]["hook"], "Pertanyaan")
         self.assertEqual(delivery_info["observations"]["2"]["likes"], 0)

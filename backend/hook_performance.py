@@ -1,8 +1,10 @@
 """Offline comparisons of published hooks. No credentials, captions or media in the model."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from hashlib import sha256
 import json
+from itertools import combinations
 import math
+import re
 from statistics import mean, median
 import time
 
@@ -17,6 +19,7 @@ import video_links
 DAY = 86400
 MIN_VIEWS = 100
 MIN_SOURCES = 3
+PROFILE_VERSION = 2
 # Point budgets and minimum meaningful rate differences (percentage points).
 SIGNALS = {"likes": (2, 2), "comments": (1, .5), "shares": (1, .5), "retention": (4, 20)}
 
@@ -33,9 +36,11 @@ def source_key(url, project_id):
 
 
 def opening(text):
-    first = " ".join(text.split()[:12])
+    sentence = humor_hooks.first_sentence(text.strip())
+    # Ignore inline sound cues without borrowing speech from the next sentence.
+    first = " ".join(re.sub(r"\[[^\[\]]{1,60}\]", " ", sentence).split()[:12])
     words = highlights.WORD.findall(first.casefold())
-    if len(words) < 3:
+    if len(words) < 2 or "[" in first or "]" in first:
         return None
     if "?" in first or humor_hooks.QUESTION.search(" ".join(words[:6])):
         return "Pertanyaan"
@@ -55,13 +60,14 @@ def intro(segments, start, end):
                     if s["end"] > start and s["start"] < min(start + 5, end))[:240]
 
 
-def profile(project, clip_id, settings, text, variant):
+def profile(project, clip_id, settings, text, variant, base=None):
     """Freeze the exported interval, including an accepted boundary refinement."""
     label = opening(text)
     if not label or not clip_id:
         return None
     start, end = map(int, clip_id.split("-"))
-    return dict(version=1, source=source_key(project.source_url, project.id), clip_id=clip_id,
+    return dict(version=PROFILE_VERSION, source=source_key(project.source_url, project.id), clip_id=clip_id,
+                base=base if type(base) in (float, int) and 0 <= base <= 100 else None,
                 seconds=(end-start)/1000, hook=label, variant=variant,
                 style=sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()[:16])
 
@@ -104,24 +110,41 @@ def observe(platform, info):
     info["observations"] = history
 
 
-def observations(db, platform, account_id, exclude):
-    """Only compare the connected account. Keep at most one vote per exported interval."""
-    records = {}
+def publications(db, platform, account_id):
+    if not account_id:
+        return
     query = select(SocialPost.deliveries).where(SocialPost.state == "finished",
                                                SocialPost.render_id.is_not(None))
     for deliveries in db.scalars(query):
         info = deliveries.get(platform, {})
+        if info.get("account") == account_id and published(platform, info):
+            yield info
+
+
+def observations(db, platform, account_id, exclude, counts=None):
+    """Only compare the connected account. Keep at most one vote per exported interval."""
+    records = {}
+    for info in publications(db, platform, account_id):
         p = info.get("profile")
-        if (not p or p.get("version") != 1 or p["source"] == exclude or
-                info.get("account") != account_id or not published(platform, info)):
+        if counts is not None:
+            counts["published"] += 1
+            views = (info.get("metrics") or {}).get("views")
+            if isinstance(views, int) and views < MIN_VIEWS:
+                counts["low_views"] += 1
+            if info.get("measured_at") and info.get("sent_at") and info["measured_at"] - info["sent_at"] < DAY:
+                counts["early"] += 1
+        if not p or p.get("version") != PROFILE_VERSION or p["source"] == exclude:
             continue
+        if counts is not None:
+            counts["hooks"][p["hook"]] += 1
+            counts["sources"].add(p["source"])
         key = p["source"], p["clip_id"]
         for age, snapshot in info.get("observations", {}).items():
             if not any(k in snapshot for k in SIGNALS):
                 continue
             slot = key, int(age)
             if slot not in records or records[slot][1]["at"] < snapshot["at"]:
-                records[slot] = p, snapshot
+                records[slot] = dict(p, sent_at=info.get("sent_at")), snapshot
     return records
 
 
@@ -149,6 +172,64 @@ def comparison(records, hook, seconds):
     return evidence
 
 
+def adjusted_score(base, evidence):
+    return round(min(100, max(0, base + sum(v["points"] for v in evidence.values()))), 1)
+
+
+def backtest(records):
+    """Compare editorial vs adjusted scores on later pairs from the same held-out episode."""
+    by_episode = defaultdict(list)
+    for (_, age), (p, snap) in records.items():
+        if p.get("base") is not None and p.get("sent_at"):
+            by_episode[p["source"], age].append((p, snap))
+    results = {key: dict(pairs=0, base=0, adjusted=0) for key in SIGNALS}
+    # Bound the number of full historical comparisons on a large outbox.
+    tested = set()
+    episodes = set()
+    for (source, _), rows in sorted(by_episode.items(), key=lambda x: -x[0][1]):
+        for (a, x), (b, y) in combinations(rows[:10], 2):
+            if len(tested) >= 60:
+                break
+            pair = (source, tuple(sorted((a["clip_id"], b["clip_id"]))))
+            if pair in tested or a["hook"] == b["hook"] or abs(a["seconds"] - b["seconds"]) > 5:
+                continue
+            signals = [k for k in SIGNALS if k in x and k in y and x[k] != y[k]]
+            if not signals:
+                continue
+            tested.add(pair)
+            cutoff = min(a["sent_at"], b["sent_at"])
+            training = {}
+            for slot, (p, snap) in records.items():
+                if p["source"] == source or snap["at"] >= cutoff:
+                    continue
+                if "retention" in snap and snap.get("entered_at", math.inf) >= cutoff:
+                    snap = {k: v for k, v in snap.items() if k != "retention"}
+                training[slot] = p, snap
+            left, right = [comparison(training, p["hook"], p["seconds"]) for p in (a, b)]
+            if not left or not right:
+                continue
+            episodes.add(source)
+            raw = a["base"] - b["base"]
+            adjusted = adjusted_score(a["base"], left) - adjusted_score(b["base"], right)
+            for key in signals:
+                winner = x[key] - y[key]
+                result = results[key]
+                result["pairs"] += 1
+                for label, delta in (("base", raw), ("adjusted", adjusted)):
+                    result[label] += .5 if delta == 0 else int(delta * winner > 0)
+    return dict(episodes=len(episodes), signals=results)
+
+
+def validation(db, platform, account_id):
+    counts = dict(published=0, low_views=0, early=0, hooks=Counter(), sources=set())
+    records = observations(db, platform, account_id, None, counts)
+    counts["sources"] = len(counts["sources"])
+    return dict(connected=bool(account_id), platform=platform, **counts,
+                eligible=len({slot for slot, _ in records}),
+                retention=len({slot for (slot, _), (_, s) in records.items() if "retention" in s}),
+                test=backtest(records), min_views=MIN_VIEWS, min_sources=MIN_SOURCES)
+
+
 def evaluate(db, platform, account_id, source, clips):
     records = observations(db, platform, account_id, source) if account_id else {}
     scores, cache = {}, {}
@@ -163,7 +244,7 @@ def evaluate(db, platform, account_id, source, clips):
         if not evidence:
             continue
         base = clip["potential"]["score"]
-        adjusted = round(min(100, max(0, base + sum(v["points"] for v in evidence.values()))), 1)
+        adjusted = adjusted_score(base, evidence)
         scores[clip["id"]] = dict(hook=hook, base=base, score=adjusted,
                                   delta=round(adjusted-base, 1), evidence=evidence)
     return dict(platform=platform, connected=bool(account_id), scores=scores,
