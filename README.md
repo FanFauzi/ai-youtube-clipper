@@ -45,7 +45,7 @@ Di **Buat proyek baru**, tempel satu tautan YouTube publik atau tautan HTTPS lan
 
 Untuk YouTube, **Cari momen cepat** membaca takarir sebelum mengunduh video. Di **Durasi klip**, pilih **Tepat 60 detik** untuk klip satu menit. Tersedia juga 15 dan 30 detik. Pilihan **Fleksibel** mengikuti batas percakapan dan dapat berakhir jauh lebih cepat. Masukkan rentang atau kata kunci bila perlu, lalu klik **Cari momen**. Tinjau maksimal 30 kandidat dan pilih hingga 10 untuk dirender. Periksa durasi pada tombol **Impor & render**. Gunakan **Impor biasa · Whisper** untuk alur impor dan transkripsi lokal di atas. Lihat [cara memilih durasi](backend/QUICK_CLIPS.md#memilih-durasi).
 
-Untuk mencoba urutan baru, pilih **Humor · konteks dan punchline** dan centang **Utamakan batas dialog dan variasi topik**. Tinjau pembuka dan peringatan akhir klip. Jika ada salinan lokal, klik **Putar 5 detik**. Tandai **Cocok** atau **Kurang cocok**, lalu aktifkan **Dahulukan klip yang saya nilai cocok** saat mencari ulang video tersebut.
+Untuk mencoba urutan baru, pilih **Humor · konteks dan punchline** dan centang **Utamakan batas dialog dan variasi topik**. Periksa takarir terakhir dan peringatan akhir klip. Jika ada salinan lokal, klik **Putar pembuka** atau **Putar penutup** untuk meninjau lima detik. Tanpa salinan lokal, gunakan **Cek penutup di YouTube**. Tandai **Cocok** atau **Kurang cocok**, lalu aktifkan **Dahulukan klip yang saya nilai cocok** saat mencari ulang video tersebut.
 
 Untuk mengunggah file lokal, kosongkan kolom tautan, beri nama proyek, lalu pilih **Upload video**. Untuk menyimpan alamat tanpa mengunduh, centang **Simpan tautan sebagai referensi saja**.
 

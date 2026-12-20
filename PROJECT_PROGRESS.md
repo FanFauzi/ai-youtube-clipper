@@ -9,7 +9,7 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pemeriksaan | Keadaan saat serah terima |
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
-| Versi kode acuan | [`42474f7`](https://github.com/FanFauzi/ai-youtube-clipper/commit/42474f7) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
+| Versi kode acuan | [`17aeed6`](https://github.com/FanFauzi/ai-youtube-clipper/commit/17aeed6) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
 | Perubahan terakhir pada aplikasi | [Uji skor hook](backend/HOOK_PERFORMANCE.md) memakai riwayat akun aktif. Pencarian cepat menilai kalimat pertama dalam mode penyempurnaan dan memakai ulang hasil pencarian identik. |
 | Pekerjaan berikut yang disarankan | Uji usulan peringkat pada episode baru dengan riwayat terukur. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
@@ -157,6 +157,7 @@ Commit di bawah adalah penanda perubahan terpilih. Gunakan `git show --stat <has
 | 20 | `a159e65` | `reference_style.py` mengukur sampel pendek. `ReferenceStyle.jsx` dan `stylePresets.js` mengelola usulan, pratinjau dan penyimpanan lokal. Tempo diterapkan pada subtitle tertanam dan zoom otomatis. |
 | 20 | `d98ab69` | `social.py` mengaitkan pengukuran dengan versi ekspor. `hook_performance.py` menghitung selisih per sinyal. `PerformanceRanking.jsx` dan `performanceOrder.js` menampilkan usulan terbatas dan mempertahankan pilihan klip. |
 | 21 | `42474f7` | Validasi lintas episode di Statistik, profil pembuka versi 2, penggunaan ulang token dan hasil pencarian cepat, pemuatan halaman sosial sesuai kebutuhan dan pengurangan permintaan saat render. |
+| 22 | `17aeed6` | [Pratinjau akhir klip](backend/QUICK_CLIPS.md) memakai pemutar lokal yang sama dengan pembuka. Penilaian memperhatikan jarak potongan ke batas takarir dan mengabaikan kata kunci yang tampil terlalu singkat pada kelompok terakhir. |
 
 ## Transkripsi dan eksperimen
 
@@ -261,6 +262,8 @@ Uji FFmpeg terpisah memakai sumber sintetis abu-abu dengan kotak putih, 360 × 6
 Semua interval yang diusulkan tepat 60 detik. Tanpa penyempurnaan, hasil kedua versi identik pada keenam kombinasi. Perbaikan batas terukur hanya pada sumber pertama. Ukuran ini tidak menunjukkan apakah punchline berhasil menurut penonton. Median panggilan ulang `preview` identik dalam proses adalah 0,25–3,45 ms per kombinasi, lima pengulangan dengan sumber lokal. Pengukuran terpisah menggunakan tiga proses Python per versi untuk ketiga pencarian umum, kedua modul dimuat pada tiap proses. Median puncak memori residen 65,4 → 65,1 MiB, praktis sama. Tidak termasuk jaringan, serialisasi HTTP, Whisper dan render.
 
 **Verifikasi.** Sebanyak 352 tes backend dan 27 tes frontend lulus, termasuk pengujian pemisahan waktu dan sumber. ESLint dan build Vite lulus. JavaScript awal terkompresi turun dari 141,97 menjadi 133,50 kB. Halaman sosial dimuat terpisah. Chrome pada 390 dan 1366 piksel memeriksa tampilan laporan, retensi simulasi, pemulihan urutan dan pengambilan daftar proyek sesudah render selesai.
+
+**Uji penutup pada 20 Desember 2026.** Dibandingkan dengan `42474f7`, gunakan pengaturan di atas untuk tiga sumber yang sama dan satu sumber tambahan berisi 783 takarir. Evaluasi maksimal lima kandidat teratas per sumber dan mode, total 39 posisi. Ukur jarak akhir klip ke tepi terdekat kelompok takarir yang terpotong dan hitung nol bila tepat di batas atau jeda. Median turun dari 101 ke 41 ms. Sebanyak 24 posisi berada dalam 100 ms dari batas, sebelumnya 19. Hanya 14 berakhir tepat di batas atau jeda, sebelumnya 13. Hasil belum menunjukkan akurasi batas kata pada audio. Semua interval tetap 60 detik. Sebanyak 354 tes backend, 27 tes frontend, lint dan build lulus. JavaScript awal terkompresi 133,63 kB. Chrome dengan MP4 sintetis dan simulasi rentang byte memeriksa pemutaran detik 55–60, pergantian ke pembuka, satu pemutar, tautan YouTube dan tata letak 390 serta 1366 piksel.
 
 Dari akar repositori pada Git Bash, jalankan pemeriksaan berikut. Setiap baris memakai subshell independen.
 
