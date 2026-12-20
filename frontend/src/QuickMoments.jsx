@@ -166,11 +166,11 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           throw Error('Rentang kandidat berbeda dari pilihan durasi. Cari momen lagi.')
         }
       }
-      setData({ ...result.data, video, clips, priority: preferRated ? ratings : null,
+      setData({ ...result.data, video, clips, refined: fields.has('refine_hooks'), priority: preferRated ? ratings : null,
         fixedSeconds, requestedEnd: end, elapsed: ((performance.now() - before) / 1000).toFixed(1) })
       setReuse(Boolean(result.data.local))
       setRanges(false)
-      setIds(clips.slice(0, Number(fields.get('count'))).map(clip => clip.id))
+      setIds(clips.filter(clip => !clip.hook?.inferred).slice(0, Number(fields.get('count'))).map(clip => clip.id))
     } catch (err) {
       if (!axios.isCancel(err)) setError(axios.isAxiosError(err) ? linkError(err) : err.message)
     } finally {
@@ -218,7 +218,8 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
       <p className={flexible ? 'quick-warning' : undefined}>{flexible
         ? 'Fleksibel mengikuti dialog. ' + target + ' detik hanya acuan pencarian. Lelucon dapat berakhir jauh lebih cepat.'
         : 'Setiap klip akan berdurasi tepat ' + target + ' detik, termasuk pada fokus Humor. Dialog bisa terpotong.'}
-        {' '}Kata “lucu” mengaktifkan humor secara otomatis.</p>
+        {' '}Kata “lucu” mengaktifkan humor secara otomatis. Centang opsi batas dialog untuk mencari
+        kontras percakapan bila tidak ada kandidat humor yang kuat.</p>
       <div className="form-footer">
         <p>Gunakan video yang boleh Anda proses. Batas 2 jam dan 500 MB. Waktu boleh diisi dalam menit:detik.</p>
         {busy ? <button type="button" onClick={() => request.current?.abort()}>Batalkan</button> :
@@ -235,10 +236,15 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
         {data.requestedEnd > data.duration && <> Bagian setelahnya hingga {timestamp(data.requestedEnd)} belum dicari.
           Gunakan SRT lengkap, kosongkan pilihan SRT untuk mencoba takarir YouTube, atau pilih impor biasa dengan Whisper.</>}
       </p>}
-      {data.humor && <p>Fokus humor · Kandidat memerlukan pengantar dan indikasi tawa atau perubahan arah cerita.
-        Periksa dialog aslinya melalui tautan waktu. Tanda tawa bisa keliru.</p>}
+      {data.humor && (data.clips[0]?.hook?.inferred
+        ? <p className="quick-warning">Belum ada kandidat humor yang kuat. Berikut percakapan dengan perubahan arah
+          tanpa penanda tawa. Tinjau konteks dan punchline, lalu centang klip yang cocok.</p>
+        : <p>Fokus humor · Kandidat memerlukan pengantar dan indikasi tawa atau perubahan arah cerita.
+          Periksa dialog aslinya melalui tautan waktu. Tanda tawa bisa keliru.</p>)}
       {data.clips.length === 0 ? <p>{data.humor
-        ? 'Belum ada lelucon dengan konteks yang cukup. Coba perluas rentang, longgarkan kata kunci, atau pilih fokus Umum.'
+        ? data.refined
+          ? 'Belum ada lelucon dengan konteks yang cukup. Coba perluas rentang, longgarkan kata kunci, atau pilih fokus Umum.'
+          : 'Centang “Utamakan batas dialog dan variasi topik” lalu cari lagi untuk memeriksa percakapan tanpa penanda tawa.'
         : 'Belum ada momen yang sesuai. Coba kata lain, rentang lebih panjang, atau durasi lebih pendek.'}</p> : <>
         <p>Skor menilai teks. Urutan juga mempertimbangkan kata kunci dan opsi pencarian. Pilih hingga 10 dari maksimal 30 klip.</p>
         <PerformanceRanking key={data.ticket} base={base} query={{ ticket: data.ticket }}
@@ -276,8 +282,11 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
             <PerformanceEvidence result={report?.scores[clip.id]} />
             {clip.hook && <div className="quick-payoff">
               {clip.hook.setup_at > clip.start && <span>Pengantar · {timestamp(clip.hook.setup_at)} · {clip.hook.opening}</span>}
-              <b>{clip.hook.laughter ? 'Indikasi tawa' : 'Perubahan arah'} · {timestamp(clip.hook.at)}</b>
+              <b>{clip.hook.inferred ? 'Kontras dialog · perlu ditinjau' : clip.hook.laughter ? 'Indikasi tawa' : 'Perubahan arah'} · {timestamp(clip.hook.at)}</b>
               <span>{clip.hook.reaction}</span>
+              {clip.end - clip.hook.payoff_end >= 20 && <small className="quick-warning">
+                Masih ada {Math.round(clip.end - clip.hook.payoff_end)} detik setelah bagian ini. Periksa penutup klip.
+              </small>}
             </div>}
             {clip.hook?.topic_change && <small className="quick-warning">Topik mungkin berganti setelah reaksi.</small>}
             {clip.closing && <small>Takarir yang selesai dalam 5 detik terakhir · “{clip.closing}”</small>}

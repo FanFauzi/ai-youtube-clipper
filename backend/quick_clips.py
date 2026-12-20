@@ -205,17 +205,25 @@ def candidates(source, query):
     if humor_mode(query):
         extra = terms - humor_hooks.TOPICS
         targets = [INTENTS.get(term, {term}) for term in extra]
-        windows = humor_hooks.windows(groups, cuts, left, right, target, targets,
-                                      require_topic=bool(extra and extra == terms))
-        if fixed and query.refine_hooks:
-            boundaries = [round(t * 1000) for t in [left] + cuts]
-            windows = humor_hooks.fixed_positions(groups, windows, boundaries, target * 1000)
-        elif fixed:
-            windows = fixed_humor(windows, left, cuts, target)
+        boundaries = [round(t * 1000) for t in [left] + cuts]
+
+        def humor_candidates(find):
+            windows = find(groups, cuts, left, right, target, targets,
+                           require_topic=bool(extra and extra == terms))
+            if fixed and query.refine_hooks:
+                windows = humor_hooks.fixed_positions(groups, windows, boundaries, target * 1000)
+            elif fixed:
+                windows = fixed_humor(windows, left, cuts, target)
+            return select_clips(groups, windows, target if fixed else None, query.refine_hooks, terms)
+
+        clips = humor_candidates(humor_hooks.windows)
+        if not clips and query.refine_hooks:
+            # Keep speculative dialogue separate from the primary ranking.
+            clips = humor_candidates(humor_hooks.contrast_windows)
     else:
         targets = [INTENTS.get(term, {term}) for term in terms]
         windows = general_windows(groups, cuts, left, right, target, targets, fixed, query.refine_hooks)
-    clips = select_clips(groups, windows, target if fixed else None, query.refine_hooks, terms)
+        clips = select_clips(groups, windows, target if fixed else None, query.refine_hooks, terms)
     # Merged groups can include later speakers. Quote only original cues in the first five seconds.
     timeline = sorted(clips, key=lambda c: c["start"])
     ends = [c["end"] for c in timeline]

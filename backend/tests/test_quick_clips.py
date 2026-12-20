@@ -232,6 +232,27 @@ class QuickFlowTests(ProjectTestCase):
         path.write_bytes(b"test")
         return path, "Test", 30, 4
 
+    def test_optional_contrast_keeps_minute_and_preview_ticket_separate(self):
+        srt = ("1\n00:00:00,000 --> 00:00:04,000\nRencananya jualan payung pasti untung\n\n"
+               "2\n00:00:04,000 --> 00:00:08,000\nSetiap pagi stok payung saya tambah\n\n"
+               "3\n00:00:08,000 --> 00:00:13,000\nternyata yang untung malah tukang reparasi payung\n\n"
+               "4\n00:01:00,000 --> 00:01:08,000\nSekarang kita lanjut ke pertanyaan baru.")
+        body = dict(self.payload, srt=srt, seconds=60, duration_mode="fixed", hook="humor")
+        self.assertEqual(self.client.post(self.preview, json=body).json()["clips"], [])
+        refined = dict(body, refine_hooks=True)
+        result = self.client.post(self.preview, json=refined).raise_for_status().json()
+        self.assertTrue(result["cached"])
+        self.assertFalse(result["ranked_cached"])
+        clip, = result["clips"]
+        self.assertTrue(clip["hook"]["inferred"])
+        self.assertEqual(clip["id"], "0-60000")
+        self.assertTrue(self.client.post(self.preview, json=refined).json()["ranked_cached"])
+        self.assertFalse(self.client.post(self.preview, json=body).json()["clips"])
+        plan = quick.resolve(result["url"], quick.Choice(ticket=result["ticket"],
+                            ids=[clip["id"]], fixed_seconds=60))
+        self.assertEqual(plan["clips"][0]["id"], clip["id"])
+        self.fetch.assert_not_called()
+
     def test_cached_search_and_expiry(self):
         source = dict(segments=quick.read_srt(SRT), duration=30, language="id",
                       chapters=[], title="demo", source="YouTube")

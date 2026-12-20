@@ -1,6 +1,7 @@
 from unittest import TestCase
 
 import quick_clips as quick
+import humor_hooks
 
 
 URL = "https://youtu.be/Y7J3vRb-NRU"
@@ -66,3 +67,68 @@ class HumorTests(TestCase):
         clip = find(rows)[0]
         self.assertEqual(clip["end"], 13)
         self.assertIn("Payung saja", clip["hook"]["reaction"])
+
+
+class ContrastTests(TestCase):
+    def setUp(self):
+        self.rows = [(0, 4, "Rencananya jualan payung pasti untung"),
+                     (4, 8, "Setiap pagi stok payung saya tambah"),
+                     (8, 10, "ternyata yang untung"),
+                     (10, 13, "malah tukang reparasi payung")]
+
+    def test_unpunctuated_captions_are_suggestions_only_when_enabled(self):
+        self.assertFalse(find(self.rows))
+        clip, = find(self.rows, refine_hooks=True)
+        self.assertTrue(clip["hook"]["inferred"])
+        self.assertFalse(clip["hook"]["laughter"])
+        self.assertEqual(clip["hook"]["reaction"], "ternyata yang untung malah tukang reparasi payung")
+        self.assertEqual(clip["hook"]["at"], 8)
+        self.assertEqual(clip["end"], 13)
+        self.assertEqual(sum(clip["potential"]["factors"].values()), clip["potential"]["score"])
+
+    def test_never_mix_weak_and_strong_suggestions(self):
+        rows = self.rows + [(30, 34, SETUP), (34, 38, ANSWER), (38, 41, LAUGH)]
+        strong, = find(rows, refine_hooks=True)
+        self.assertTrue(strong["hook"]["laughter"])
+        self.assertNotIn("inferred", strong["hook"])
+
+    def test_filter_unrelated_answers_gaps_topics_and_chapters(self):
+        self.assertFalse(find(self.rows, hook="humor", topic="kucing", refine_hooks=True))
+        self.assertFalse(find(self.rows, chapters=[8], refine_hooks=True))
+        self.assertFalse(find(self.rows, end=8, refine_hooks=True))
+        self.assertFalse(find(self.rows[:1] + self.rows[2:], refine_hooks=True))
+        unrelated = [(0, 4, "Berapa harga payung merah itu"),
+                     (4, 7, "ternyata mobil tetangga rusak")]
+        self.assertFalse(find(unrelated, refine_hooks=True))
+        self.assertFalse(find(self.rows[:2] + [(8, 12, "Ganti topik. Ternyata cuaca cerah.")],
+                              refine_hooks=True))
+
+    def test_full_minute_preserves_both_ends_and_borrowed_silence(self):
+        groups = [dict(start=a, end=b, lines=[text]) for a, b, text in [
+            (0, 2000, "Sebelumnya kita membahas harga kopi."),
+            (2300, 6000, SETUP), (6000, 12000, ANSWER), (12000, 14000, LAUGH),
+            (14000, 62000, "Pembahasan ini berakhir di sini."),
+            (62000, 70000, "Ganti topik.")]]
+        windows = [(90, 2300, 14000, {}, [], {})]
+        row, = humor_hooks.fixed_positions(groups, windows, [0, 70000], 60000)
+        self.assertEqual(row[1:3], (2000, 62000))
+        self.assertFalse(row[5]["topic_change"])
+        groups[0]["end"] = 2300
+        row, = humor_hooks.fixed_positions(groups, windows, [0, 70000], 60000)
+        self.assertNotEqual(row[1], 2000)
+
+    def test_longer_lead_requires_topic_links_and_no_reset(self):
+        groups = [dict(start=t, end=t+10000, lines=["Kenapa payung kantor selalu rusak?"])
+                  for t in range(0, 90000, 10000)]
+        groups[5]["lines"] = ["Payung kantor dipakai untuk hujan pekerjaan. [tertawa]"]
+        groups[6]["lines"] = ["Ganti topik."]
+        windows = [(90, 40000, 60000, {}, [], {})]
+        def interval():
+            row, = humor_hooks.fixed_positions(groups, windows, [0, 110000], 60000)
+            return row[1:3]
+        self.assertEqual(interval(), (0, 60000))
+        groups[2]["lines"] = ["Ganti topik."]
+        self.assertGreaterEqual(interval()[0], 20000)
+        for g in groups[:4]:
+            g["lines"] = ["Apakah kereta malam sudah tiba?"]
+        self.assertEqual(interval(), (40000, 100000))
