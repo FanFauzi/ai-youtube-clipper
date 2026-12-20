@@ -132,3 +132,15 @@ class ContrastTests(TestCase):
         for g in groups[:4]:
             g["lines"] = ["Apakah kereta malam sudah tiba?"]
         self.assertEqual(interval(), (40000, 100000))
+
+    def test_minute_prefers_a_finished_sentence_over_a_line_wrap(self):
+        groups = [dict(start=a, end=b, lines=[text]) for a, b, text in [
+            (0, 3000, "Besok gantian naik kereta."),
+            (3000, 6000, SETUP), (6000, 11000, ANSWER), (11000, 14000, LAUGH),
+            (14000, 60000, "Akhirnya hujan berhenti."),
+            (60000, 63000, "Tadinya kami hendak berangkat dari"),
+            (63000, 68000, "stasiun dekat rumah.")]]
+        windows = [(90, 3000, 14000, {}, [], {})]
+        row, = humor_hooks.fixed_positions(groups, windows, [0, 68000], 60000)
+        self.assertEqual(row[1:3], (0, 60000))
+        self.assertEqual(row[5]["setup_at"], 3)

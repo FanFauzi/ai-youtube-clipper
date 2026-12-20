@@ -20,6 +20,22 @@ Subtitle yang jelas membantu penonton membaca saat menonton video.
 
 
 class DiscoveryTests(TestCase):
+    def test_word_offsets_preserve_text_and_reject_bad_timing(self):
+        tokens = [dict(utf8="Benar."), dict(utf8=" Ini", tOffsetMs=800),
+                  dict(utf8=" jawabannya!", tOffsetMs=1100)]
+        def read(parts, automatic=True):
+            split = []
+            data = dict(events=[dict(tStartMs=2000, dDurationMs=5000, segs=parts),
+                                dict(tStartMs=4000, dDurationMs=2000, segs=[dict(utf8="Lanjut.")])])
+            return quick.read_json3(data, "id", 6, automatic, sentences=split), split
+        rows, split = read(tokens)
+        self.assertEqual([(s["start"], s["end"]) for s in split], [(2, 2.8), (2.8, 4), (4, 6)])
+        self.assertEqual(" ".join(s["text"] for s in rows), " ".join(s["text"] for s in split))
+        self.assertFalse(read(tokens, False)[1])
+        for offset in (None, True, 0, -200, "800", 1100, 2100):
+            self.assertFalse(read([tokens[0], dict(tokens[1], tOffsetMs=offset), tokens[2]])[1])
+        self.assertFalse(read([dict(utf8="3."), dict(utf8="14", tOffsetMs=800)])[1])
+
     def test_closing_excludes_partial_cue_and_refinement_ignores_fleeting_keyword(self):
         rows = [(0, 9000, "Kenapa kalian mau datang lebih awal?"),
                 (9000, 14950, "Supaya bisa duduk di depan."),
@@ -231,6 +247,27 @@ class QuickFlowTests(ProjectTestCase):
         path = folder / "video.mp4"
         path.write_bytes(b"test")
         return path, "Test", 30, 4
+
+    def test_sentence_boundaries_are_scoped_to_refined_minute_tickets(self):
+        rows = [(0, 4000, "Kenapa bawa payung ke kantor?"), (4000, 8000, "Hujan pekerjaan."),
+                (8000, 12000, "Atasan juga kebanjiran. [tertawa]"),
+                (12000, 68000, "Selesai. Sekarang mulai lagi.")]
+        source = dict(segments=quick.normalize(rows, "id"), source="YouTube otomatis",
+                      sentences=quick.normalize(rows[:-1] + [(12000, 60000, "Selesai."),
+                                                            (60000, 68000, "Sekarang mulai lagi.")], "id"),
+                      title="Uji", language="id", duration=68, chapters=[])
+        with patch.object(quick, "youtube_source", return_value=source) as download:
+            for refine in [True, False, True]:
+                result = quick.preview(quick.Search(source_url=URL, seconds=60, hook="humor", refine_hooks=refine))
+                clip, = result["clips"]
+                self.assertEqual(clip["id"], "0-60000")
+                self.assertEqual(clip["cuts_caption"], not refine)
+                self.assertEqual("Sekarang" in clip["text"], not refine)
+                plan = quick.resolve(result["url"], quick.Choice(ticket=result["ticket"], ids=[clip["id"]]))
+                self.assertNotIn("original", plan["source"])
+                self.assertNotIn("sentences", plan["source"])
+                self.assertEqual(len(plan["source"]["segments"]), 5 if refine else 4)
+            download.assert_called_once()
 
     def test_optional_contrast_keeps_minute_and_preview_ticket_separate(self):
         srt = ("1\n00:00:00,000 --> 00:00:04,000\nRencananya jualan payung pasti untung\n\n"

@@ -110,6 +110,9 @@ def fixed_positions(groups, windows, boundaries, span):
     """Move back along related dialogue, never past a chapter, gap or topic reset."""
     starts = [g["start"] for g in groups]
     resets = [t for t, g in zip(starts, groups) if story.RESET.match(g["lines"][0].casefold())]
+    endings = [g["end"] for g in groups if span == 60000
+               and g["lines"][-1].endswith((".", "!", "?", "]", ")"))
+               and not story.HANGING.search(g["lines"][-1].casefold())]
 
     @lru_cache(maxsize=256)
     def topic(index):
@@ -146,6 +149,15 @@ def fixed_positions(groups, windows, boundaries, span):
                 cost += max(0, end - payoff_end - 5000) / 1100
                 if end - last["end"] > 3000:
                     cost += 10
+                # Reward completed sentences, not every line wrap. Cutting the
+                # final syllable is riskier than leaving a short tail after it.
+                pos = bisect_right(endings, end)
+                if last["end"] <= end and pos and endings[pos-1] == last["end"] and end - last["end"] <= 1200:
+                    cost -= 24
+                elif pos and end - endings[pos-1] <= 250:
+                    cost -= 18
+                elif pos < len(endings) and endings[pos] - end <= 250:
+                    cost -= 12
             if last["end"] > end:
                 cost += cut_penalty(last, end)
             elif story.HANGING.search(last["lines"][-1].casefold()):

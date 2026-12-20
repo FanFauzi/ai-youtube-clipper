@@ -90,8 +90,11 @@ export default function ReferenceStyle({ settings, at, blocked, pending, queueAc
       </div>}
       {stats && !stats.matched && <div className="ref-readout">
         <strong>{stats.frames} bingkai · {stats.seconds} dtk · {stats.cuts} dugaan potongan</strong>
-        <p>{stats.preset.text ? 'Pola teks pada ' + stats.text_frames + ' bingkai. Font dan animasi adalah perkiraan.'
-          : 'Teks belum terdeteksi secara konsisten. Subtitle klip tetap dipakai.'}</p>
+        {stats.typeface
+          ? <p>Font terdekat <strong>{stats.typeface.font}</strong> · dibandingkan dari bentuk huruf pada {stats.typeface.frames} bingkai.
+            {' '}Coba juga {stats.typeface.alternative} di pratinjau.</p>
+          : <p>{stats.preset.text ? 'Bentuk huruf kurang jelas atau font pembanding tidak tersedia. Periksa perkiraan font secara manual.'
+            : 'Teks belum terdeteksi secara konsisten. Subtitle klip tetap dipakai.'}</p>}
         <small>Gerak kamera dapat menyerupai zoom. Pudar hanya diukur di tepi sampel.</small>
       </div>}
       {draft && <>

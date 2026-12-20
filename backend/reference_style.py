@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from fastapi import HTTPException
 import numpy as np
 
+import font_match
 import vertical
 from worker_limits import threads
 
@@ -61,12 +62,20 @@ def analyze(upload, exports=()):
             return match
         token = threads.set(1)
         try:
+            detail = Path(folder) / "letters.ppm"
+            extra = []
+            if font_match.templates():
+                # Sample four frames from the same decode without enlarging small media.
+                extra = ["-map", "0:V:0", "-an", "-sn", "-dn", "-frames:v", "4",
+                         "-vf", "fps=1,scale='min(iw,960)':'min(ih,960)':force_original_aspect_ratio=decrease,"
+                                "format=rgb24", "-vcodec", "ppm", "-f", "image2pipe", str(detail)]
             raw = vertical._run([
                 "-protocol_whitelist", "file", "-f", fmt, "-t", str(SECONDS), "-i", str(path),
                 "-map", "0:V:0", "-an", "-sn", "-dn", "-frames:v", str(FPS * SECONDS),
                 "-vf", f"fps={FPS},scale='if(gte(dar,1),320,max(2,round(dar*320)))':"
                        "'if(gte(dar,1),max(2,round(320/dar)),320)',setsar=1,format=rgb24",
-                "-vcodec", "ppm", "-f", "image2pipe", "pipe:1"], timeout=25)
+                "-vcodec", "ppm", "-f", "image2pipe", "pipe:1", *extra], timeout=25)
+            letters = detail.read_bytes() if extra and detail.is_file() else b""
         except HTTPException as exc:
             if exc.status_code == 422:
                 raise HTTPException(422, "Video referensi tidak dapat dibaca.") from exc
@@ -77,12 +86,17 @@ def analyze(upload, exports=()):
     previous_threads = cv2.getNumThreads()
     try:
         cv2.setNumThreads(1)
-        return measure(_frames(raw))
+        report = measure(_frames(raw))
+        if letters:
+            # The motion pass can upscale tiny inputs. The optional native
+            # samples should not make a previously readable reference fail.
+            match_typeface(report, _frames(letters, optional=True))
+        return report
     finally:
         cv2.setNumThreads(previous_threads)
 
 
-def _frames(raw):
+def _frames(raw, *, optional=False):
     offset = 0
     while offset < len(raw):
         header = re.compile(rb"P6\s+(\d+)\s+(\d+)\s+255\s").match(raw, offset)
@@ -90,12 +104,14 @@ def _frames(raw):
             raise HTTPException(422, "Sampel referensi tidak lengkap.")
         w, h = map(int, header.groups())
         offset = header.end() + w*h*3
+        if optional and min(w, h) < 48:
+            continue
         if min(w, h) < 48 or offset > len(raw):
             raise HTTPException(422, "Sampel referensi terlalu sempit atau rusak.")
         yield np.frombuffer(raw, np.uint8, w*h*3, header.end()).reshape(h, w, 3)
 
 
-def _letter_row(rgb, gray):
+def _letter_row(rgb, gray, samples=None, center=None):
     """Look for a row of small bright, high-contrast strokes on a shared baseline."""
     import cv2
 
@@ -106,6 +122,8 @@ def _letter_row(rgb, gray):
     _, _, stats, _ = cv2.connectedComponentsWithStats(mask)
     rows = []
     for x, y, width, height, area in stats[1:].tolist():
+        if center is not None and abs((y+height/2)/h-center) > .055:
+            continue
         if not (max(4, .014*h) <= height <= .085*h and .13 <= width/height <= 1.65
                 and .1*h <= y <= .86*h and .16 <= area/(width*height) <= .95):
             continue
@@ -129,6 +147,9 @@ def _letter_row(rgb, gray):
     for x, y, width, height, _ in best:
         pixels = rgb[y:y+height, x:x+width][mask[y:y+height, x:x+width] > 0]
         colors.append(pixels[pixels.max(axis=1).argmax()])
+        if samples is not None and height >= 10 and .22 <= width/height <= 1.42 and len(samples) < 24:
+            glyph = bright[y:y+height, x:x+width] > 154
+            samples.append(font_match.descriptor(glyph))
     colored = np.ptp(colors, axis=1) > 60
     return dict(y=median(y+height/2 for _, y, _, height, _ in best)/h,
                 colored=float(colored.mean()),
@@ -136,6 +157,36 @@ def _letter_row(rgb, gray):
                 size=median(r[3] for r in best)/h, color=np.median(colors, axis=0),
                 weight=median(a/(width*height) for _, _, width, height, a in best),
                 aspect=median(r[2]/r[3] for r in best))
+
+
+def match_typeface(report, frames):
+    text = report["preset"]["text"]
+    rows = []
+    center = text["position"]/100 if text else None
+    for frame in frames:
+        samples = []
+        row = _letter_row(frame, frame[:, :, 0], samples, center)
+        # Without a stable motion-sample row, avoid short logos or incidental signs.
+        if row and len(samples) >= (4 if text else 10):
+            rows.append((row, samples))
+    if len(rows) < 2:
+        return
+    center = text["position"]/100 if text else median(r["y"] for r, _ in rows)
+    stable = [(r, sample) for r, sample in rows if abs(r["y"]-center) <= .055]
+    if len(stable) < 2:
+        return
+    result = font_match.identify([glyph for _, sample in stable for glyph in sample])
+    if not result or result["distance"] > 5.8 or result["margin"] < .18:
+        return
+    if text is None:
+        # Small lettering can disappear in the 320-pixel motion samples.
+        color = np.median([r["color"] for r, _ in stable], axis=0)
+        size = round(np.clip(median(r["size"] for r, _ in stable)*1750, 32, 64))
+        text = dict(size=size, position=round(np.clip(center*100, 12, 85)), style="clean",
+                    color="#" + "".join(f"{round(c):02X}" for c in color), highlight="#FFE83C")
+        report["preset"]["text"] = text
+    text["font"] = result["font"]
+    report["typeface"] = dict(font=result["font"], alternative=result["alternative"], frames=len(stable))
 
 
 def _scale(before, after):

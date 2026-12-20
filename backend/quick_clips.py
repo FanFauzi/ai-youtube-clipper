@@ -120,8 +120,35 @@ def normalize(rows, lang):
     return result
 
 
-def read_json3(data, lang, duration, automatic):
+def sentence_rows(row, parts):
+    """Only split at a supplied word start after punctuation, never interpolate."""
+    a, b, text = row
+    if len(parts) < 2 or len(parts) > 160 or not re.search(r"[.!?]\s", text):
+        return [row]
+    out, words = [], []
+    start = a
+    previous = a - 1
+    for index, part in enumerate(parts):
+        offset = part.get("tOffsetMs", None if index else 0)
+        raw = part.get("utf8", "")
+        if (type(offset) is not int or not previous < a+offset < b
+                or not raw.strip() or (index and not raw[0].isspace())):
+            return [row]
+        previous = a + offset
+        if words and words[-1].endswith((".", "!", "?")):
+            if previous - start < 200:
+                return [row]
+            out.append((start, previous, " ".join(words)))
+            start, words = previous, []
+        words.append(raw.strip())
+    if not out or b-start < 200:
+        return [row]
+    return [*out, (start, b, " ".join(words))]
+
+
+def read_json3(data, lang, duration, automatic, *, sentences=None):
     rows = []
+    parts = []
     for event in data["events"]:
         text = "".join(t.get("utf8", "") for t in event.get("segs", [])).strip()
         if not text or "dDurationMs" not in event:
@@ -133,7 +160,14 @@ def read_json3(data, lang, duration, automatic):
             if automatic and rows and rows[-1][0] < a < rows[-1][1]:
                 rows[-1] = (rows[-1][0], a, rows[-1][2])
             rows.append((a, b, text))
-    return normalize(rows, lang)
+            parts.append(event["segs"])
+    result = normalize(rows, lang)
+    if automatic and sentences is not None:
+        # Validate timestamps against the final rolling-caption boundaries.
+        split = [piece for row, tokens in zip(rows, parts) for piece in sentence_rows(row, tokens)]
+        if len(rows) < len(split) <= 12000:
+            sentences.extend(normalize(split, lang))
+    return result
 
 
 def youtube_source(url):
@@ -165,8 +199,10 @@ def youtube_source(url):
                 if len(raw) > 8_000_000:
                     raise HTTPException(422, "Takarir terlalu besar. Gunakan SRT atau impor biasa.")
                 lang = key.split("-")[0][:10]
-                segments = read_json3(json.loads(raw), lang, duration, group is auto)
+                sentences = []
+                segments = read_json3(json.loads(raw), lang, duration, group is auto, sentences=sentences)
                 return dict(segments=segments, duration=duration, language=lang,
+                            sentences=sentences,
                             source="YouTube otomatis" if group is auto else "YouTube",
                             chapters=[float(c["start_time"]) for c in info.get("chapters") or []],
                             title=video_links.clean_title(info["title"]))
@@ -183,7 +219,17 @@ def humor_mode(query):
                                     bool(humor_hooks.TOPICS.intersection(highlights.WORD.findall(query.topic.casefold()))))
 
 
+def search_source(source, query):
+    if not source.get("sentences"):
+        return source
+    original = source.get("original", source["segments"])
+    precise = (humor_mode(query) and query.refine_hooks and query.duration_mode == "fixed"
+               and query.seconds == 60)
+    return dict(source, original=original, segments=source["sentences"] if precise else original)
+
+
 def candidates(source, query):
+    source = search_source(source, query)
     left = query.start
     right = min(query.end or source["duration"], source["duration"])
     if query.srt is not None and left >= source["duration"]:
@@ -203,12 +249,15 @@ def candidates(source, query):
                                  "Perluas rentang, kurangi durasi, atau pilih durasi fleksibel.")
     groups = highlights._groups(source["segments"], source["duration"])
     if humor_mode(query):
+        # Keep discovery on the original captions. Finer boundaries only affect placement.
+        original = source.get("original", source["segments"])
+        dialogue = groups if original is source["segments"] else highlights._groups(original, source["duration"])
         extra = terms - humor_hooks.TOPICS
         targets = [INTENTS.get(term, {term}) for term in extra]
         boundaries = [round(t * 1000) for t in [left] + cuts]
 
         def humor_candidates(find):
-            windows = find(groups, cuts, left, right, target, targets,
+            windows = find(dialogue, cuts, left, right, target, targets,
                            require_topic=bool(extra and extra == terms))
             if fixed and query.refine_hooks:
                 windows = humor_hooks.fixed_positions(groups, windows, boundaries, target * 1000)
@@ -428,6 +477,7 @@ def preview(query):
                                   source="SRT", language="und", chapters=[], title=title)
                 else:
                     source = youtube_source(url)
+            source = search_source(source, query)
             clips = candidates(source, query)
             clip_timing.limits(clips, source, query)
         finally:
@@ -491,7 +541,8 @@ def resolve(url, choice):
     for clip in clips:
         check_interval(clip, target)
     preview_only = {"text", "title", "hook", "intro", "closing", "cuts_caption", "timing"}
-    return dict(source=source, clips=[{k: v for k, v in c.items() if k not in preview_only} for c in clips],
+    media = {k: v for k, v in source.items() if k not in {"sentences", "original"}}
+    return dict(source=media, clips=[{k: v for k, v in c.items() if k not in preview_only} for c in clips],
                 choice=dict(choice.model_dump(), fixed_seconds=target))
 
 

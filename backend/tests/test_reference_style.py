@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 import reference_style as rs
+import font_match
 import subtitles
 import vertical
 
@@ -26,6 +27,56 @@ def card(scale=.8, colored=0):
 
 
 class ReferenceTest(unittest.TestCase):
+    def test_small_optional_font_sample_preserves_motion_analysis(self):
+        raw = b"P6\n32 32\n255\n" + bytes(32*32*3)
+        self.assertEqual(list(rs._frames(raw, optional=True)), [])
+        with self.assertRaises(HTTPException):
+            list(rs._frames(raw))
+
+    def test_font_match_needs_distinct_shapes_and_an_available_library(self):
+        shape = font_match.descriptor(np.eye(18, dtype=np.uint8))
+        with patch("font_match.templates", return_value={}):
+            self.assertIsNone(font_match.identify([shape]*8))
+        with patch("font_match.templates", return_value={"Arial": np.stack([shape]),
+                                                         "Georgia": np.stack([shape])}):
+            self.assertIsNone(font_match.identify([shape]*3))
+            self.assertEqual(font_match.identify([shape]*8)["margin"], 0)
+
+    def test_typeface_requires_repeated_evidence_at_the_subtitle_position(self):
+        report = dict(preset=dict(text=dict(position=72, font="Arial")))
+        result = dict(font="Georgia", alternative="Verdana", distance=3, margin=1)
+        with patch("font_match.identify", return_value=result) as match:
+            def detect(frame, gray, samples, center):
+                self.assertEqual(center, .72)
+                samples.extend([1]*6)
+                return dict(y=.72)
+            with patch("reference_style._letter_row", side_effect=detect):
+                rs.match_typeface(report, [card()])
+                match.assert_not_called()
+                match.return_value = dict(result, margin=0)
+                rs.match_typeface(report, [card()]*2)
+                self.assertNotIn("typeface", report)
+                match.return_value = result
+                rs.match_typeface(report, [card()]*2)
+                self.assertEqual(report["preset"]["text"]["font"], "Georgia")
+                self.assertEqual(report["typeface"]["alternative"], "Verdana")
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg required")
+    def test_five_local_fonts_on_independent_text_samples(self):
+        if not font_match.templates():
+            self.skipTest("Windows fonts and FFmpeg drawtext required")
+        import os
+        for family, faces in font_match.FACES.items():
+            with self.subTest(font=family):
+                raw = vertical._run(["-f", "lavfi", "-i", "color=black:s=540x960",
+                                     "-vf", f"drawtext=fontfile={faces[-1]}.ttf:text='Ada yang aneh?':"
+                                            "fontsize=36:fontcolor=white:x=(w-text_w)/2:y=h*0.7",
+                                     "-frames:v", "1", "-vcodec", "ppm", "-f", "image2pipe", "pipe:1"],
+                                    cwd=Path(os.environ["SystemRoot"])/"Fonts")
+                report = dict(preset=dict(text=dict(position=72)))
+                rs.match_typeface(report, list(rs._frames(raw))*2)
+                self.assertEqual(report["preset"]["text"]["font"], family)
+
     def test_cuts_and_blank_fallback(self):
         report = rs.measure(np.full((144, 240, 3), color, np.uint8)
                             for color in [40, 120, 60, 190] for _ in range(12))
