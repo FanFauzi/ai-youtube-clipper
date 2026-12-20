@@ -9,8 +9,8 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pemeriksaan | Keadaan saat serah terima |
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
-| Versi kode acuan | [`17aeed6`](https://github.com/FanFauzi/ai-youtube-clipper/commit/17aeed6) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
-| Perubahan terakhir pada aplikasi | [Uji skor hook](backend/HOOK_PERFORMANCE.md) memakai riwayat akun aktif. Pencarian cepat menilai kalimat pertama dalam mode penyempurnaan dan memakai ulang hasil pencarian identik. |
+| Versi kode acuan | [`3c08d62`](https://github.com/FanFauzi/ai-youtube-clipper/commit/3c08d62) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
+| Perubahan terakhir pada aplikasi | [Peninjauan audio, waktu dan impor rentang](backend/QUICK_CLIPS.md), pemulihan gaya ekspor lokal dan [pemeriksaan kesiapan statistik](backend/HOOK_PERFORMANCE.md). Muat ulang backend setelah antrean selesai agar API waktu tersedia. |
 | Pekerjaan berikut yang disarankan | Uji usulan peringkat pada episode baru dengan riwayat terukur. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
@@ -158,6 +158,7 @@ Commit di bawah adalah penanda perubahan terpilih. Gunakan `git show --stat <has
 | 20 | `d98ab69` | `social.py` mengaitkan pengukuran dengan versi ekspor. `hook_performance.py` menghitung selisih per sinyal. `PerformanceRanking.jsx` dan `performanceOrder.js` menampilkan usulan terbatas dan mempertahankan pilihan klip. |
 | 21 | `42474f7` | Validasi lintas episode di Statistik, profil pembuka versi 2, penggunaan ulang token dan hasil pencarian cepat, pemuatan halaman sosial sesuai kebutuhan dan pengurangan permintaan saat render. |
 | 22 | `17aeed6` | [Pratinjau akhir klip](backend/QUICK_CLIPS.md) memakai pemutar lokal yang sama dengan pembuka. Penilaian memperhatikan jarak potongan ke batas takarir dan mengabaikan kata kunci yang tampil terlalu singkat pada kelompok terakhir. |
+| 23 | `3c08d62` | Audio lima kandidat teratas dan saran jeda lokal, penyuntingan waktu, pergeseran subtitle dan impor rentang opsional. Gaya referensi mengenali ekspor lokal yang identik. Statistik merinci jumlah sumber per metrik dan kapan memeriksa lagi. |
 
 ## Transkripsi dan eksperimen
 
@@ -207,6 +208,20 @@ Buka [Media sosial](http://localhost:5173/#social) melalui `localhost` dan gunak
 4. Uji pemulihan di lingkungan terisolasi tanpa pengiriman eksternal. Hindari menyalakan dua backend dengan akun dan jadwal yang sama. Periksa proyek, transkrip aktif, hasil render dan draf. Tinjau ulang jadwal dan akun sebelum melanjutkan pengiriman. Jangan menimpa cadangan awal dengan basis data hasil uji.
 
 ## Verifikasi
+
+### Uji prioritas utama pada 20 Desember 2026
+
+Sebanyak 362 tes backend lulus dalam 111,181 detik dengan SQLite terisolasi. Sebanyak 28 tes frontend, ESLint dan build Vite lulus. Untuk pengujian khusus gunakan `test_timing_import.py` dan `momentRatings.test.mjs`. Chrome dengan API simulasi memeriksa lebar 1366 dan 390 piksel, urutan audio, durasi terkunci, ID setelah suntingan serta pengiriman pilihan rentang. Pemutar membaca waktu WebVTT 5,210 detik untuk awal 5,200 detik dan penundaan 10 ms.
+
+| Pengukuran | Hasil dan batas kesimpulan |
+|---|---|
+| Empat sumber lokal, Umum dan Humor dengan penyempurnaan, maksimal lima kandidat per pencarian | Dari 39 kandidat, 18 mendapat usulan pergeseran. Semua tetap 60 detik. Median waktu 0,231 detik dan CPU proses 0,156 detik per kandidat. Median energi RMS ternormalisasi sekitar 78 batas sepanjang 120 ms turun dari 0,070 menjadi 0,016. Ukuran ini juga dipakai untuk memilih batas. Perlu penilaian terpisah atas kata yang terpotong, humor dan retensi. |
+| Satu video YouTube 1.074 detik, batas 480p, pilihan 45–60, 60–75 dan 190–205 detik | Dua bagian tersimpan. Pengambilan parsial 17,25 detik, muatan media 13.631.488 byte dibanding ukuran trek penuh 109.467.384 byte dari metadata. Pengurangan sekitar 87,5% berlaku untuk muatan media contoh ini. Waktu unduh penuh dan lalu lintas metadata tidak dibandingkan. |
+| Dua interval dari masing-masing empat video lokal | Bingkai abu-abu dua detik setelah awal cocok pada 8 dari 8 perbandingan. Sampel audio memiliki selisih kecil. Ekspor terpisah 1080 × 1920 menghasilkan 1.800 bingkai dan audio 60 detik. SRT berisi 20 takarir uji dengan awal pertama 00:00:00,240 setelah pergeseran +240 ms. |
+| Antrean 10 klip × 15 detik per mode, satu sumber nyata, takarir sintetis dan pembaca lokal pengganti jaringan | Hemat satu utas 208,17 detik dan puncak 347 MiB. Normal dua utas 139,81 detik dan 268 MiB. Seluruh 20 ekspor memiliki 450 bingkai, audio dan SRT dalam durasi. RSS gabungan proses dan anak diambil tiap 350 ms. Satu putaran per mode, hemat lebih dulu. Belum ada bukti penghematan RAM. Ulangi dengan urutan bergantian. |
+| Gaya referensi 22 ekspor lokal 1080p bergaya karaoke | Estimasi gambar mengenali gaya pada 20 video, posisi dalam satu poin persentase pada 22 video dan font pada 2 video. Dengan berkas identik dan pengaturan asli, 22 dari 22 cocok untuk gaya, font dan posisi. Ini mengukur pemulihan pengaturan lokal. Akurasi video luar masih perlu diuji. |
+
+Data publikasi yang diperiksa belum memenuhi syarat usia, tayangan dan jumlah sumber. Pertahankan pembanding sebagai opsi. Gunakan beberapa episode baru, sisihkan episode uji dan periksa metrik penonton sesuai [prosedur validasi](backend/HOOK_PERFORMANCE.md#uji-skor-hook).
 
 **Dijalankan ulang saat serah terima, 19 Desember 2026.** Git Bash mengenali lingkungan Python 3.12.10. `pip check` lulus, 302 tes backend lulus dalam 61,956 detik dengan basis data pengujian di memori, ESLint lulus dan Vite berhasil membangun frontend. Layanan lokal merespons `/health` dengan status `ok` dan halaman Vite mengembalikan HTTP 200. Hasil ini memakai lingkungan yang sudah terpasang. Instalasi ulang dari nol, pemulihan ke komputer baru, dan publikasi nyata belum diuji dalam tahap dokumentasi ini.
 

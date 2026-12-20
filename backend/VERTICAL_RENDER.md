@@ -37,6 +37,10 @@ Pada Klip otomatis dan Cari momen cepat, `render_plan.resolution` berlaku untuk 
 
 ## Gaya referensi
 
+Untuk MP4 asli hasil Clipforge, aplikasi memeriksa ukuran dan kecocokan SHA-256 dengan maksimal 100 ekspor lokal terbaru. Jika berkas cocok dan pengaturan tersedia, preset mengambil gaya subtitle, saturasi, tempo, zoom dan transisi dari konfigurasi render. Zoom manual diterjemahkan menjadi zoom otomatis agar titik waktu proyek lama tidak terbawa. Musik dan teks dialog tidak disalin.
+
+Jika video sudah dikodekan ulang, ekspor asli sudah tidak ada atau pengaturan lama tidak lengkap, aplikasi kembali memperkirakan gaya dari sampel gambar. Periksa terutama nama font pada pratinjau. Estimasi visual bisa salah meski posisi teks terbaca baik.
+
 Di editor satu highlight, buka **Gaya referensi**. Analisis dijalankan hanya saat **Analisis gaya** diklik. Berkas lokal MP4, MOV, M4V, WebM atau MKV dikirim ke backend Clipforge. Gunakan berkas berizin minimal dua detik dan maksimal 48 MiB. Seluruh berkas ditransfer, sehingga cuplikan pendek mempercepat pembacaan. Backend menghapus salinan sementara setelah pengambilan sampel. Antrean aktif atau RAM di bawah cadangan menunda penggunaan fitur. Preset yang sudah ada tetap bisa dimuat.
 
 ### Meninjau dan memakai hasil

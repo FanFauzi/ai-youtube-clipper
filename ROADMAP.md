@@ -1,8 +1,8 @@
 # Prioritas pengembangan Clipforge
 
-Diperbarui 20 Desember 2026. Acuan implementasi `d98ab69`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
+Diperbarui 20 Desember 2026. Acuan implementasi `3c08d62`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
 
-**Prioritas berikutnya adalah validasi peringkat pada episode baru.** Kumpulkan pengukuran pada umur kiriman yang sebanding. Pertahankan mode opsional hingga tersedia bukti dari akun nyata.
+**Kesembilan tahap memiliki implementasi inti.** [Hasil uji teknis](PROJECT_PROGRESS.md#uji-prioritas-utama-pada-20-desember-2026) mencakup audio, impor rentang, ketepatan waktu, ekspor 1080p, dua mode antrean dan pemulihan gaya. Berikutnya nilai kelayakan lima pembuka teratas pada episode baru, cek font video luar dan kumpulkan statistik penonton pada umur kiriman yang sebanding. Pertahankan pembanding opsional sampai buktinya cukup.
 
 ## Urutan pengembangan
 
@@ -11,13 +11,13 @@ Prioritas dan kompleksitas mengikuti usulan pengguna. Urutan dalam setiap kelomp
 | Urutan | Pengembangan | Prioritas | Kompleksitas | Kondisi saat ini dan sasaran berikutnya |
 |---|---|---|---|---|
 | 1 | AI Highlight Discovery · 20–30 kandidat | Tinggi | Sedang | [Cari momen cepat](backend/QUICK_CLIPS.md) mendukung 30 kandidat, pratinjau dan penilaian lokal. Pemeringkatan baru tersedia untuk uji. Validasi editorial masih terbuka. |
-| 2 | Subtitle dinamis dan template | Tinggi | Sedang | [Fitur inti tersedia](backend/SUBTITLES.md#template-subtitle-dinamis) di editor, pencarian cepat dan Klip otomatis. Tiga preset, lima font, ukuran, warna, posisi vertikal, batas baris dan penyimpanan lokal sudah diuji. Penyuntingan waktu masih terbuka. |
-| 3 | Batch generation hingga 10 klip | Tinggi | Sedang | Jalur cepat dan [Klip otomatis](backend/AUTO_CLIPS.md) mendukung hingga 10 klip, template per klip, mode hemat dan pengulangan render yang gagal. Uji berikutnya mencakup video panjang dengan gerakan kamera nyata. |
+| 2 | Subtitle dinamis dan template | Tinggi | Sedang | [Tiga preset dan lima font](backend/SUBTITLES.md#template-subtitle-dinamis) dengan ukuran, warna, posisi vertikal dan penyimpanan lokal. Pencarian cepat menyediakan penyuntingan batas klip dan pergeseran subtitle hingga dua detik. |
+| 3 | Batch generation hingga 10 klip | Tinggi | Sedang | Jalur cepat dan [Klip otomatis](backend/AUTO_CLIPS.md) mendukung 10 klip, template per klip dan render ulang. Kedua mode antrean lulus uji 10 klip per mode. Impor rentang pilihan tersedia sebagai opsi uji coba. |
 | 4 | Render 1080p dan smart reframing | Tinggi | Sedang | [Render vertikal](backend/VERTICAL_RENDER.md) tersedia pada 720 × 1280 dan 1080 × 1920. Pelacakan membedakan pergantian adegan dan editor menerima hingga 12 titik fokus manual. Evaluasi lebih lanjut pada dialog nyata. |
 | 5 | Auto zoom, transisi, musik dan SFX | Menengah | Sedang | [Gerak dan audio](backend/CLIP_EFFECTS.md) mendukung zoom otomatis atau terjadwal, transisi awal dan akhir, musik dengan peredaman, serta satu efek suara per klip. Tinjau hasil pada percakapan nyata. |
 | 6 | AI Editor berbasis perintah teks | Menengah | Tinggi | [Editor per klip](backend/VERTICAL_RENDER.md#perintah-teks) mendukung perintah Indonesia untuk zoom, subtitle, transisi dan musik. Tersedia pratinjau satu bingkai, video dengan audio dan urungkan. Uji variasi kalimat dari pengguna. |
 | 7 | AI Motion Graphic | Menengah | Tinggi | [Grafis bergerak](backend/VERTICAL_RENDER.md#grafis-bergerak) tersedia per klip dengan judul, label manual, sorotan dialog, animasi subtitle dan pratinjau. Periksa lebih lanjut adegan dinamis dan wajah kecil. |
-| 8 | Reference Style Editing | Menengah | Tinggi | [Gaya referensi](backend/VERTICAL_RENDER.md#gaya-referensi) membaca sampel lokal dan menawarkan preset yang bisa disunting, dipratinjau, disimpan dan digunakan kembali. Uji akurasi pada video nyata beragam masih terbuka. |
+| 8 | Reference Style Editing | Menengah | Tinggi | [Gaya referensi](backend/VERTICAL_RENDER.md#gaya-referensi) memulihkan pengaturan ekspor identik dan memperkirakan gaya video lain. Periksa nama font hasil estimasi sebelum menyimpan preset. |
 | 9 | Optimasi skor berdasarkan performa postingan | Lanjutan | Tinggi | [Performa hook](backend/HOOK_PERFORMANCE.md) membandingkan interaksi dan retensi manual pada akun yang sama. Pembanding per kandidat tersedia secara opsional. Dampak pada respons penonton belum diukur. |
 
 **Alasan urutan.** Template didahulukan karena jalur cepat sudah dapat merender 10 klip. Satu preset yang diuji pada satu klip dapat dipakai di seluruh kelompok. Editor teks bisa memakai kontrol yang sudah tersedia sebelum grafis bergerak dikembangkan. Analisis referensi kemudian dapat menggunakan kontrol dan template yang sama. Pengumpulan data performa bisa disiapkan lebih awal, sedangkan perubahan skor menunggu data yang memadai.
@@ -26,7 +26,7 @@ Prioritas dan kompleksitas mengikuti usulan pengguna. Urutan dalam setiap kelomp
 
 ### 1. Seleksi kandidat dan kualitas humor
 
-**Status 19 Desember.** Pembanding awal `92bdb18` telah dicatat. Versi `4d7c995` menyediakan pemilihan awal humor, penalti pergantian topik, variasi lima teratas, penilaian lokal yang bisa dihapus dan pratinjau lima detik. [Hasil per sumber](backend/QUICK_CLIPS.md#uji-pemeringkatan-19-desember-2026) menunjukkan bahwa pengaturan durasi tepat masih bisa memotong takarir. Opsi `refine_hooks` tetap nonaktif secara bawaan. Penilaian lintas episode, preferensi otomatis dan konfirmasi lewat audio belum diterapkan.
+**Status 20 Desember.** Pembanding awal `92bdb18` telah dicatat. Versi `4d7c995` menyediakan pemilihan awal humor, penalti pergantian topik, variasi lima teratas, penilaian lokal yang bisa dihapus dan pratinjau lima detik. [Hasil per sumber](backend/QUICK_CLIPS.md#uji-pemeringkatan-19-desember-2026) menunjukkan bahwa pengaturan durasi tepat masih bisa memotong takarir. Versi `3c08d62` menambahkan pembanding audio lokal dan saran jeda yang bisa ditinjau. Opsi `refine_hooks` tetap nonaktif secara bawaan. Penilaian editorial lintas episode masih diperlukan.
 
 **Masalah.** Penanda tawa memberi petunjuk lokasi lelucon. Tawa bisa berasal dari penonton atau muncul setelah konteks hilang. Memaksa durasi tepat juga dapat memasukkan topik baru. Pengukuran terdahulu hanya memeriksa batas takarir.
 
@@ -45,14 +45,14 @@ Prioritas dan kompleksitas mengikuti usulan pengguna. Urutan dalam setiap kelomp
 | 1 | Umpan balik lokal per kandidat | Tombol cocok atau kurang cocok dengan alasan seperti konteks hilang, punchline terpotong, berulang. Awali dengan pencatatan dan opsi hapus. Sebelum mengubah peringkat, ukur hasil pada episode baru. Hindari menyimpan transkrip lengkap atau token untuk tujuan ini. |
 | 1 | Variasi antarklip | Pertahankan penyaringan interval dan kemiripan frasa yang sudah ada. Tambahkan pemeriksaan kata penting pada kandidat teratas agar satu topik tidak mendominasi. Ukur keragaman dan jumlah klip layak. |
 | 1 | Pratinjau pembuka sekitar 5 detik | Gunakan sumber lokal bila ada. Pertahankan tautan waktu sebagai alternatif. Jangan memicu unduhan penuh hanya untuk melihat pembuka. |
-| 1, opsional | Konfirmasi reaksi lewat audio | Jika data teks kurang, periksa hanya bagian pendek di sekitar kandidat dari sumber lokal. Bandingkan terhadap teks saja. Jangan menambah beban untuk semua pencarian. |
-| 2 | Penyuntingan waktu | Tampilkan garis waktu sederhana untuk menggeser batas klip dan posisi subtitle. Kunci panjang saat mode Tepat dipilih. Cocokkan waktu pratinjau, MP4 dan SRT. |
-| 3 | Kurangi biaya impor baru | Uji pengambilan rentang video berizin, gabungkan rentang berdekatan dan ukur byte, waktu serta kegagalan. Jaga pemetaan waktu asli, audio, SRT, batas keyframe, penggunaan ulang dan ekspor ulang. Sediakan jalur unduhan penuh ketika sumber tidak mendukungnya. |
+| 1, opsional | Pemeriksaan audio | Tersedia untuk lima teratas. Bandingkan hasil penilaian manusia terhadap urutan teks saja. Kenaikan volume juga bisa berasal dari musik. |
+| 2 | Penyuntingan waktu | Tersedia pada pencarian cepat dengan durasi terkunci atau fleksibel. Uji waktu WebVTT, MP4 dan SRT sudah dilakukan. |
+| 3 | Kurangi biaya impor baru | Tersedia penggabungan rentang berdekatan, pemetaan waktu sumber dan cadangan unduhan penuh. Ukur ulang waktu dan tingkat kegagalan pada lebih banyak sumber. |
 
 ### 2–4. Kriteria penerimaan
 
 - **Subtitle dan template.** Versi `45cdb00` sudah diuji dengan teks panjang, dialog cepat, dua pembicara, pemuatan ulang preset, pratinjau FFmpeg dan ekspor. Berikutnya periksa keterbacaan berdasarkan tampilan MP4 aktual dan akurasi waktu sorotan kata.
-- **Batch.** Versi `574c9b6` lulus pengujian 1, 5 dan 10 klip, kandidat terbatas, RAM rendah dan pengulangan satu render tanpa kehilangan draf klip lain. Uji ekspor sintetis menghasilkan 10 MP4 dan SRT. Bandingkan waktu dan RAM kedua mode pada sumber nyata yang sama sebelum menyimpulkan besarnya penghematan.
+- **Batch.** Versi `574c9b6` lulus pengujian 1, 5 dan 10 klip, kandidat terbatas, RAM rendah dan pengulangan satu render tanpa kehilangan draf klip lain. Pada uji satu sumber nyata di `3c08d62`, mode normal lebih cepat dan puncak RAM terukur lebih rendah. Ulangi pengukuran dengan urutan mode bergantian.
 - **1080p dan pembingkaian.** Versi `9b31b2a` memisahkan resolusi MP4 dari batas unduhan cepat, menyesuaikan penilaian kualitas dan menyertakan uji sintetis. Berikutnya periksa perpindahan fokus pada dialog beberapa pembicara, kilatan cahaya, gerakan cepat dan wajah kecil pada rekaman nyata. Uji ketersediaan unduhan 1080p pada video berizin.
 
 ## Prioritas menengah — penyuntingan kreatif

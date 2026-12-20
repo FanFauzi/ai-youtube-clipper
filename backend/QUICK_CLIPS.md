@@ -2,6 +2,24 @@
 
 Mode ini memadukan daftar kandidat dan pemilihan banyak klip dari [demo Nalarka](https://www.youtube.com/watch?v=Xu7Y6bV_ZOM&t=169s) dengan [rentang dan SRT](https://www.youtube.com/watch?v=Y7J3vRb-NRU&t=809s), [pencarian momen](https://www.youtube.com/watch?v=Y7J3vRb-NRU&t=993s) dan [pilihan tampilan](https://www.youtube.com/watch?v=Y7J3vRb-NRU&t=1131s) dari Maliki Saputra.
 
+## Meninjau batas dan menyelaraskan subtitle
+
+1. Jalankan **Cari momen**. Jika ada sumber lokal lengkap, pilih **Bandingkan audio 5 teratas** untuk memeriksa potongan pendek satu per satu. Aplikasi memeriksa volume di batas klip, detik pertama dan sekitar reaksi yang dikenali pada teks. Kenaikan volume juga bisa berasal dari musik atau suara game. Dengarkan pembuka dan penutup sebelum memutuskan.
+2. Pembanding hanya bisa menukar kandidat bersebelahan yang sama-sama terukur, dengan selisih skor editorial hingga tiga poin. Skor asli dan pilihan pengguna tetap tersedia. Gunakan **Pulihkan urutan sebelum audio** untuk kembali.
+3. Buka **Atur waktu klip dan subtitle**. Geser batas hingga lima detik dari posisi awal, sesuai batas bab, pencarian, pengantar dan akhir lelucon yang terdeteksi. Mode Tepat menggeser kedua ujung sekaligus. Mode Fleksibel mengizinkan perubahan panjang antara 5 dan 60 detik.
+4. **Cari jeda audio** menawarkan pergeseran hingga 600 ms berdasarkan energi suara di kedua ujung. Saran ini membutuhkan salinan lokal lengkap. Hasilnya bisa tetap di tempat semula. Suara yang lebih pelan belum tentu berarti kalimat sudah selesai.
+5. Geser subtitle hingga dua detik ke depan atau belakang. Nilai positif menunda teks. Klik **Terapkan waktu** sebelum meninjau ulang. Pratinjau lokal memakai WebVTT pada waktu sumber. Ekspor menghitung waktu relatif terhadap klip dan membatasi takarir pada durasinya. MP4 dan SRT memakai pergeseran yang sama.
+
+API menggunakan tiket pratinjau dan ID rentang dalam milidetik. `POST /api/v1/moments/local/{project_id}/audio` memerlukan `ticket` dan `clip_id`. `POST /api/v1/moments/timing` juga menerima `start_ms`, `end_ms` dan `subtitle_ms`. Gunakan tiket dan ID hasil suntingan saat mengirim pilihan. Ulangi pencarian jika tiket kedaluwarsa.
+
+## Impor rentang pilihan
+
+Untuk video YouTube publik yang boleh diproses, nonaktifkan penggunaan salinan lokal dan pilih **Coba unduh rentang klip terpilih saja**. Fitur uji coba ini menggabungkan rentang dengan jarak maksimal lima detik, lalu menyalin paket video dari bingkai kunci sebelumnya bersama audio tanpa pengodean ulang. ID klip tetap mengikuti waktu sumber. Pembacaan memakai blok 1 MiB dengan cache empat blok per trek.
+
+Jika perkiraan cakupan termasuk cadangan lima detik tiap bagian melebihi 60% atau sumber tidak mendukung akses rentang yang tepat, aplikasi menggunakan jalur unduhan penuh. Percobaan yang gagal dapat menambah waktu dan lalu lintas data. Pilih salinan lokal lengkap jika sudah ada.
+
+Proyek parsial menyimpan bagian yang dipilih untuk pratinjau dan render ulang. Transkripsi, analisis seluruh video, pencarian klip otomatis dan penggunaan ulang sebagai sumber lengkap memerlukan video penuh. Untuk meninjau kandidat lain, buat pencarian baru.
+
 ## Memilih alur
 
 | Kondisi | Pilihan |
