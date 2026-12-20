@@ -1,6 +1,6 @@
 # Serah terima Clipforge — AI YouTube Video Clipper
 
-**19 Desember 2026** · [Repositori](https://github.com/FanFauzi/ai-youtube-clipper) · [Panduan kerja](AGENTS.md) · [Roadmap](ROADMAP.md) · [Panduan fitur](README.md)
+**20 Desember 2026** · [Repositori](https://github.com/FanFauzi/ai-youtube-clipper) · [Panduan kerja](AGENTS.md) · [Roadmap](ROADMAP.md) · [Panduan fitur](README.md)
 
 ## Mulai di sini
 
@@ -9,9 +9,9 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pemeriksaan | Keadaan saat serah terima |
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
-| Versi kode acuan | [`382756c`](https://github.com/FanFauzi/ai-youtube-clipper/commit/382756c) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
-| Perubahan terakhir pada aplikasi | [Grafis bergerak](backend/VERTICAL_RENDER.md#grafis-bergerak) di editor 9:16 mendukung judul pembuka, label pembicara manual, sorotan kata dan animasi takarir. Periksa posisi dan waktu tampil sebelum render. |
-| Pekerjaan berikut yang disarankan | Mulai Reference Style Editing dari contoh berizin. Lanjutkan pemeriksaan grafis pada kamera bergerak dan gameplay. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
+| Versi kode acuan | [`a159e65`](https://github.com/FanFauzi/ai-youtube-clipper/commit/a159e65) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
+| Perubahan terakhir pada aplikasi | [Gaya referensi](backend/VERTICAL_RENDER.md#gaya-referensi) di editor 9:16 membaca hingga delapan detik contoh lokal. Tinjau dan simpan preset visual di peramban untuk digunakan kembali pada klip lain. |
+| Pekerjaan berikut yang disarankan | Evaluasi perkiraan gaya dengan beragam video nyata berizin. Siapkan pembanding skor editorial dengan hasil publikasi yang tersedia. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
 Nama cabang dan angka di atas adalah catatan pada tanggal tersebut. Periksa Git untuk perubahan sesudahnya. Dokumen ini merangkum kode dan keputusan yang dapat ditelusuri. Riwayat percakapan akun lama, media dan kredensial pribadi tidak diperlukan untuk membaca panduan.
@@ -154,6 +154,7 @@ Commit di bawah adalah penanda perubahan terpilih. Gunakan `git show --stat <has
 | 19 | `22a179c` | `editorCommands.js` membaca perintah di peramban. `CommandEditor.jsx` menampilkan usulan dan `VerticalEditor.jsx` memakai rute pratinjau yang sama dengan kontrol manual. Perubahan berlaku per klip dengan satu langkah urungkan. |
 | 19 | `57e5d01` | `QuickMoments.jsx` membedakan durasi tetap dari fleksibel. `quick_clips.py` dan `job_queue.py` memeriksa rentang, sedangkan `vertical.py` memeriksa durasi dan jumlah bingkai keluaran tetap. |
 | 19 | `382756c` | `MotionGraphics.jsx` mengatur grafis per klip. `motion_graphics.py` menyusun posisi dan waktu dari transkrip serta sampel wajah. `vertical.py` memakai satu lapisan ASS bersama subtitle untuk pratinjau dan ekspor. |
+| 20 | `a159e65` | `reference_style.py` mengukur sampel pendek. `ReferenceStyle.jsx` dan `stylePresets.js` mengelola usulan, pratinjau dan penyimpanan lokal. Tempo diterapkan pada subtitle tertanam dan zoom otomatis. |
 
 ## Transkripsi dan eksperimen
 
@@ -234,12 +235,16 @@ Uji FFmpeg terpisah memakai sumber sintetis abu-abu dengan kotak putih, 360 × 6
 
 **Biaya lokal.** Uji klip sintetis enam detik dengan satu utas FFmpeg, sumber 360 × 640 pada 30 fps, audio, kamera manual dan subtitle. Bandingkan dengan judul, satu nama dan dua sorotan aktif. Setelah satu pemanasan per konfigurasi, median tiga percobaan bergantian untuk JPEG pada detik 0,95 adalah 0,341 detik tanpa grafis dan 0,344 detik dengan grafis. Pemeriksaan pertama dengan grafis dan deteksi wajah memerlukan 2,084 detik. Median render MP4 720p bertambah dari 1,959 menjadi 2,261 detik. Angka ini mengukur waktu berlalu pada contoh sederhana. Biaya CPU, puncak RAM dan kinerja pada rekaman panjang dengan wajah bergerak masih perlu diukur.
 
+**Pengukuran gaya referensi pada 20 Desember 2026.** Sumber sintetis MP4 360 × 640, 24 fps, delapan detik, empat latar dengan pergantian setiap dua detik, titik bergerak menjauh dari pusat, huruf kuning dan pudar hitam. Analisis 48 bingkai menghasilkan tiga dugaan potongan, tempo 2 detik, zoom 10%, warna teks `#FFF426` dan pudar hitam 0,67 detik. Tiga ulangan pada proses Python tersendiri mencatat median 2,75 detik waktu berlalu, perkiraan 2,94 detik CPU dan puncak memori residen sekitar 90 MiB. Pemantauan proses serta anak FFmpeg setiap 25 ms dapat melewatkan puncak singkat. Angka ini tidak mencakup server, peramban, transfer, atau video resolusi tinggi.
+
+**Verifikasi gaya referensi.** Sebanyak 341 tes backend, 25 tes frontend, ESLint dan build lulus. Chrome pada lebar 1366 dan 390 piksel memeriksa tampilan editor. Uji memuat ulang preset setelah melepas berkas hanya mencatat satu permintaan analisis. Pengaturan pratinjau empat detik dan permintaan antrean yang dicegat identik. Uji juga mencakup satu bingkai dan urungkan. Saat build berlangsung, cadangan RAM sempat memblokir analisis. Uji ulang berhasil setelah build selesai. Ekspor sintetis terpisah memakai tempo dua detik, saturasi 107%, zoom 10%, pudar hitam, grafis dan karaoke. Video 1.800 bingkai dan audio masing-masing tepat 60 detik. SRT berisi 20 takarir.
+
 Dari akar repositori pada Git Bash, jalankan pemeriksaan berikut. Setiap baris memakai subshell independen.
 
 ```bash
 (cd backend && source .venv312/Scripts/activate && python -m pip check)
 (cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python -m unittest discover -s tests)
-(cd frontend && node --test tests/batchPlan.test.mjs tests/editorCommands.test.mjs tests/focusPoints.test.mjs tests/momentRatings.test.mjs tests/motionGraphics.test.mjs tests/subtitleTemplates.test.mjs tests/uploadCopy.test.mjs && npm run lint && npm run build)
+(cd frontend && node --test tests/batchPlan.test.mjs tests/editorCommands.test.mjs tests/focusPoints.test.mjs tests/momentRatings.test.mjs tests/motionGraphics.test.mjs tests/stylePresets.test.mjs tests/subtitleTemplates.test.mjs tests/uploadCopy.test.mjs && npm run lint && npm run build)
 git diff --check
 ```
 

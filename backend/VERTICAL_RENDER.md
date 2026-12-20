@@ -1,6 +1,6 @@
 # Crop vertikal dan render MP4 lokal
 
-**19 Desember 2026** · Ekspor 9:16 pada 30 fps mendukung 720 × 1280 (bawaan) dan 1080 × 1920. Video sumber tetap utuh.
+**20 Desember 2026** · Ekspor 9:16 pada 30 fps mendukung 720 × 1280 (bawaan) dan 1080 × 1920. Video sumber tetap utuh.
 
 ## Cara menggunakan
 
@@ -34,6 +34,30 @@ Kamera mengikuti garis lurus di antara dua titik dan mempertahankan posisi terde
 Gunakan 720p untuk pemrosesan ringan. Pilihan 1080p menerapkan skala langsung pada bagian sumber yang dipakai, lalu menanam subtitle dan garis progres sesuai ukuran keluaran. Bagian gambar yang lebih kecil dari panel tujuan akan diperbesar. Contohnya, video mendatar 1920 × 1080 yang dipotong vertikal hanya menyediakan sekitar 608 × 1080 piksel sebelum diperbesar. Gunakan sumber vertikal asli beresolusi tinggi bila tersedia.
 
 Pada Klip otomatis dan Cari momen cepat, `render_plan.resolution` berlaku untuk satu kelompok. Batas unduhan YouTube pada jalur cepat diatur terpisah melalui `max_resolution`. Antrean memakai riwayat resolusi yang sama untuk estimasi waktu. Estimasi awal tanpa riwayat mengalikan waktu 720p dengan 2,25 berdasarkan jumlah piksel. Batas laju video x264 adalah 4 Mbit/detik pada 720p dan 8 Mbit/detik pada 1080p.
+
+## Gaya referensi
+
+Di editor satu highlight, buka **Gaya referensi**. Analisis dijalankan hanya saat **Analisis gaya** diklik. Berkas lokal MP4, MOV, M4V, WebM atau MKV dikirim ke backend Clipforge. Gunakan berkas berizin minimal dua detik dan maksimal 48 MiB. Seluruh berkas ditransfer, sehingga cuplikan pendek mempercepat pembacaan. Backend menghapus salinan sementara setelah pengambilan sampel. Antrean aktif atau RAM di bawah cadangan menunda penggunaan fitur. Preset yang sudah ada tetap bisa dimuat.
+
+### Meninjau dan memakai hasil
+
+1. Periksa jumlah bingkai, potongan dan indikasi teks. Sesuaikan perkiraan dengan video yang Anda lihat. Jika teks tidak konsisten, gaya subtitle lama dipertahankan. Centang **Terapkan gaya teks dan tanam subtitle** untuk menyusun gaya teks sendiri.
+2. **Cek gaya** meninjau satu bingkai pada waktu klip tujuan. **Coba gaya** menampilkan hingga empat detik pertama klip tujuan dalam 720p dengan audio klip. Setelah mengubah usulan, jalankan pratinjau lagi.
+3. Isi nama lalu pilih **Simpan preset**. Hingga 12 preset tersedia di peramban dan origin yang sama. Untuk memperbarui, simpan dengan nama yang sama dan setujui penimpaan. Untuk menghapus, muat nama lalu klik **Hapus preset**. Preset hanya menyimpan parameter visual. Buka klip lain dan pilih **Muat preset** tanpa mengirim ulang referensi.
+4. **Terapkan gaya** mengganti saturasi, tempo, zoom dinamis dan transisi. Opsi teks aktif juga menanam subtitle dengan tampilan pilihan. Tata letak, titik fokus, resolusi, musik, efek suara, judul dan nama pembicara tujuan tetap dipakai. **Urungkan gaya** tersedia sebelum perubahan editor berikutnya. Panel **Gerak dan audio** mengizinkan pengaturan kembali tempo dan saturasi. Simpan revisi preset dari panel **Gaya referensi**. Render dijalankan secara terpisah.
+
+### Yang diukur
+
+| Parameter | Perkiraan dan penerapan |
+|---|---|
+| Warna | Selisih kanal warna mengusulkan saturasi relatif. Sesuaikan pada 50–150%. Koreksi diterapkan sebelum subtitle dan grafis. Warna huruf diambil dari bagian terang pada baris teks. |
+| Tipografi | Ukuran, posisi, ketebalan dan rasio bentuk huruf dipetakan ke font lokal terdekat secara heuristik. Lima font tersedia di editor. Huruf gelap, kecil, dekoratif, logo, atau latar ramai bisa mengganggu deteksi. |
+| Animasi teks | Perubahan tinggi huruf memberi petunjuk Pop kapital. Perubahan proporsi karakter berwarna pada baris campuran memberi petunjuk sorot kata. Periksa hasil pada dialog klip tujuan. |
+| Tempo | Median jarak antar batas adegan termasuk tepi sampel memberi target 1–6 detik. Tanpa potongan, tempo khusus nonaktif. Tempo mengubah pembagian frasa subtitle tertanam dan periode zoom otomatis. Durasi, urutan gambar dan berkas takarir terpisah tetap dipertahankan. |
+| Zoom | Pergerakan titik yang konsisten di beberapa area gambar memberi perkiraan perubahan skala. Zoom otomatis 3–25% berlaku untuk Vertikal atau panel kamera Gaming. Gerakan subjek dapat menyerupai zoom. |
+| Transisi | Pudar hitam atau putih di awal atau akhir sampel memberi usulan untuk kedua tepi klip. Bila sampel berakhir sebelum akhir referensi, pudar akhir video bisa terlewat. Durasi dapat diatur 0,1–1 detik. |
+
+Endpoint `POST /api/v1/projects/{project_id}/highlights/{clip_id}/vertical/reference?revision=…` menerima formulir `file`. FFmpeg dan OpenCV memakai satu utas pemrosesan masing-masing dengan maksimal 48 bingkai, sisi panjang 320 piksel, 6 fps selama 8 detik. Proses FFmpeg dibatasi 25 detik. Tidak ada inferensi Whisper atau permintaan ke layanan AI. Respons berisi `preset` dan ringkasan pengukuran. Editor memetakan preset ke pengaturan render, termasuk `effects.saturation` (100 bawaan) dan `effects.beat` (null bawaan). Tidak ada pembacaan referensi saat render.
 
 ## Grafis bergerak
 

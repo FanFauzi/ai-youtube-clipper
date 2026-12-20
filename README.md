@@ -177,6 +177,14 @@ Pada highlight yang sudah disimpan, klik **Atur video 9:16 dan render MP4**. Pil
 
 Render bawaan mengutamakan kecepatan. Centang **Utamakan MP4 lebih kecil** jika ruang penyimpanan terbatas. [Uji rekaman streamer nyata](backend/STREAMER_E2E.md) memuat perbandingan waktu, RAM, kualitas gambar dan ukuran berkas.
 
+### Gaya referensi
+
+Di **Cari highlight**, simpan pilihan dan buka **Atur video 9:16 dan render MP4 → Gaya referensi**. Pilih berkas lokal berizin (2 detik atau lebih, maksimal 48 MiB) lalu klik **Analisis gaya**. Clipforge memeriksa hingga 8 detik pertama tanpa audio. Pilih bagian yang menampilkan teks, zoom dan pergantian adegan yang ingin Anda jadikan contoh.
+
+Tinjau perkiraan font, warna, animasi teks, tempo, zoom dan pudar. Ubah pengaturan lalu pilih **Cek gaya** atau **Coba gaya · 4 dtk**. **Simpan preset** menyimpan parameter di peramban agar bisa dimuat pada klip lain. **Terapkan gaya** memperbarui editor klip saat ini. Anda tetap menentukan kapan render dimulai.
+
+Tempo mengatur panjang frasa subtitle dan ritme zoom tanpa memotong percakapan. [Panduan dan batas deteksi](backend/VERTICAL_RENDER.md#gaya-referensi).
+
 ### Grafis bergerak
 
 Di **Cari highlight**, simpan pilihan, lalu buka **Atur video 9:16 dan render MP4 → Grafis bergerak → Aktifkan grafis**. Sunting judul dari awal dialog, pilih warna dan klik kata yang ingin ditonjolkan. Geser **Waktu pratinjau** ke giliran pembicara, tambahkan label, lalu isi nama dan waktu tampilnya.
