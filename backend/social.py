@@ -13,7 +13,10 @@ from sqlalchemy import select
 from sqlalchemy.orm.exc import StaleDataError
 
 from database_models import Project, SocialPost, WorkItem
+import highlights
+import hook_performance as performance
 import job_queue
+import quick_clips
 import social_insights
 import social_oauth as oauth
 import social_platforms as providers
@@ -40,6 +43,22 @@ class Edit(BaseModel):
     revision: int
     content: Content
     planned: float | None = Field(default=None, ge=0, le=253402300799, allow_inf_nan=False)
+
+
+class Retention(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    revision: int
+    platform: Platform
+    age: Literal["1", "2", "4", "8", "16", "32"] | None = None
+    percent: float | None = Field(ge=0, le=1000)
+
+
+class Comparison(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    platform: Platform
+    ticket: str | None = Field(None, max_length=128)
+    project_id: str | None = Field(None, max_length=36)
+    revision: str | None = Field(None, max_length=64)
 
 
 class Submit(BaseModel):
@@ -74,6 +93,25 @@ def media(db, post):
     if not path.is_file() or signature(path) != post.signature:
         raise HTTPException(409, "Video hilang atau berubah. Buat postingan baru.")
     return path
+
+
+def exported_hook(db, post):
+    """Use the SRT next to the exact published variant, even for pre-feature exports."""
+    if not post.render_id:
+        return None
+    try:
+        item, project, path = clip(db, post.render_id)
+        if signature(path) != post.signature:
+            return None
+        srt = path.with_suffix(".srt")
+        if srt.stat().st_size > 1_000_000:
+            return None
+        segments = quick_clips.read_srt(srt.read_text(encoding="utf-8"))
+        variant = "refined" if (item.options.get("refinement") or {}).get("state") == "accepted" else "original"
+        return performance.profile(project, job_queue.export_id(item), item.options.get("settings", {}),
+                                   performance.intro(segments, 0, 5), variant)
+    except (HTTPException, OSError, ValueError, AttributeError):
+        return None
 
 
 def load(db, post_id, revision=None):
@@ -120,6 +158,7 @@ def enqueue(db, row, command):
     if command.due is not None and command.due <= time.time():
         raise HTTPException(422, "Jadwal telah lewat. Pilih ulang waktu pengiriman.")
     media(db, row)
+    profile = exported_hook(db, row)
     deliveries = dict(row.deliveries)
     for target in targets:
         account = oauth.current(target)
@@ -128,6 +167,8 @@ def enqueue(db, row, command):
         if not account.can_publish:
             raise HTTPException(409, FB_PUBLISH_REQUIRED)
         deliveries[target] = dict(state="waiting", account=account.id, name=account.name)
+        if profile:
+            deliveries[target]["profile"] = profile
     row.deliveries = deliveries
     row.state = "queued"
     row.due = command.due or time.time()
@@ -262,6 +303,26 @@ def router(get_db, origin):
                 raise HTTPException(403, "Gunakan aplikasi lokal Clipforge.")
 
     api = APIRouter(prefix="/api/v1/social", dependencies=[Depends(guard)])
+
+    @api.post("/performance")
+    def compare(payload: Comparison, db=Depends(get_db)):
+        if payload.ticket and not payload.project_id:
+            url, clips = quick_clips.performance_source(payload.ticket)
+            source = performance.source_key(url, None)
+        elif payload.project_id and payload.revision and not payload.ticket:
+            import main
+            project = db.get(Project, payload.project_id)
+            if not project:
+                raise HTTPException(404, "Proyek tidak ditemukan.")
+            data, _ = main.highlight_source(project, payload.revision)
+            source = performance.source_key(project.source_url, project.id)
+            clips = highlights.candidates(data)
+            for c in clips:
+                c["intro"] = performance.intro(data["segments"], c["start"], c["end"])
+        else:
+            raise HTTPException(422, "Pilih hasil pencarian atau proyek beserta revisinya.")
+        account = accounts.get(payload.platform)
+        return performance.evaluate(db, payload.platform, account.id if account else None, source, clips)
 
     @api.get("")
     def dashboard(db=Depends(get_db)):
@@ -400,12 +461,41 @@ def router(get_db, origin):
         db.rollback()
         social_insights.synchronize({key: info for key, info in results.items() if not platform or key == platform})
         row = load(db, post_id, revision)
+        for key, info in results.items():
+            if platform and key != platform:
+                continue
+            if not info.get("profile"):
+                profile = exported_hook(db, row)
+                if profile:
+                    info["profile"] = profile
+            performance.observe(key, info)
         row.deliveries = results
         try:
             db.commit()
         except StaleDataError:
             raise HTTPException(409, "Postingan berubah. Periksa kembali.") from None
         return public(row)
+
+    @api.put("/posts/{post_id}/retention")
+    def retention(post_id: str, payload: Retention, db=Depends(get_db)):
+        row = load(db, post_id, payload.revision)
+        platform = payload.platform
+        info = dict(row.deliveries.get(platform, {}))
+        age = payload.age or performance.age_group(info)
+        history = dict(info.get("observations", {}))
+        if (row.state != "finished" or not row.render_id or not info.get("profile")
+                or not performance.published(platform, info) or age not in history
+                or not history[age].get("at")):
+            raise HTTPException(409, "Perbarui statistik kiriman publik yang memenuhi syarat.")
+        snapshot = dict(history[age])
+        if payload.percent is None:
+            snapshot.pop("retention", None)
+            snapshot.pop("retention_at", None)
+        else:
+            snapshot.update(retention=payload.percent, retention_at=snapshot["at"])
+        info["observations"] = {**history, age: snapshot}
+        row.deliveries = {**row.deliveries, platform: info}
+        return commit(db, row)
 
     @api.delete("/posts/{post_id}", status_code=204)
     def delete(post_id: str, revision: int, db=Depends(get_db)):

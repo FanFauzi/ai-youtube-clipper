@@ -1,0 +1,12 @@
+.perf-rank, .perf-detail {
+  min-width: 0; padding: 12px; background: #141b13; border: 1px solid #374631; border-radius: 9px;
+  color: #dbe6d4; font-size: 13px; line-height: 1.5; margin: 10px 0; overflow-wrap: anywhere;
+}
+.perf-rank summary, .perf-detail summary { color: #d7f36a; font-weight: 650; cursor: pointer; }
+.perf-rank p, .perf-detail p { margin: 8px 0; }
+.perf-rank small, .perf-detail small { display: block; color: #b4c4aa; margin-top: 8px; }
+.perf-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.perf-actions select {
+  min-width: 0; width: auto; max-width: 100%; border-radius: 6px;
+  background: #0c110c; color: #ecf4e9; border: 1px solid #46523e; padding: 8px;
+}

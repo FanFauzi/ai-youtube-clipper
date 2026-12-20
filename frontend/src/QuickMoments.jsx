@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { linkError, normalizeLink } from './videoLinkUtils'
 import { byRating, readRatings, reasons, updateRating } from './momentRatings'
+import { PerformanceRanking, PerformanceEvidence } from './PerformanceRanking'
+import { performanceOrder } from './performanceOrder'
 import SubtitleOptions from './SubtitleOptions'
 import { defaults } from './subtitleTemplates'
 import BatchOptions from './BatchOptions'
@@ -66,6 +68,9 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
   const [ratings, setRatings] = useState(readRatings)
   const [saved, setSaved] = useState(true)
   const [preferRated, setPreferRated] = useState(false)
+  const report = data?.performance
+  const ordered = performanceOrder(data?.clips || [], report?.scores)
+  const displayed = report && data.priority ? byRating(ordered, data.priority, data.video) : ordered
   const [settings, setSettings] = useState({ layout: initialLayout, ...defaults, max_resolution: 720 })
   const request = useRef(null)
   useEffect(() => () => request.current?.abort(), [])
@@ -111,7 +116,8 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           throw Error('Rentang kandidat berbeda dari pilihan durasi. Cari momen lagi.')
         }
       }
-      setData({ ...result.data, video, clips, fixedSeconds, requestedEnd: end, elapsed: ((performance.now() - before) / 1000).toFixed(1) })
+      setData({ ...result.data, video, clips, priority: preferRated ? ratings : null,
+        fixedSeconds, requestedEnd: end, elapsed: ((performance.now() - before) / 1000).toFixed(1) })
       setReuse(Boolean(result.data.local))
       setIds(clips.slice(0, Number(fields.get('count'))).map(clip => clip.id))
     } catch (err) {
@@ -183,6 +189,9 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
         ? 'Belum ada lelucon dengan konteks yang cukup. Coba perluas rentang, longgarkan kata kunci, atau pilih fokus Umum.'
         : 'Belum ada momen yang sesuai. Coba kata lain, rentang lebih panjang, atau durasi lebih pendek.'}</p> : <>
         <p>Skor menilai teks. Urutan juga mempertimbangkan kata kunci dan opsi pencarian. Pilih hingga 10 dari maksimal 30 klip.</p>
+        <PerformanceRanking key={data.ticket} base={base} query={{ ticket: data.ticket }}
+          disabled={saving} report={report}
+          setReport={value => setData(old => old?.ticket === data.ticket ? { ...old, performance: value } : old)} />
         <div className="quick-actions">
           <small>Penilaian tersimpan di peramban ini dan berlaku untuk rentang yang sama saat mencari ulang.</small>
           {Object.keys(ratings).length > 0 && <button type="button" onClick={() => {
@@ -194,17 +203,18 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
         </div>
         {!saved && <p className="quick-warning" role="alert">Penyimpanan peramban gagal. Perubahan hanya berlaku sementara.</p>}
         <div className="quick-list">
-          {data.clips.map((clip, index) => <div key={clip.id} className="quick-item">
+          {displayed.map((clip, index) => <div key={clip.id} className="quick-item">
             <label><input type="checkbox" checked={ids.includes(clip.id)}
               disabled={saving || (ids.length >= maxBatch && !ids.includes(clip.id))}
               onChange={e => setIds(e.target.checked ? [...ids, clip.id] : ids.filter(id => id !== clip.id))} />
-              <b>#{index+1} · {clip.potential.score}/100 · {Number((clip.end - clip.start).toFixed(3))} dtk</b>
+              <b>#{index+1} · {report?.scores[clip.id]?.score ?? clip.potential.score}/100 · {Number((clip.end - clip.start).toFixed(3))} dtk</b>
               <strong>{clip.intro ? '“' + clip.intro + '”' : clip.title}</strong>
             </label>
             <a href={data.url + '&t=' + Math.floor(clip.start)} target="_blank" rel="noreferrer">
               {timestamp(clip.start)} – {timestamp(clip.end)} ↗
             </a>
             <small>{clip.intro ? 'Takarir pada 5 detik pertama' : 'Tidak ada takarir pada 5 detik pertama'}</small>
+            <PerformanceEvidence result={report?.scores[clip.id]} />
             {clip.hook && <div className="quick-payoff">
               {clip.hook.setup_at > clip.start && <span>Pengantar · {timestamp(clip.hook.setup_at)} · {clip.hook.opening}</span>}
               <b>{clip.hook.laughter ? 'Indikasi tawa' : 'Perubahan arah'} · {timestamp(clip.hook.at)}</b>

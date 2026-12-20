@@ -391,6 +391,15 @@ def preview(query):
                 source=source["source"], language=source["language"], duration=source["duration"])
 
 
+def performance_source(ticket):
+    """Read the original preview, keeping ticket order and selection untouched."""
+    with _lock:
+        entry = _previews.get(ticket)
+        if not entry or entry[0] <= time.monotonic():
+            raise HTTPException(409, "Pratinjau kedaluwarsa. Cari momen lagi.")
+        return entry[1][0], entry[3]
+
+
 def resolve(url, choice):
     with _lock:
         entry = _previews.get(choice.ticket)

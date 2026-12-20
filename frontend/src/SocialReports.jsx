@@ -75,6 +75,40 @@ function PlatformFilter({ value, change }) {
   </select>
 }
 
+function HookStats({ post, platform, item, base, busy, run }) {
+  const history = item.observations || {}
+  const ages = Object.keys(history).sort((a, b) => Number(b) - Number(a))
+  const [age, setAge] = useState(ages[0])
+  const snapshot = history[age]
+  const [percent, setPercent] = useState(snapshot?.retention ?? '')
+  if (!item.profile) return <small>Belum ada pembuka dari hasil render.</small>
+  if (!snapshot || !['published', 'posted'].includes(item.state) ||
+      (platform === 'tiktok' && item.video_ids?.length !== 1)) {
+    return <small>{item.profile.hook} · Belum memenuhi syarat perbandingan.</small>
+  }
+  function save(value) {
+    run(() => axios.put(base + '/posts/' + post.id + '/retention',
+      { revision: post.revision, platform, age, percent: value }, { headers: { 'X-Clipforge': 'social' } }),
+    value === null ? 'Retensi dihapus.' : 'Retensi disimpan. Bandingkan kembali kandidat untuk memperbarui skor.')
+  }
+  return <details className="sm-retention">
+    <summary>{item.profile.hook} · {snapshot.retention == null ? 'Isi retensi' : format(snapshot.retention) + '% ditonton'}</summary>
+    {ages.length > 1 && <select aria-label="Umur kiriman" value={age} onChange={e => {
+      setAge(e.target.value)
+      setPercent(history[e.target.value].retention ?? '')
+    }}>{ages.map(a => <option key={a} value={a}>{a}–&lt;{2 * a} hari</option>)}</select>}
+    <small>Rata-rata persentase video yang ditonton dari dasbor {platforms[platform]}.
+      Gunakan data per {day(snapshot.at).toLocaleString('id-ID')} saat umur kiriman {age} hingga kurang dari {2 * age} hari.</small>
+    {snapshot.retention_at && <small>Data manual per {day(snapshot.retention_at).toLocaleString('id-ID')}</small>}
+    <form onSubmit={e => { e.preventDefault(); save(Number(percent)) }}>
+      <input aria-label="Rata-rata ditonton (%)" type="number" min="0" max="1000" step=".01"
+        required value={percent} placeholder="%" onChange={e => setPercent(e.target.value)} />
+      <button disabled={busy || percent === ''}>Simpan</button>
+      {snapshot.retention != null && <button type="button" disabled={busy} onClick={() => save(null)}>Hapus</button>}
+    </form>
+  </details>
+}
+
 export function Insights({ posts, base, labels, busy, run }) {
   const [platform, setPlatform] = useState('')
   const [period, setPeriod] = useState('0')
@@ -130,6 +164,15 @@ export function Insights({ posts, base, labels, busy, run }) {
       </button>)}
     </div>
     <p>Angka kumulatif untuk kiriman pada periode terpilih. Definisi tayangan berbeda tiap platform. Tanda — berarti data belum tersedia.</p>
+    <details className="sm-retention">
+      <summary>Performa hook dan retensi</summary>
+      <p>Perbarui statistik klip publik yang dikirim dari hasil render Clipforge. Sistem membandingkan rasio suka,
+        komentar dan bagikan per tayangan. Isi rata-rata persentase ditonton secara manual jika tersedia.
+        Kosongkan jika tidak diketahui. Nilai di atas 100% dihitung sebagai 100% untuk skor.</p>
+      <p>Gunakan satu video publik per tujuan, minimal 100 tayangan dan usia kiriman 1 hingga kurang dari 64 hari.
+        Bandingkan kandidat di Cari momen cepat atau Cari highlight. Menghapus postingan lokal juga menghapus
+        riwayatnya dari pembanding.</p>
+    </details>
     {!rows.length ? <p className="sm-empty">Belum ada kiriman dengan ID platform pada periode ini.</p> :
       <div className="sm-table"><table>
         <thead><tr><th>Kiriman</th>{Object.values(metrics).map(name => <th key={name}>{name}</th>)}</tr></thead>
@@ -138,6 +181,7 @@ export function Insights({ posts, base, labels, busy, run }) {
             <small>{platforms[key]} · {labels[item.state]} · {time.toLocaleDateString('id-ID')}</small>
             {item.measured_at && <small>Diukur {day(item.measured_at).toLocaleString('id-ID')}</small>}
             {item.stats_error && <small className="sm-warn">{item.stats_error}</small>}
+            <HookStats key={post.revision} post={post} platform={key} item={item} base={base} busy={busy} run={run} />
             <div className="sm-bar"><div style={{ width: ((item.metrics?.[metric] || 0) / max * 100) + '%' }} /></div>
           </td>
           {Object.keys(metrics).map(k => <td key={k} className={metric === k ? 'sm-highlight' : ''}>{format(item.metrics?.[k])}</td>)}

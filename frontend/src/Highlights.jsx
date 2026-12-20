@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import VerticalEditor from './VerticalEditor'
 import MomentEvidence, { Channels } from './MomentEvidence'
+import { PerformanceRanking, PerformanceEvidence } from './PerformanceRanking'
+import { performanceOrder } from './performanceOrder'
 
 function time(seconds) {
   const tenths = Math.round(seconds * 10)
@@ -127,7 +129,7 @@ export default function Highlights({ url, jobs, queueUrl, reload }) {
         await reload()
       } else if (action === 'rank') {
         const response = await axios.post(`${url}/rank`, null, { params: { revision: data.revision } })
-        setData({ ...data, ...response.data })
+        setData({ ...data, ...response.data, performance: null })
       } else {
         await axios.put(url, { revision: data.revision, clip_ids: selected })
         setData({ ...data, selected })
@@ -187,8 +189,12 @@ export default function Highlights({ url, jobs, queueUrl, reload }) {
           </div>
           {busy === 'rank' && <p role="status">Qwen sedang membaca cuplikan di perangkat ini. Bisa memakan waktu hingga dua menit.</p>}
           {data.method === 'fallback' && <p role="status">Ollama belum siap atau jawabannya tidak valid. Urutan awal tetap tersedia.</p>}
+          <PerformanceRanking key={data.revision} base={queueUrl.slice(0, -'/queue'.length)}
+            query={{ project_id: url.split('/').at(-2), revision: data.revision }}
+            disabled={!!busy || scanning} report={data.performance}
+            setReport={value => setData(old => old === data ? { ...old, performance: value } : old)} />
           <p>Centang cuplikan lalu klik Simpan pilihan untuk mengaktifkan subtitle dan render 9:16. Kontrol CC menyembunyikan subtitle di pratinjau asli. Waktu frasa diperkirakan jika waktu kata tidak tersedia.</p>
-          {data.clips.map(clip => {
+          {performanceOrder(data.clips, data.performance?.scores).map(clip => {
             const subtitles = data.selected.includes(clip.id) ? `${url}/${clip.id}/subtitles` : null
             return (
               <div className="highlight-item" key={clip.id}>
@@ -206,6 +212,7 @@ export default function Highlights({ url, jobs, queueUrl, reload }) {
                   </button>
                 </div>
                 <span>{clip.reasons.join(' · ')}{clip.reviewed && ' · Memuat koreksi'}</span>
+                <PerformanceEvidence result={data.performance?.scores[clip.id]} />
                 <MomentEvidence potential={clip.potential} story={clip.story} onSeek={at => preview(clip, at)} />
                 {active === clip.id && <Preview clip={clip} player={player} startAt={startAt} src={`${url}/video?revision=${data.revision}`}
                   trackSrc={subtitles && `${subtitles}.vtt?revision=${data.revision}&timeline=source`} />}
