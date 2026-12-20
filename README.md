@@ -126,6 +126,7 @@ Setiap tujuan menerima video melalui API terpisah. Gambar JPG dan SRT terpisah t
 1. Di **Media sosial → Statistik**, klik **Perbarui statistik** untuk kiriman publik dari hasil render Clipforge. Buka **Isi retensi** bila dasbor platform menyediakan rata-rata persentase video yang ditonton. Nilai retensi diisi manual. Biarkan kosong bila tidak tersedia.
 2. Di **Cari momen cepat** atau **Cari highlight**, buka **Performa hook**, pilih platform, lalu klik **Bandingkan & urutkan**. Lihat perubahan skor dan kontribusi suka, komentar, bagikan serta retensi. Klik **Urutan awal** untuk mengembalikan daftar.
 3. Periksa klip yang dicentang sebelum render. Pembanding tidak mengubah pilihan, rentang klip atau antrean. Urutan awal dipertahankan bila riwayat yang sebanding belum cukup.
+4. Untuk memeriksa akurasi, buka **Media sosial → Statistik**, pilih satu platform lalu klik **Uji skor hook**. Laporan memakai seluruh tanggal pada akun aktif. Periksa berapa klip yang memenuhi syarat dan berapa video terpisah yang sudah dapat diuji. Hasil yang belum tersedia tidak dihitung sebagai nol.
 
 [Cara menghitung skor dan syarat pembanding](backend/HOOK_PERFORMANCE.md)
 

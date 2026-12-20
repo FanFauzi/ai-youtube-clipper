@@ -9,8 +9,8 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pemeriksaan | Keadaan saat serah terima |
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
-| Versi kode acuan | [`d98ab69`](https://github.com/FanFauzi/ai-youtube-clipper/commit/d98ab69) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
-| Perubahan terakhir pada aplikasi | [Performa hook](backend/HOOK_PERFORMANCE.md) tersedia di pencarian cepat dan highlight. Gunakan statistik per akun dan retensi manual untuk membandingkan urutan kandidat. |
+| Versi kode acuan | [`42474f7`](https://github.com/FanFauzi/ai-youtube-clipper/commit/42474f7) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
+| Perubahan terakhir pada aplikasi | [Uji skor hook](backend/HOOK_PERFORMANCE.md) memakai riwayat akun aktif. Pencarian cepat menilai kalimat pertama dalam mode penyempurnaan dan memakai ulang hasil pencarian identik. |
 | Pekerjaan berikut yang disarankan | Uji usulan peringkat pada episode baru dengan riwayat terukur. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
@@ -156,6 +156,7 @@ Commit di bawah adalah penanda perubahan terpilih. Gunakan `git show --stat <has
 | 19 | `382756c` | `MotionGraphics.jsx` mengatur grafis per klip. `motion_graphics.py` menyusun posisi dan waktu dari transkrip serta sampel wajah. `vertical.py` memakai satu lapisan ASS bersama subtitle untuk pratinjau dan ekspor. |
 | 20 | `a159e65` | `reference_style.py` mengukur sampel pendek. `ReferenceStyle.jsx` dan `stylePresets.js` mengelola usulan, pratinjau dan penyimpanan lokal. Tempo diterapkan pada subtitle tertanam dan zoom otomatis. |
 | 20 | `d98ab69` | `social.py` mengaitkan pengukuran dengan versi ekspor. `hook_performance.py` menghitung selisih per sinyal. `PerformanceRanking.jsx` dan `performanceOrder.js` menampilkan usulan terbatas dan mempertahankan pilihan klip. |
+| 21 | `42474f7` | Validasi lintas episode di Statistik, profil pembuka versi 2, penggunaan ulang token dan hasil pencarian cepat, pemuatan halaman sosial sesuai kebutuhan dan pengurangan permintaan saat render. |
 
 ## Transkripsi dan eksperimen
 
@@ -243,6 +244,23 @@ Uji FFmpeg terpisah memakai sumber sintetis abu-abu dengan kotak putih, 360 × 6
 **Uji performa hook pada 20 Desember 2026.** Lulus 347 tes backend, 27 tes frontend, ESLint dan build. Chrome memakai respons simulasi pada lebar 1366 dan 390 piksel. Pemeriksaan mencakup perubahan urutan, pilihan yang tetap, pemulihan urutan awal, dan input retensi untuk kelompok umur sebelumnya. Uji backend menggunakan sumber terpisah, akun lain, tayangan rendah, metrik kosong, nol, revisi usang dan versi ekspor perbaikan. Pada backend lokal, tiga platform belum punya pembanding yang memenuhi syarat. Tidak dilakukan pengiriman atau perubahan statistik akun nyata.
 
 **Biaya pembanding.** Satu pemanasan lalu lima pengukuran SQLite dalam memori, 600 kiriman sintetis dari 200 sumber, 30 kandidat berdurasi 30 detik dengan dua jenis pembuka dan empat sinyal. Median 0,196 detik waktu berlalu dan 0,172 detik CPU proses Python. Dalam simulasi yang sengaja menguntungkan pembuka tips, skor pertanyaan 77 menjadi 69,2 dan tips 76 menjadi 83,8. Hasil ini memeriksa arah penyesuaian. Pengaruh nyata terhadap engagement atau retensi belum diketahui.
+
+**Validasi lanjutan pada 20 Desember 2026.** Statistik Facebook dikonfirmasi melalui sinkronisasi kiriman yang sudah ada. Seluruh sampel berasal dari satu video, masih di bawah 24 jam dan kurang dari 100 tayangan per klip. Metrik interaksi dan retensi belum tersedia. Klasifikasi ulang dari ekspor menemukan beberapa jenis pembuka. Belum ada pasangan yang memenuhi syarat untuk menghitung ketepatan historis atau menyimpulkan kenaikan interaksi. Tidak ada unggahan baru. Gunakan **Statistik → pilih platform → Uji skor hook** setelah pembaruan statistik.
+
+**Pencarian lokal.** Bandingkan kode sebelum perubahan (`e98602f`) dengan versi baru pada tiga transkrip berbeda, 2.505, 1.727 dan 2.526 takarir. Panggil `quick_clips.candidates` dengan data yang sama tanpa bab atau kata kunci, durasi tetap 60 detik dan `refine_hooks=True`. Urutan kedua versi diselang-seling, satu pemanasan dan median lima pengukuran per versi. Waktu dalam milidetik. Kolom terakhir menghitung akhir klip yang berada di tengah takarir pada maksimal lima kandidat pertama.
+
+| Mode dan sumber | Waktu awal → baru | CPU Python awal → baru | Akhir memotong takarir |
+|---|---:|---:|---:|
+| Umum 1 | 1.552 → 901 | 1.484 → 859 | 4 → 1 dari 5 |
+| Umum 2 | 811 → 535 | 812 → 531 | 5 → 5 dari 5 |
+| Umum 3 | 1.126 → 651 | 1.109 → 609 | 3 → 3 dari 5 |
+| Humor 1 | 332 → 322 | 328 → 297 | 3 → 2 dari 5 |
+| Humor 2 | 122 → 88 | 125 → 78 | 4 → 4 dari 4 |
+| Humor 3 | 298 → 292 | 297 → 281 | 5 → 5 dari 5 |
+
+Semua interval yang diusulkan tepat 60 detik. Tanpa penyempurnaan, hasil kedua versi identik pada keenam kombinasi. Perbaikan batas terukur hanya pada sumber pertama. Ukuran ini tidak menunjukkan apakah punchline berhasil menurut penonton. Median panggilan ulang `preview` identik dalam proses adalah 0,25–3,45 ms per kombinasi, lima pengulangan dengan sumber lokal. Pengukuran terpisah menggunakan tiga proses Python per versi untuk ketiga pencarian umum, kedua modul dimuat pada tiap proses. Median puncak memori residen 65,4 → 65,1 MiB, praktis sama. Tidak termasuk jaringan, serialisasi HTTP, Whisper dan render.
+
+**Verifikasi.** Sebanyak 352 tes backend dan 27 tes frontend lulus, termasuk pengujian pemisahan waktu dan sumber. ESLint dan build Vite lulus. JavaScript awal terkompresi turun dari 141,97 menjadi 133,50 kB. Halaman sosial dimuat terpisah. Chrome pada 390 dan 1366 piksel memeriksa tampilan laporan, retensi simulasi, pemulihan urutan dan pengambilan daftar proyek sesudah render selesai.
 
 Dari akar repositori pada Git Bash, jalankan pemeriksaan berikut. Setiap baris memakai subshell independen.
 

@@ -66,6 +66,8 @@ Prioritas dan kompleksitas mengikuti usulan pengguna. Urutan dalam setiap kelomp
 
 ### 9. Pemeringkatan berdasarkan hasil publikasi
 
+- **Uji skor hook** tersedia di Statistik setelah memilih platform. Pemeriksaan awal dengan publikasi nyata menemukan data yang masih terlalu muda dan hanya satu sumber. Kumpulkan pengukuran pada usia sebanding dari beberapa video lain dan ukur akurasi per metrik pada episode baru. Pertahankan mode opsional sampai hasilnya konsisten.
+
 - Profil pembuka tersimpan bersama tujuan, rentang ekspor dan penanda pengaturan render. Sinkronisasi mengelompokkan pengukuran berdasarkan umur kiriman. Tambahkan retensi manual sesuai waktu pengukuran bila dasbor platform menyediakannya.
 - Bandingkan postingan pada platform dan umur publikasi yang sebanding. Pisahkan penilaian pribadi pengguna pada tahap 1 dari tanggapan penonton. Jangan menyimpulkan retensi hanya dari jumlah tayangan.
 - Bandingkan urutan usulan dengan skor editorial saat ini tanpa mengubah pilihan pengguna. Uji pada episode terpisah dan pertahankan skor awal saat data belum cukup atau izin statistik tidak tersedia.
