@@ -211,6 +211,8 @@ Buka [Media sosial](http://localhost:5173/#social) melalui `localhost` dan gunak
 
 ### Uji prioritas utama pada 20 Desember 2026
 
+Lihat [laporan lanjutan tentang humor, font dan publikasi](backend/VALIDATION_2026_12_20.md). Penilaian takarir dipisahkan dari respons penonton, dan pengenalan font visual dipisahkan dari pemulihan konfigurasi ekspor yang identik.
+
 Sebanyak 362 tes backend lulus dalam 111,181 detik dengan SQLite terisolasi. Sebanyak 28 tes frontend, ESLint dan build Vite lulus. Untuk pengujian khusus gunakan `test_timing_import.py` dan `momentRatings.test.mjs`. Chrome dengan API simulasi memeriksa lebar 1366 dan 390 piksel, urutan audio, durasi terkunci, ID setelah suntingan serta pengiriman pilihan rentang. Pemutar membaca waktu WebVTT 5,210 detik untuk awal 5,200 detik dan penundaan 10 ms.
 
 | Pengukuran | Hasil dan batas kesimpulan |

@@ -6,6 +6,8 @@ Diperbarui 20 Desember 2026. Acuan implementasi `3c08d62`. [Progres dan cara men
 
 ## Urutan pengembangan
 
+[Validasi 20 Desember](backend/VALIDATION_2026_12_20.md) menemukan dua episode tanpa kandidat Humor dan 8 dari 30 font tepat pada video uji yang dibuat di luar aplikasi. Prioritaskan pengenalan konteks tanpa penanda tawa dan konfirmasi font sebelum memakai preset. Pemeringkatan berdasarkan statistik tetap opsional sampai ada cukup episode pembanding.
+
 Prioritas dan kompleksitas mengikuti usulan pengguna. Urutan dalam setiap kelompok mempertimbangkan manfaat langsung, fitur yang sudah ada, ketergantungan teknis, dan beban perangkat. Kolom terakhir berisi pekerjaan yang diusulkan.
 
 | Urutan | Pengembangan | Prioritas | Kompleksitas | Kondisi saat ini dan sasaran berikutnya |
