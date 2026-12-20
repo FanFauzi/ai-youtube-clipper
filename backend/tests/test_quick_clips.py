@@ -20,6 +20,33 @@ Subtitle yang jelas membantu penonton membaca saat menonton video.
 
 
 class DiscoveryTests(TestCase):
+    def test_closing_excludes_partial_cue_and_refinement_ignores_fleeting_keyword(self):
+        rows = [(0, 9000, "Kenapa kalian mau datang lebih awal?"),
+                (9000, 14950, "Supaya bisa duduk di depan."),
+                (14950, 19000, "Ternyata mereka membawa payung!")]
+        source = dict(segments=quick.normalize(rows, "id"), duration=19, chapters=[])
+        query = quick.Search(source_url=URL, seconds=15, end=15, refine_hooks=True)
+        clip, = quick.candidates(source, query)
+        self.assertEqual(clip["id"], "0-15000")
+        self.assertEqual(clip["closing"], rows[1][2])
+        self.assertIn("payung", clip["text"])
+        self.assertTrue(clip["cuts_caption"])
+        self.assertNotIn("Perubahan cerita", clip["potential"]["factors"])
+        self.assertNotIn("Reaksi", clip["potential"]["factors"])
+        query.topic = "payung"
+        self.assertEqual(quick.candidates(source, query), [])
+        query.refine_hooks = False
+        self.assertEqual(quick.candidates(source, query)[0]["id"], clip["id"])
+
+    def test_closing_uses_original_overlapping_cues_and_includes_exact_end(self):
+        rows = [(0, 10000, "Kenapa mereka menunggu kereta pagi?"),
+                (10000, 15000, "Kereta paling awal lebih murah."),
+                (14000, 19000, "Penumpang berikutnya baru datang.")]
+        source = dict(segments=quick.normalize(rows, "id"), duration=19, chapters=[])
+        clip, = quick.candidates(source, quick.Search(source_url=URL, seconds=15, end=15))
+        self.assertEqual(clip["closing"], rows[1][2])
+        self.assertTrue(clip["cuts_caption"])
+
     def test_refinement_does_not_credit_late_question_or_unheard_ending(self):
         rows = [(0, 5000, "Besok libur. Kenapa masih masuk kerja?"),
                 (5000, 17500, "Ternyata besok memang harus pergi ke kantor.")]

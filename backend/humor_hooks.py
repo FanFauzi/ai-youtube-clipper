@@ -53,7 +53,8 @@ def cut_penalty(group, end):
     if end >= group["end"]:
         return 0
     distance = min(end - group["start"], group["end"] - end)
-    return 8 + min(10, distance / 100)
+    # A deep cut costs about as much as the opening bonus. Keep exact boundaries preferable.
+    return 8 + min(18, distance / 30)
 
 
 def fixed_positions(groups, windows, boundaries, span):

@@ -21,22 +21,23 @@ function seconds(value) {
   return parts.reduce((n, part) => n * 60 + Number(part), 0)
 }
 
-function OpeningVideo({ src, clip }) {
+function ClipPreview({ src, clip, closing }) {
   const [failed, setFailed] = useState(false)
-  const end = Math.min(clip.end, clip.start + 5)
+  const start = closing ? Math.max(clip.start, clip.end - 5) : clip.start
+  const end = closing ? clip.end : Math.min(clip.end, clip.start + 5)
   if (failed) return <small role="alert">Salinan lokal gagal diputar. Gunakan tautan waktu di atas.</small>
-  return <video aria-label="Pratinjau pembuka" controls playsInline autoPlay preload="metadata"
-    src={src + '#t=' + clip.start + ',' + end}
+  return <video aria-label={closing ? 'Pratinjau penutup' : 'Pratinjau pembuka'} controls playsInline autoPlay preload="metadata"
+    src={src + '#t=' + start + ',' + end}
     onError={() => setFailed(true)}
     onLoadedMetadata={({ currentTarget: video }) => {
       if (video.duration < end) setFailed(true)
-      else video.currentTime = clip.start
+      else video.currentTime = start
     }}
     onPlay={({ currentTarget: video }) => {
-      if (video.currentTime < clip.start || video.currentTime >= end) video.currentTime = clip.start
+      if (video.currentTime < start || video.currentTime >= end) video.currentTime = start
     }}
     onTimeUpdate={({ currentTarget: video }) => {
-      if (video.currentTime >= end || video.currentTime < clip.start) video.pause()
+      if (video.currentTime >= end || video.currentTime < start) video.pause()
     }} />
 }
 
@@ -222,16 +223,22 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
               <span>{clip.hook.reaction}</span>
             </div>}
             {clip.hook?.topic_change && <small className="quick-warning">Topik mungkin berganti setelah reaksi.</small>}
+            {clip.closing && <small>Takarir yang selesai dalam 5 detik terakhir · “{clip.closing}”</small>}
             {clip.cuts_caption && <small className="quick-warning">Akhir klip berada di tengah takarir. Periksa penutupnya.</small>}
             <small>{clip.reasons.join(' · ')}</small>
             <div className="quick-actions">
-              {data.local && <button type="button" aria-expanded={playing === clip.id}
-                onClick={() => setPlaying(playing === clip.id ? null : clip.id)}>
-                {playing === clip.id ? 'Tutup pratinjau' : 'Putar 5 detik'}</button>}
+              {data.local ? ['pembuka', 'penutup'].map(part => {
+                const active = playing?.id === clip.id && playing.part === part
+                return <button key={part} type="button" aria-expanded={active}
+                  onClick={() => setPlaying(active ? null : { id: clip.id, part })}>
+                  {active ? 'Tutup ' + part : 'Putar ' + part + ' · 5 dtk'}</button>
+              }) : <a href={data.url + '&t=' + Math.floor(Math.max(clip.start, clip.end - 5))}
+                target="_blank" rel="noreferrer">Cek penutup di YouTube ↗</a>}
               <Rating value={ratings[data.video + ':' + clip.id]} change={value => rate(clip.id, value)} />
             </div>
-            {playing === clip.id && data.local &&
-              <OpeningVideo clip={clip} src={base + '/moments/local/' + data.local.id + '/video?video_id=' + data.video} />}
+            {playing?.id === clip.id && data.local &&
+              <ClipPreview key={playing.part} clip={clip} closing={playing.part === 'penutup'}
+                src={base + '/moments/local/' + data.local.id + '/video?video_id=' + data.video} />}
             <details><summary>Baca kutipan dan rincian skor</summary>
               <p>{clip.text}</p>
               <small>{Object.entries(clip.potential.factors).filter(([, value]) => value > 0).map(([name, value]) => name + ' +' + value).join(' · ')}</small>

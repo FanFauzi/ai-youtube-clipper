@@ -217,12 +217,15 @@ def candidates(source, query):
     ends = [c["end"] for c in timeline]
     for clip in clips:
         clip["intro"] = ""
+        clip["closing"] = ""
     for cue in sorted(source["segments"], key=lambda row: row["start"]):
         i = bisect_right(ends, cue["start"])
         while i < len(timeline) and timeline[i]["start"] < cue["end"]:
             clip = timeline[i]
             if cue["start"] < clip["start"] + 5 and len(clip["intro"]) < 240:
                 clip["intro"] = (clip["intro"] + " " + cue["text"]).strip()[:240]
+            if max(clip["start"], clip["end"] - 5) < cue["end"] <= clip["end"]:
+                clip["closing"] = (clip["closing"] + " " + cue["text"]).strip()[-240:]
             i += 1
     return clips
 
@@ -279,9 +282,14 @@ def general_windows(groups, cuts, left, right, target, targets, fixed, refine=Fa
             characters += sizes[j]
             if characters > 3000:
                 break
-            if len(words) < 10:
-                words.extend(tokens[j])
-            seen.update(tokens[j])
+            # The next caption can start just before the cut. Its full text is
+            # useful for review, but its words may never be heard in this clip.
+            sliver = (refine and fixed and j > i and
+                      4 * (limit_ms - group["start"]) < group["end"] - group["start"])
+            if not sliver:
+                if len(words) < 10:
+                    words.extend(tokens[j])
+                seen.update(tokens[j])
             length = target if fixed else end - start
             if fixed and j + 1 < len(groups) and groups[j+1]["start"] < limit_ms:
                 continue
@@ -290,7 +298,7 @@ def general_windows(groups, cuts, left, right, target, targets, fixed, refine=Fa
             matches = [term for term in targets if seen & term]
             if len(seen) < 6 or (targets and not matches):
                 continue
-            text = " ".join(texts[i:j+1])
+            text = " ".join(texts[i:j if sliver else j+1])
             potential = highlights._dialogue(text, words, seen, length, speech / length)
             factors = potential["factors"]
             if refine:
@@ -445,7 +453,7 @@ def resolve(url, choice):
         raise HTTPException(409, "Durasi pilihan berbeda dari pratinjau. Cari momen lagi.")
     for clip in clips:
         check_interval(clip, target)
-    preview_only = {"text", "title", "hook", "intro", "cuts_caption"}
+    preview_only = {"text", "title", "hook", "intro", "closing", "cuts_caption"}
     return dict(source=source, clips=[{k: v for k, v in c.items() if k not in preview_only} for c in clips],
                 choice=dict(choice.model_dump(), fixed_seconds=target))
 

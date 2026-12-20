@@ -32,7 +32,7 @@
 .quick-payoff span { font-size: 13px; color: #ccd5c7; }
 .quick-item details { grid-column: 1/-1; overflow-wrap: anywhere; }
 .quick-item summary { cursor: pointer; font-size: 12px; color: #b9d3af; }
-.quick-item small { grid-column: 1/-1; color: #afbea3; }
+.quick-item small { grid-column: 1/-1; color: #afbea3; overflow-wrap: anywhere; }
 .quick-item a { font-size: 12px; align-self: start; }
 .quick-panel .quick-check { display: flex; align-items: center; gap: 7px; }
 .quick-results > .quick-check { margin: 12px 0; }
