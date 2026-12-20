@@ -53,3 +53,26 @@ Ini pengujian font berlabel buatan di luar aplikasi. Generalisasi ke video jadi 
 Pemeriksaan lokal memakai statistik tersimpan dalam mode baca saja. Belum ada pasangan lintas episode yang dapat dinilai. Tayangan, jumlah suka dan retensi tidak dapat saling menggantikan. Pertahankan pemeringkatan opsional. Ikuti [prosedur pengukuran](HOOK_PERFORMANCE.md#uji-skor-hook) setelah umur kiriman dan jumlah tayangan memenuhi syarat. Siapkan setidaknya tiga sumber per kelompok pembanding dan satu episode uji berikutnya. Catat retensi pada waktu pengamatan jika platform menyediakannya.
 
 Sebanyak 47 tes terarah lulus di SQLite terisolasi untuk `test_humor_hooks.py`, `test_quick_clips.py`, `test_reference_style.py` dan `test_hook_performance.py`. Pengujian ini memeriksa perilaku program. Hasil statistik penonton tetap memerlukan data publikasi nyata.
+
+## Uji lanjutan kalimat dan font
+
+Perbandingan `dc8cb04` dengan `52009b7` memakai empat sumber di atas. Teks dan waktu blok otomatis cocok dengan data sebelumnya. Waktu kata membagi 1.728 blok podcast A menjadi 2.097 dan 318 blok gameplay B menjadi 434. Dua episode tanpa tanda baca tidak menghasilkan pemisahan. Hasil pencarian tanpa penyempurnaan tetap identik pada empat sumber untuk Humor tepat dan fleksibel 60 detik.
+
+Dengan penyempurnaan aktif, periksa lima hasil pertama per sumber. Gunakan penanda penutup yang sama untuk menilai kedua versi, yaitu akhir blok setelah pemisahan berdasarkan waktu kata, bertanda baca penutup atau akhir keterangan suara dan tidak menggantung menurut aturan teks. Ini berbeda dari ukuran jarak terhadap sembarang tepi takarir. Satu pemanasan diikuti lima pengukuran bergantian pada fungsi pencarian.
+
+| Humor tepat 60 detik | Sebelum | Sesudah |
+|---|---:|---:|
+| Penutup berjarak maksimal 250 ms dari penanda akhir, A dan B | 3/10 | 8/10 |
+| Penutup tepat pada penanda atau maksimal 250 ms sesudahnya, A dan B | 3/10 | 4/10 |
+| Klip berakhir di dalam blok takarir asli, A dan B | 9/10 | 8/10 |
+| Median waktu setelah reaksi, A dan B | 34,10 dtk | 34,12 dtk |
+| Median CPU / waktu berlalu A | 94 / 94 ms | 156 / 145 ms |
+| Median CPU / waktu berlalu B | 31 / 36 ms | 31 / 42 ms |
+
+Empat dari delapan penutup yang dekat dengan penanda masih sedikit terlalu awal. Dua sumber tanpa tanda baca tetap memberi masing-masing dua usulan kontras. Tidak ada bukti peningkatan kelucuan atau retensi dari pengukuran waktu ini. Uji FFmpeg pada takarir otomatis sintetis yang memuat dua kalimat di blok terakhir mempertahankan ID 2000–62000, 1.800 bingkai pada 720 × 1280, serta audio dan video 60 detik. SRT dimulai pada 0,300 detik dan berakhir pada 60,000 tanpa memuat topik berikutnya.
+
+Pada 30 kombinasi font, latar dan ukuran di atas, pengenalan naik dari 8/30 ke 30/30. Tiga kontrol tanpa teks tambahan tidak memicu usulan. Pada 10 contoh tambahan dengan teks kuning di bagian atas, font reguler dan dua tata letak lain, 9/10 dikenali. Satu contoh Georgia 27 piksel tidak terdeteksi. Kedua kontrol tambahan juga tidak memicu usulan. Sampel ini dibuat dengan FFmpeg dan font Windows setempat. Uji video jadi dari aplikasi lain masih diperlukan.
+
+Pada tiga cuplikan dua detik, median waktu analisis setelah pemanasan berubah dari 281–327 ms ke 358–413 ms. Tambahan pada setiap pasangan berkisar 73–93 ms. Pengukuran pertama termasuk penyiapan contoh huruf memerlukan 730 ms pada putaran ini. Biaya bergantung pada perangkat dan beban aplikasi lain.
+
+Sebanyak 375 tes backend dengan SQLite terisolasi dan 28 tes frontend lulus, termasuk pemeriksaan ESLint dan build. Uji panel di Chrome dengan respons simulasi memeriksa tampilan pada lebar 1.366 dan 390 piksel serta penerapan font yang diganti manual.

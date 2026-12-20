@@ -9,8 +9,8 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pemeriksaan | Keadaan saat serah terima |
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
-| Versi kode acuan | [`e3680ca`](https://github.com/FanFauzi/ai-youtube-clipper/commit/e3680ca) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
-| Perubahan terakhir pada aplikasi | [Kontras dialog dan konteks satu menit](backend/QUICK_CLIPS.md#ketika-takarir-tidak-menandai-tawa) tersedia saat opsi batas dialog aktif. Jika hasil utama kosong, usulan tambahan memerlukan pilihan manual sebelum render. |
+| Versi kode acuan | [`52009b7`](https://github.com/FanFauzi/ai-youtube-clipper/commit/52009b7) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
+| Perubahan terakhir pada aplikasi | [Waktu kalimat pada klip satu menit](backend/QUICK_CLIPS.md#mempertahankan-satu-menit) dan [pencocokan lima font Windows](backend/VERTICAL_RENDER.md#gaya-referensi). Periksa penutup klip dan nama font sebelum render. |
 | Pekerjaan berikut yang disarankan | Uji usulan peringkat pada episode baru dengan riwayat terukur. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
@@ -160,6 +160,7 @@ Commit di bawah adalah penanda perubahan terpilih. Gunakan `git show --stat <has
 | 22 | `17aeed6` | [Pratinjau akhir klip](backend/QUICK_CLIPS.md) memakai pemutar lokal yang sama dengan pembuka. Penilaian memperhatikan jarak potongan ke batas takarir dan mengabaikan kata kunci yang tampil terlalu singkat pada kelompok terakhir. |
 | 23 | `3c08d62` | Audio lima kandidat teratas dan saran jeda lokal, penyuntingan waktu, pergeseran subtitle dan impor rentang opsional. Gaya referensi mengenali ekspor lokal yang identik. Statistik merinci jumlah sumber per metrik dan kapan memeriksa lagi. |
 | 24 | `e3680ca` | [Uji lanjutan Humor](backend/QUICK_CLIPS.md#uji-kontras-dialog-dan-durasi-tepat) membandingkan versi penyempurnaan sebelumnya dengan konteks 60 detik yang lebih panjang dan usulan kontras tanpa tawa. Tetap periksa batas takarir dan kelucuan secara manual. |
+| 25 | `52009b7` | Waktu kata dari takarir otomatis untuk batas kalimat, cache terpisah menurut pengaturan dan perbandingan visual lima font. [Hasil pengujian](backend/VALIDATION_2026_12_20.md#uji-lanjutan-kalimat-dan-font) mencakup klip satu menit serta sampel di luar ekspor Clipforge. |
 
 ## Transkripsi dan eksperimen
 

@@ -41,6 +41,10 @@ Untuk MP4 asli hasil Clipforge, aplikasi memeriksa ukuran dan kecocokan SHA-256 
 
 Jika video sudah dikodekan ulang, ekspor asli sudah tidak ada atau pengaturan lama tidak lengkap, aplikasi kembali memperkirakan gaya dari sampel gambar. Periksa terutama nama font pada pratinjau. Estimasi visual bisa salah meski posisi teks terbaca baik.
 
+Di Windows, bila lima keluarga font editor tersedia dan FFmpeg mendukung `drawtext`, Clipforge membuat contoh bentuk huruf sekali per proses. Analisis membandingkan bentuk huruf yang terbaca dengan Arial, Verdana, Georgia, Trebuchet MS dan Impact. Panel menampilkan pilihan terdekat dan alternatifnya. Gunakan **Font referensi** untuk membandingkan keduanya sebelum menerapkan preset. Jika bentuknya ambigu atau font lokal kurang lengkap, periksa saran berdasarkan ketebalan dan lebar huruf secara manual.
+
+Pengambilan sampel menggunakan proses FFmpeg yang sama dengan analisis gerakan. Jalur pencocokan membaca hingga empat bingkai tambahan, satu per detik pada awal video dengan sisi maksimal 960 piksel. Aplikasi membandingkan hingga 24 bentuk per bingkai di sekitar posisi teks yang stabil dan memerlukan bukti pada sedikitnya dua bingkai. Hanya contoh alfabet dari berkas font lokal yang disimpan dalam cache. Video yang hurufnya muncul terlambat, menggunakan font di luar daftar, atau memiliki beberapa baris teks bersaing bisa menghasilkan perkiraan yang meleset.
+
 Di editor satu highlight, buka **Gaya referensi**. Analisis dijalankan hanya saat **Analisis gaya** diklik. Berkas lokal MP4, MOV, M4V, WebM atau MKV dikirim ke backend Clipforge. Gunakan berkas berizin minimal dua detik dan maksimal 48 MiB. Seluruh berkas ditransfer, sehingga cuplikan pendek mempercepat pembacaan. Backend menghapus salinan sementara setelah pengambilan sampel. Antrean aktif atau RAM di bawah cadangan menunda penggunaan fitur. Preset yang sudah ada tetap bisa dimuat.
 
 ### Meninjau dan memakai hasil
@@ -55,13 +59,13 @@ Di editor satu highlight, buka **Gaya referensi**. Analisis dijalankan hanya saa
 | Parameter | Perkiraan dan penerapan |
 |---|---|
 | Warna | Selisih kanal warna mengusulkan saturasi relatif. Sesuaikan pada 50–150%. Koreksi diterapkan sebelum subtitle dan grafis. Warna huruf diambil dari bagian terang pada baris teks. |
-| Tipografi | Ukuran, posisi, ketebalan dan rasio bentuk huruf dipetakan ke font lokal terdekat secara heuristik. Lima font tersedia di editor. Huruf gelap, kecil, dekoratif, logo, atau latar ramai bisa mengganggu deteksi. |
+| Tipografi | Pencocokan bentuk huruf memberi dua usulan dari lima font editor ketika bukti cukup. Huruf gelap, kecil, dekoratif, logo, atau latar ramai bisa mengganggu deteksi. |
 | Animasi teks | Perubahan tinggi huruf memberi petunjuk Pop kapital. Perubahan proporsi karakter berwarna pada baris campuran memberi petunjuk sorot kata. Periksa hasil pada dialog klip tujuan. |
 | Tempo | Median jarak antar batas adegan termasuk tepi sampel memberi target 1–6 detik. Tanpa potongan, tempo khusus nonaktif. Tempo mengubah pembagian frasa subtitle tertanam dan periode zoom otomatis. Durasi, urutan gambar dan berkas takarir terpisah tetap dipertahankan. |
 | Zoom | Pergerakan titik yang konsisten di beberapa area gambar memberi perkiraan perubahan skala. Zoom otomatis 3–25% berlaku untuk Vertikal atau panel kamera Gaming. Gerakan subjek dapat menyerupai zoom. |
 | Transisi | Pudar hitam atau putih di awal atau akhir sampel memberi usulan untuk kedua tepi klip. Bila sampel berakhir sebelum akhir referensi, pudar akhir video bisa terlewat. Durasi dapat diatur 0,1–1 detik. |
 
-Endpoint `POST /api/v1/projects/{project_id}/highlights/{clip_id}/vertical/reference?revision=…` menerima formulir `file`. FFmpeg dan OpenCV memakai satu utas pemrosesan masing-masing dengan maksimal 48 bingkai, sisi panjang 320 piksel, 6 fps selama 8 detik. Proses FFmpeg dibatasi 25 detik. Tidak ada inferensi Whisper atau permintaan ke layanan AI. Respons berisi `preset` dan ringkasan pengukuran. Editor memetakan preset ke pengaturan render, termasuk `effects.saturation` (100 bawaan) dan `effects.beat` (null bawaan). Tidak ada pembacaan referensi saat render.
+Endpoint `POST /api/v1/projects/{project_id}/highlights/{clip_id}/vertical/reference?revision=…` menerima formulir `file`. FFmpeg dan OpenCV memakai satu utas pemrosesan masing-masing. Analisis gerakan memakai maksimal 48 bingkai, sisi panjang 320 piksel, 6 fps selama 8 detik. Pembacaan video dibatasi 25 detik dan persiapan alfabet lokal maksimal 6 detik. Tidak ada inferensi Whisper atau permintaan ke layanan AI. Respons berisi `preset`, ringkasan pengukuran serta `typeface` jika pencocokan tersedia. Editor memetakan preset ke pengaturan render, termasuk `effects.saturation` (100 bawaan) dan `effects.beat` (null bawaan). Tidak ada pembacaan referensi saat render.
 
 ## Grafis bergerak
 

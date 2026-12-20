@@ -87,6 +87,10 @@ Penjelasan serius juga bisa memiliki pola ini. Usulan tersebut memiliki `hook.in
 
 ### Mempertahankan satu menit
 
+Jika takarir otomatis YouTube memuat waktu kata yang berurutan dan valid, mode Humor dengan **Tepat 60 detik** dan **Utamakan batas dialog dan variasi topik** juga memeriksa batas kalimat di dalam satu takarir. Waktu mulai kata setelah titik, tanda tanya atau tanda seru menjadi batas baru. Aplikasi memeriksa waktunya sesudah membatasi takarir yang bertumpang tindih. Blok tanpa waktu tepercaya tetap utuh. SRT dan takarir manual tetap mengikuti waktu blok.
+
+Pencarian pengantar dan reaksi tetap memakai blok asli. Pemilihan rentang mengutamakan akhir kalimat yang sudah selesai, kemudian batas terdekat dalam jarak 250 ms. Kutipan, pergeseran waktu, SRT dan render memakai versi takarir yang sesuai dengan tiket pilihan. Batas kalimat merupakan petunjuk dari teks. Periksa audio bila kata terakhir terdengar terpotong.
+
 Pada **Tepat 60 detik** dengan penyempurnaan aktif, aplikasi memeriksa hingga 50 kelompok takarir sebelum pengantar. Pembuka yang lebih jauh memerlukan kaitan kata dengan percakapan dan batas kalimat atau pertanyaan. Pencarian berhenti ketika berpindah topik secara eksplisit atau jeda melebihi 1,2 detik. Jika ada ruang kosong sebelum pembuka, waktu dapat dimajukan hingga 450 ms untuk mengakhiri klip di batas takarir. Seluruh pergeseran mempertahankan pengantar, reaksi dan durasi 60.000 ms dalam bab dan rentang pilihan.
 
 Kartu menunjukkan sisa waktu bila klip berlanjut setidaknya 20 detik setelah reaksi atau kontras yang terdeteksi. Dengarkan bagian akhir untuk memastikan topiknya masih sesuai. Saran ini memakai takarir dan tidak memerlukan unduhan video, Whisper atau analisis audio. Gunakan **Fleksibel** bila penutup alami lebih penting daripada panjang satu menit.
