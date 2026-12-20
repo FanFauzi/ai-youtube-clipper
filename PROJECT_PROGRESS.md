@@ -9,8 +9,8 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pemeriksaan | Keadaan saat serah terima |
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
-| Versi kode acuan | [`3c08d62`](https://github.com/FanFauzi/ai-youtube-clipper/commit/3c08d62) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
-| Perubahan terakhir pada aplikasi | [Peninjauan audio, waktu dan impor rentang](backend/QUICK_CLIPS.md), pemulihan gaya ekspor lokal dan [pemeriksaan kesiapan statistik](backend/HOOK_PERFORMANCE.md). Muat ulang backend setelah antrean selesai agar API waktu tersedia. |
+| Versi kode acuan | [`e3680ca`](https://github.com/FanFauzi/ai-youtube-clipper/commit/e3680ca) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
+| Perubahan terakhir pada aplikasi | [Kontras dialog dan konteks satu menit](backend/QUICK_CLIPS.md#ketika-takarir-tidak-menandai-tawa) tersedia saat opsi batas dialog aktif. Jika hasil utama kosong, usulan tambahan memerlukan pilihan manual sebelum render. |
 | Pekerjaan berikut yang disarankan | Uji usulan peringkat pada episode baru dengan riwayat terukur. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
@@ -159,6 +159,7 @@ Commit di bawah adalah penanda perubahan terpilih. Gunakan `git show --stat <has
 | 21 | `42474f7` | Validasi lintas episode di Statistik, profil pembuka versi 2, penggunaan ulang token dan hasil pencarian cepat, pemuatan halaman sosial sesuai kebutuhan dan pengurangan permintaan saat render. |
 | 22 | `17aeed6` | [Pratinjau akhir klip](backend/QUICK_CLIPS.md) memakai pemutar lokal yang sama dengan pembuka. Penilaian memperhatikan jarak potongan ke batas takarir dan mengabaikan kata kunci yang tampil terlalu singkat pada kelompok terakhir. |
 | 23 | `3c08d62` | Audio lima kandidat teratas dan saran jeda lokal, penyuntingan waktu, pergeseran subtitle dan impor rentang opsional. Gaya referensi mengenali ekspor lokal yang identik. Statistik merinci jumlah sumber per metrik dan kapan memeriksa lagi. |
+| 24 | `e3680ca` | [Uji lanjutan Humor](backend/QUICK_CLIPS.md#uji-kontras-dialog-dan-durasi-tepat) membandingkan versi penyempurnaan sebelumnya dengan konteks 60 detik yang lebih panjang dan usulan kontras tanpa tawa. Tetap periksa batas takarir dan kelucuan secara manual. |
 
 ## Transkripsi dan eksperimen
 

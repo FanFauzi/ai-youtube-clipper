@@ -1,12 +1,12 @@
 # Prioritas pengembangan Clipforge
 
-Diperbarui 20 Desember 2026. Acuan implementasi `3c08d62`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
+Diperbarui 20 Desember 2026. Acuan implementasi `e3680ca`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
 
 **Kesembilan tahap memiliki implementasi inti.** [Hasil uji teknis](PROJECT_PROGRESS.md#uji-prioritas-utama-pada-20-desember-2026) mencakup audio, impor rentang, ketepatan waktu, ekspor 1080p, dua mode antrean dan pemulihan gaya. Berikutnya nilai kelayakan lima pembuka teratas pada episode baru, cek font video luar dan kumpulkan statistik penonton pada umur kiriman yang sebanding. Pertahankan pembanding opsional sampai buktinya cukup.
 
 ## Urutan pengembangan
 
-[Validasi 20 Desember](backend/VALIDATION_2026_12_20.md) menemukan dua episode tanpa kandidat Humor dan 8 dari 30 font tepat pada video uji yang dibuat di luar aplikasi. Prioritaskan pengenalan konteks tanpa penanda tawa dan konfirmasi font sebelum memakai preset. Pemeringkatan berdasarkan statistik tetap opsional sampai ada cukup episode pembanding.
+[Validasi 20 Desember](backend/VALIDATION_2026_12_20.md) menemukan dua episode tanpa kandidat Humor dan 8 dari 30 font tepat pada video uji yang dibuat di luar aplikasi. [Kontras dialog](backend/QUICK_CLIPS.md#ketika-takarir-tidak-menandai-tawa) kini menyediakan usulan opsional untuk ditinjau. Prioritaskan penilaian manual pembuka dan penutup, serta pengenalan lima font. Pemeringkatan berdasarkan statistik tetap opsional sampai ada cukup episode pembanding.
 
 Prioritas dan kompleksitas mengikuti usulan pengguna. Urutan dalam setiap kelompok mempertimbangkan manfaat langsung, fitur yang sudah ada, ketergantungan teknis, dan beban perangkat. Kolom terakhir berisi pekerjaan yang diusulkan.
 

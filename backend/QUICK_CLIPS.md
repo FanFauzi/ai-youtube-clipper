@@ -48,6 +48,23 @@ Pada fokus Humor, mode tepat mempertahankan awal lelucon dan menambahkan bagian 
 
 Untuk API pratinjau, kirim `seconds` dan `duration_mode` bernilai `fixed` (bawaan) atau `flexible`. Saat impor, kirim `quick.fixed_seconds` sesuai kandidat atau `null` untuk fleksibel. Klien lama yang menghilangkan kolom ini mengikuti tiket pratinjau. Aplikasi mencocokkan ID, awal dan akhir pada presisi milidetik. Sebelum menyelesaikan render tetap, aplikasi membaca indeks MP4 untuk memeriksa durasi gambar dan jumlah bingkai pada 30 fps. Hasil satu menit harus berisi 1.800 bingkai. Jika durasi tidak sesuai, pekerjaan gagal dengan pesan pemeriksaan sumber.
 
+## Uji kontras dialog dan durasi tepat
+
+Perbandingan 20 Desember 2026 memakai kode `5bfd863` dan `e3680ca`, [empat sumber uji sebelumnya](VALIDATION_2026_12_20.md), Humor tanpa kata kunci dan penyempurnaan aktif. Takarir tetap sama pada kedua versi. Satu pemanasan dan lima pengukuran bergantian per versi memakai `process_time` dan `perf_counter` pada fungsi `quick_clips.candidates`. Waktu median dalam milidetik tidak mencakup jaringan atau render.
+
+| Tepat 60 detik | Kandidat lama → baru | CPU lama → baru | Waktu berlalu lama → baru |
+|---|---:|---:|---:|
+| Podcast A mulai 17:50 | 6 → 7 | 109 → 94 | 101 → 102 |
+| Gameplay B | 4 → 5 | 78 → 62 | 75 → 74 |
+| Ngobrol Sama Pelawak | 0 → 2 usulan | 125 → 203 | 131 → 207 |
+| Obrolan Orang Pendiam | 0 → 2 usulan | 62 → 78 | 112 → 108 |
+
+Pada lima teratas A dan B, tersedia 9 klip lama dan 10 klip baru. Median sisa waktu setelah reaksi turun dari 47,52 menjadi 34,10 detik. Akhir klip dalam jarak 250 ms dari awal atau akhir kelompok takarir naik dari 4/9 menjadi 8/10. Secara ketat, akhir di dalam takarir masih terjadi pada 8/9 klip lama dan 9/10 klip baru. Empat usulan dari dua sumber lainnya juga berakhir di dalam takarir. Periksa penutup sebelum render. Kedekatan batas belum membuktikan kata utuh atau peningkatan kelucuan.
+
+Saat penyempurnaan dimatikan, seluruh hasil sama dengan pembanding pada empat sumber untuk Tepat dan Fleksibel 60 detik. Uji tambahan pada takarir otomatis [Ngobrol Seperti di Podcast Podcast](https://www.youtube.com/watch?v=xBh3PGjJ-jI) dan [Obrolan Receh Podcast Seminggu](https://www.youtube.com/watch?v=2wxY2AJo66U) menghasilkan 4 dan 5 usulan melalui opsi kontras. Semua rentang tetap berdurasi 60.000 ms. Penilaian editorial independen masih diperlukan.
+
+Sebanyak 368 tes backend dan 28 tes frontend lulus bersama ESLint dan build. Chrome pada lebar 1.366 dan 390 piksel memakai API simulasi untuk memeriksa penjelasan, pilihan manual dan pengiriman ID. Uji FFmpeg terpisah memakai video dan SRT sintetis. Pengantar mulai pada 2,300 detik. Rentang terpilih 2,000–62,000 menghasilkan MP4 720 × 1280 dengan 1.800 bingkai, audio dan video masing-masing 60 detik. SRT relatif mulai pada 0,300 dan berakhir pada 60,000 detik tanpa membawa pergantian topik berikutnya.
+
 ## Mencari humor dengan konteks
 
 Pilih **Humor · konteks dan punchline** untuk mencari lelucon. Pilihan **Otomatis dari kata kunci** mengaktifkannya saat mendeteksi kata seperti `lucu`, `komedi` atau `ngakak`. **Umum** mempertahankan pencarian sebelumnya.
@@ -61,6 +78,18 @@ Pilih **Humor · konteks dan punchline** untuk mencari lelucon. Pilihan **Otomat
 ## Meninjau lima kandidat teratas
 
 Centang **Utamakan batas dialog dan variasi topik** untuk menguji pemeringkatan alternatif. Parameter API `refine_hooks` bernilai `false` secara bawaan. Coba kedua urutan pada sumber dan pengaturan yang sama. Peringkat dapat berbeda dari skor teks karena mempertimbangkan kata kunci, batas potongan dan variasi.
+
+### Ketika takarir tidak menandai tawa
+
+Pada fokus Humor, jika pencarian utama kosong dan opsi di atas dicentang, Clipforge menawarkan **Kontras dialog · perlu ditinjau**. Aplikasi mencari ekspektasi atau pengulangan subjek yang disusul perubahan arah seperti “ternyata” atau “padahal”. Jawaban dapat mencakup hingga dua kelompok takarir berikutnya jika kalimat terpisah. Pencarian mematuhi batas waktu, bab, jeda percakapan dan filter subjek.
+
+Penjelasan serius juga bisa memiliki pola ini. Usulan tersebut memiliki `hook.inferred=true` dan `hook.laughter=false`. Usulan tidak dicampur dengan hasil utama dan tidak dicentang otomatis meski pengguna memilih beberapa klip teratas. Baca kutipan lalu centang sendiri kandidat yang punya konteks dan punchline. Jika hasil tetap kosong, pertimbangkan fokus **Umum** atau SRT dengan penanda reaksi yang sudah diperiksa.
+
+### Mempertahankan satu menit
+
+Pada **Tepat 60 detik** dengan penyempurnaan aktif, aplikasi memeriksa hingga 50 kelompok takarir sebelum pengantar. Pembuka yang lebih jauh memerlukan kaitan kata dengan percakapan dan batas kalimat atau pertanyaan. Pencarian berhenti ketika berpindah topik secara eksplisit atau jeda melebihi 1,2 detik. Jika ada ruang kosong sebelum pembuka, waktu dapat dimajukan hingga 450 ms untuk mengakhiri klip di batas takarir. Seluruh pergeseran mempertahankan pengantar, reaksi dan durasi 60.000 ms dalam bab dan rentang pilihan.
+
+Kartu menunjukkan sisa waktu bila klip berlanjut setidaknya 20 detik setelah reaksi atau kontras yang terdeteksi. Dengarkan bagian akhir untuk memastikan topiknya masih sesuai. Saran ini memakai takarir dan tidak memerlukan unduhan video, Whisper atau analisis audio. Gunakan **Fleksibel** bila penutup alami lebih penting daripada panjang satu menit.
 
 Pada mode umum yang disempurnakan, pertanyaan dalam kalimat berikutnya tidak memberi bonus pembuka. Tanda baca setelah akhir klip tidak mendapat poin penutup. Durasi tetap mendapat penalti jika berakhir di tengah takarir. Pada mode humor, pencarian menilai pembuka di dekat reaksi dan mempertahankan konteks serta punchline. Takarir yang panjang atau rapat masih dapat terpotong pada durasi tetap.
 
