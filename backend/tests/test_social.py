@@ -35,6 +35,21 @@ class PostTests(ProjectTestCase):
         self.assertFalse(self.post["content"]["kids"])
         self.assertEqual(self.client.get(self.url + "/video").content, b"mp4")
 
+    def test_project_copy_is_available_without_overwriting_existing_social_drafts(self):
+        self.read()
+        upload = f"/api/v1/queue/{self.post['render_id']}/upload"
+        draft = self.client.get(upload).raise_for_status().json()["draft"]
+        draft.update(description="Cerita #Kopi.\n\nPilih mana?", hashtags="#Shorts #KopiSusu", tags="kopi, susu")
+        self.client.put(upload, json=draft).raise_for_status()
+        self.assertEqual(self.client.get(self.base).json()["posts"][0]["content"]["caption"], "Cuplikan\n\n#GTA")
+        created = self.client.post(self.base + "/clips/1").raise_for_status().json()
+        self.assertEqual(created["content"]["caption"], "Cerita #Kopi.\n\nPilih mana?\n\n#Shorts #KopiSusu")
+        self.assertEqual(created["content"]["tags"], draft["tags"])
+        changed = dict(created["content"], caption="Salinan khusus\n\n#Baru")
+        self.client.put(self.base + "/posts/" + created["id"], json=dict(
+            revision=created["revision"], content=changed)).raise_for_status()
+        self.assertEqual(self.client.get(upload).json()["draft"], draft)
+
     def setup_targets(self, *targets):
         self.destinations = {p: p + "-account" for p in targets}
         for p, identifier in self.destinations.items():

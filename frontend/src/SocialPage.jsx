@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import SocialLogin from './SocialLogin'
 import { Calendar, Insights } from './SocialReports'
+import UploadDetails from './UploadDetails'
+import { socialContent, socialDraft, sourceRender, validateCopy } from './uploadCopy'
 import './SocialPage.css'
 
 const channels = {
@@ -84,29 +86,43 @@ function plannedTime(post, planned) {
   return planned + (new Date(planned + 'T18:00') > new Date() ? 'T18:00' : 'T23:59')
 }
 
-function Editor({ post, base, accounts, run, close, busy, planned }) {
-  const [content, setContent] = useState(post.content)
+function Editor({ post, base, uploadUrl, accounts, run, close, busy, planned }) {
+  const [content, setContent] = useState(() => socialDraft(post.content))
+  const [upload, setUpload] = useState({})
   const [revision, setRevision] = useState(post.revision)
   const [schedule, setSchedule] = useState(() => plannedTime(post, planned))
   const [missing, setMissing] = useState(false)
+  useEffect(() => {
+    if (!uploadUrl) return
+    const controller = new AbortController()
+    axios.get(uploadUrl, { signal: controller.signal })
+      .then(({ data }) => setUpload(data))
+      .catch(e => { if (!axios.isCancel(e)) setUpload({ unavailable: true }) })
+    return () => controller.abort()
+  }, [uploadUrl])
+
   const url = base + '/posts/' + post.id
   const targets = content.targets
   const disconnected = targets.some(key => !accounts[key] || accounts[key].expired)
   const needsPermission = targets.some(key => accounts[key]?.can_publish === false)
   const stale = revision !== post.revision
   const due = schedule ? new Date(schedule).getTime() / 1000 : null
-  const invalid = stale || !content.title.trim() || !targets.length || disconnected || needsPermission || missing ||
+  const problem = validateCopy(content)
+  const invalid = stale || !!problem || !content.title.trim() || !targets.length || disconnected || needsPermission || missing ||
     (targets.includes('youtube') && content.kids === null)
+  function edit(fields) {
+    setContent(old => ({ ...old, ...fields }))
+  }
   function change(key, value) {
-    setContent(old => ({ ...old, [key]: value }))
+    edit({ [key]: value })
   }
   function save(send) {
     if (send && due && due <= Date.now() / 1000) return window.alert('Pilih waktu yang akan datang.')
     if (send && !confirmDestinations(targets, accounts, content.title, content.visibility, due)) return
     run(async () => {
-      const { data } = await axios.put(url, { content, revision, planned: due }, config)
+      const { data } = await axios.put(url, { content: socialContent(content), revision, planned: due }, config)
       setRevision(data.revision)
-      setContent(data.content)
+      setContent(socialDraft(data.content))
       if (send) {
         await axios.post(url + '/send', { revision: data.revision, due, confirmed: true,
           destinations: Object.fromEntries(targets.map(p => [p, accounts[p].id])) }, config)
@@ -117,7 +133,7 @@ function Editor({ post, base, accounts, run, close, busy, planned }) {
   return <section className="sm-panel sm-editor">
     <div className="sm-row"><h2>Edit postingan</h2>
       <button type="button" disabled={busy} onClick={() => {
-        const saved = JSON.stringify(post.content) === JSON.stringify(content) && schedule === plannedTime(post, '')
+        const saved = JSON.stringify(socialDraft(post.content)) === JSON.stringify(content) && schedule === plannedTime(post, '')
         if (saved || window.confirm('Tutup tanpa menyimpan perubahan?')) close()
       }}>Tutup</button>
     </div>
@@ -127,9 +143,12 @@ function Editor({ post, base, accounts, run, close, busy, planned }) {
         <small>{missing ? 'Video tidak tersedia.' : post.source}</small>
       </div>
       <fieldset disabled={busy}>
-        <label>Judul<input value={content.title} maxLength={100} onChange={e => change('title', e.target.value)} /></label>
-        <label>Deskripsi dan hashtag<textarea value={content.caption} rows={5} maxLength={5000}
-          onChange={e => change('caption', e.target.value)} placeholder="Ceritakan momen di video ini…" /></label>
+        <div className="publish-copy">
+          <h3>Detail video</h3>
+          {upload.unavailable && <p className="sm-warn">Saran proyek gagal dimuat. Teks postingan tetap bisa diedit.</p>}
+          <UploadDetails draft={content} data={upload} edit={edit} saved={revision} fromProject />
+          {problem && <p className="sm-warn" role="alert">{problem}</p>}
+        </div>
         <div className="sm-row sm-targets">{Object.keys(channels).map(key => <button type="button" key={key}
           aria-pressed={targets.includes(key)}
           onClick={() => change('targets', targets.includes(key) ? targets.filter(t => t !== key) : [...targets, key])}>
@@ -148,14 +167,13 @@ function Editor({ post, base, accounts, run, close, busy, planned }) {
               <option value="">Pilih penonton</option><option value="false">Bukan untuk anak-anak</option><option value="true">Untuk anak-anak</option>
             </select></label>
           </div>
-          <label>Tag YouTube<input maxLength={500} value={content.tags} onChange={e => change('tags', e.target.value)} placeholder="Pisahkan dengan koma" /></label>
         </>}
         {targets.includes('facebook') && <p>Reels akan diterbitkan secara <strong>publik</strong> di Halaman Facebook. Gunakan video 9:16 berdurasi 3–90 detik.</p>}
         {targets.includes('tiktok') && <p>Hanya video dikirim ke kotak masuk TikTok. Buka notifikasi TikTok untuk menambahkan teks dan menerbitkan. Dengan memposting, Anda menyetujui <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noreferrer">konfirmasi penggunaan musik TikTok</a>.</p>}
         <label>Jadwal lokal · kosongkan untuk langsung kirim<input type="datetime-local" value={schedule} onChange={e => setSchedule(e.target.value)} /></label>
         {schedule && <p>Simpan draf untuk mencatat rencana di kalender. Klik Jadwalkan untuk mengaktifkan pengiriman dan biarkan backend tetap aktif.</p>}
         <div className="sm-row">
-          <button disabled={stale} onClick={() => save(false)}>Simpan draf</button>
+          <button disabled={stale || !!problem} onClick={() => save(false)}>Simpan draf</button>
           <button className="sm-primary" disabled={invalid} onClick={() => save(true)}>
             {due ? 'Jadwalkan' : 'Kirim sekarang'} {targets.length > 0 && '· ' + targets.length + ' tujuan'}</button>
         </div>
@@ -263,6 +281,7 @@ export default function SocialPage({ api }) {
     }, 'Draf baru siap diedit.')
   }
   const post = data.posts.find(p => p.id === active && p.state === 'draft')
+  const renderId = post && sourceRender(post, data.clips)
   const shown = data.posts.filter(p => !filter || p.state === filter)
   return <div className="content social">
     <div className="page-heading"><div><div className="eyebrow">PUBLIKASI</div>
@@ -290,6 +309,7 @@ export default function SocialPage({ api }) {
       <Insights posts={data.posts} base={base} labels={labels} busy={busy} run={run} />)}
     {tab === 'posts' && <>
     {post ? <Editor key={post.id} post={post} base={base} accounts={data.accounts} planned={planned}
+        uploadUrl={renderId && api + '/api/v1/queue/' + renderId + '/upload'}
         close={() => { setActive(null); setPlanned('') }} busy={busy} run={run} />
       : <section className="sm-panel">
         <h2>Postingan baru</h2><p>Gunakan klip beserta draf unggahannya atau pilih satu MP4 dari perangkat.</p>

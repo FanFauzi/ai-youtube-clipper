@@ -1,8 +1,5 @@
 import { downloadZip } from 'client-zip'
-
-export function descriptionFor(draft) {
-  return [draft.description.trim(), draft.hashtags.trim()].filter(Boolean).join('\n\n')
-}
+import { descriptionFor } from './uploadCopy'
 
 export function drawThumbnail(canvas, video, headline, position) {
   const ctx = canvas.getContext('2d')

@@ -125,7 +125,7 @@ def load(db, post_id, revision=None):
 
 
 def public(row):
-    return dict(id=row.id, source=row.source, content=row.content, state=row.state,
+    return dict(id=row.id, render_id=row.render_id, source=row.source, content=row.content, state=row.state,
                 deliveries=row.deliveries, revision=row.revision, updated=row.updated, due=row.due)
 
 

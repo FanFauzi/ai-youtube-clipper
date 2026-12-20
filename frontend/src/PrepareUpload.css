@@ -52,9 +52,9 @@ body:has(.publish[open]) { overflow: hidden; }
 .publish button:not(:disabled):hover { border-color: #abc170; }
 .publish button:disabled { opacity: .55; cursor: default; }
 .publish .publish-close { font-size: 23px; padding: 0; width: 34px; flex: none; }
-.publish .publish-link { color: #d7f36a; font-size: 12px; background: none; border: 0; padding: 3px 0; }
-.publish .publish-link:hover { text-decoration: underline; }
-.publish .publish-suggest { margin-top: 5px; padding: 4px 0; color: #c5dd88; background: #171c17; border: 0; font-size: 12px; }
+:is(.publish, .publish-copy) .publish-link { color: #d7f36a; font-size: 12px; background: none; border: 0; padding: 3px 0; }
+:is(.publish, .publish-copy) .publish-link:hover { text-decoration: underline; }
+.publish-copy .publish-suggest { margin-top: 5px; padding: 4px 0; color: #c5dd88; background: #171c17; border: 0; font-size: 12px; }
 .publish-positions button { flex: 1; }
 .publish-hooks {
   display: grid; gap: 9px; padding: 12px; background: #111710;
@@ -65,9 +65,9 @@ body:has(.publish[open]) { overflow: hidden; }
 .publish-preview p { white-space: pre-line; color: #d5dfcf; }
 .publish-preview small:first-of-type { color: #c5dd88; }
 .publish-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.publish input + .publish-chips:not(:empty) { margin-top: 7px; }
-.publish .publish-chips button { font-size: 12px; padding: 5px 9px; overflow-wrap: anywhere; }
-.publish p.publish-hint { border-left: 2px solid #c5dd88; padding-left: 9px; color: #dae8bd; }
+.publish-copy input + .publish-chips:not(:empty) { margin-top: 7px; }
+.publish-copy .publish-chips button { font-size: 12px; padding: 5px 9px; overflow-wrap: anywhere; }
+.publish-copy p.publish-hint { border-left: 2px solid #c5dd88; padding-left: 9px; color: #dae8bd; }
 @media (min-width: 681px) and (min-height: 800px) {
   .publish-cover { position: sticky; top: 0; }
 }

@@ -1,3 +1,41 @@
+export function descriptionFor(draft) {
+  return [draft.description.trim(), draft.hashtags.trim()].filter(Boolean).join('\n\n')
+}
+
+const hashtagLine = /^#[\p{L}\p{N}_]+(?: +#[\p{L}\p{N}_]+)*$/u
+
+// Social posts keep one caption for delivery. Only split a final hashtag
+// paragraph that can be recombined exactly, including on older posts.
+export function socialDraft({ caption, ...rest }) {
+  const last = caption.lastIndexOf('\n\n')
+  const hashtags = last < 0 ? caption : caption.slice(last + 2)
+  if (hashtags.length <= 300 && hashtagLine.test(hashtags)) {
+    const description = last < 0 ? '' : caption.slice(0, last)
+    if (descriptionFor({ description, hashtags }) === caption) return { ...rest, description, hashtags }
+  }
+  return { ...rest, description: caption, hashtags: '' }
+}
+
+export function sourceRender(post, clips) {
+  // Existing local servers can stay online while the UI updates. An explicit
+  // null identifies a standalone MP4 even if its name resembles a render.
+  if (post.render_id !== undefined) return post.render_id
+  return clips.find(clip => post.source === clip.title + ' · #' + clip.id)?.id
+}
+
+export function socialContent({ description, hashtags, ...rest }) {
+  return { ...rest, caption: descriptionFor({ description, hashtags }) }
+}
+
+export function validateCopy(draft) {
+  if (/[<>]/.test(draft.title + draft.description + draft.tags)) return 'Hapus tanda < dan > dari teks unggahan.'
+  if (descriptionFor(draft).length > 5000) return 'Deskripsi termasuk hashtag melebihi 5.000 karakter.'
+  if (draft.hashtags.trim() && !hashtagLine.test(draft.hashtags.trim())) {
+    return 'Pisahkan hashtag dengan spasi, misalnya #Shorts #Gaming.'
+  }
+  return ''
+}
+
 export function uploadFields({ title, description, prompt, hashtags, tags }) {
   return { title, description: [description, prompt].filter(Boolean).join('\n\n'), hashtags, tags }
 }
