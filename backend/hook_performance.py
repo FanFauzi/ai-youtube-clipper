@@ -128,6 +128,9 @@ def observations(db, platform, account_id, exclude, counts=None):
         p = info.get("profile")
         if counts is not None:
             counts["published"] += 1
+            if info.get("sent_at") and (info.get("measured_at") or 0) < info["sent_at"] + DAY:
+                eligible_at = info["sent_at"] + DAY
+                counts["next_check"] = min(counts["next_check"] or eligible_at, eligible_at)
             views = (info.get("metrics") or {}).get("views")
             if isinstance(views, int) and views < MIN_VIEWS:
                 counts["low_views"] += 1
@@ -221,10 +224,12 @@ def backtest(records):
 
 
 def validation(db, platform, account_id):
-    counts = dict(published=0, low_views=0, early=0, hooks=Counter(), sources=set())
+    counts = dict(published=0, low_views=0, early=0, hooks=Counter(), sources=set(), next_check=None)
     records = observations(db, platform, account_id, None, counts)
     counts["sources"] = len(counts["sources"])
     return dict(connected=bool(account_id), platform=platform, **counts,
+                signal_sources={key: len({slot[0] for (slot, _), (_, s) in records.items() if key in s})
+                                for key in SIGNALS},
                 eligible=len({slot for slot, _ in records}),
                 retention=len({slot for (slot, _), (_, s) in records.items() if "retention" in s}),
                 test=backtest(records), min_views=MIN_VIEWS, min_sources=MIN_SOURCES)

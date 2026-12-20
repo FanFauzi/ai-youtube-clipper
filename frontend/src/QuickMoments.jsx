@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { linkError, normalizeLink } from './videoLinkUtils'
-import { byRating, readRatings, reasons, updateRating } from './momentRatings'
+import { byAudio, byRating, readRatings, reasons, updateRating } from './momentRatings'
 import { PerformanceRanking, PerformanceEvidence } from './PerformanceRanking'
 import { performanceOrder } from './performanceOrder'
 import SubtitleOptions from './SubtitleOptions'
 import { defaults } from './subtitleTemplates'
 import BatchOptions from './BatchOptions'
+import ClipTiming from './ClipTiming'
 import { maxBatch, ranks, renderPlan } from './batchPlan'
 import './QuickMoments.css'
 
@@ -23,6 +24,13 @@ function seconds(value) {
 
 function ClipPreview({ src, clip, closing }) {
   const [failed, setFailed] = useState(false)
+  const subtitles = useRef(null)
+  useEffect(() => {
+    if (!clip.track || !subtitles.current) return
+    const url = URL.createObjectURL(new Blob([clip.track], { type: 'text/vtt' }))
+    subtitles.current.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [clip.track])
   const start = closing ? Math.max(clip.start, clip.end - 5) : clip.start
   const end = closing ? clip.end : Math.min(clip.end, clip.start + 5)
   if (failed) return <small role="alert">Salinan lokal gagal diputar. Gunakan tautan waktu di atas.</small>
@@ -38,7 +46,9 @@ function ClipPreview({ src, clip, closing }) {
     }}
     onTimeUpdate={({ currentTarget: video }) => {
       if (video.currentTime >= end || video.currentTime < start) video.pause()
-    }} />
+    }}>
+    {clip.track && <track ref={subtitles} kind="subtitles" label="Waktu yang disunting" srcLang="mul" default />}
+  </video>
 }
 
 function Rating({ value, change }) {
@@ -65,13 +75,17 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
   const [ids, setIds] = useState([])
   const [batch, setBatch] = useState({ economy: true, overrides: {} })
   const [reuse, setReuse] = useState(false)
+  const [ranges, setRanges] = useState(false)
   const [playing, setPlaying] = useState(null)
+  const [reviewing, setReviewing] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [ratings, setRatings] = useState(readRatings)
   const [saved, setSaved] = useState(true)
   const [preferRated, setPreferRated] = useState(false)
   const report = data?.performance
   const ordered = performanceOrder(data?.clips || [], report?.scores)
-  const displayed = report && data.priority ? byRating(ordered, data.priority, data.video) : ordered
+  const audioOrder = byAudio(ordered, data?.audio, report?.scores)
+  const displayed = data?.priority ? byRating(audioOrder, data.priority, data.video) : audioOrder
   const [settings, setSettings] = useState({ layout: initialLayout, ...defaults, max_resolution: 720 })
   const request = useRef(null)
   useEffect(() => () => request.current?.abort(), [])
@@ -81,6 +95,41 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
     const next = updateRating(ratings, data.video + ':' + id, value)
     setRatings(next.ratings)
     setSaved(next.saved)
+  }
+
+  async function compareAudio() {
+    if (data.audio) return setData({ ...data, audio: null })
+    const audio = {}
+    setReviewing(true)
+    setError('')
+    const controller = new AbortController()
+    request.current = controller
+    try {
+      for (const clip of displayed.slice(0, 5)) {
+        const result = await axios.post(base + '/moments/local/' + data.local.id + '/audio',
+          { ticket: data.ticket, clip_id: clip.id }, { signal: controller.signal })
+        audio[clip.id] = result.data
+      }
+      setData(old => old?.ticket === data.ticket ? { ...old, audio } : old)
+    } catch (err) {
+      if (!axios.isCancel(err)) setError('Pemeriksaan audio belum lengkap. Urutan dipertahankan.')
+    } finally {
+      setReviewing(false)
+    }
+  }
+
+  function applyTiming(previous, { ticket, clip, track }) {
+    setPlaying(null)
+    setData(old => old?.ticket !== data.ticket ? old : ({ ...old, ticket, performance: null, audio: null,
+      clips: old.clips.map(c => c.id === previous ? { ...clip, track } : c) }))
+    setIds(old => old.map(id => id === previous ? clip.id : id))
+    setBatch(old => {
+      if (previous === clip.id) return old
+      const overrides = { ...old.overrides }
+      if (overrides[previous]) overrides[clip.id] = overrides[previous]
+      delete overrides[previous]
+      return { ...old, overrides }
+    })
   }
 
   async function search(event) {
@@ -120,6 +169,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
       setData({ ...result.data, video, clips, priority: preferRated ? ratings : null,
         fixedSeconds, requestedEnd: end, elapsed: ((performance.now() - before) / 1000).toFixed(1) })
       setReuse(Boolean(result.data.local))
+      setRanges(false)
       setIds(clips.slice(0, Number(fields.get('count'))).map(clip => clip.id))
     } catch (err) {
       if (!axios.isCancel(err)) setError(axios.isAxiosError(err) ? linkError(err) : err.message)
@@ -131,7 +181,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
   return <section className="quick-panel" aria-label="Cari momen cepat">
     <p>Cari dari takarir sebelum mengunduh video. Gunakan impor biasa jika Anda memerlukan transkripsi Whisper atau analisis suara dan gambar.</p>
     <form onSubmit={search} onChange={() => { setData(null); setError('') }}>
-      <fieldset disabled={busy || saving}>
+      <fieldset disabled={busy || saving || reviewing || editing}>
         <label className="quick-topic">Kata kunci
           <input name="topic" placeholder="Contoh: momen lucu, tips, subtitle" maxLength={100} />
         </label>
@@ -172,7 +222,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
       <div className="form-footer">
         <p>Gunakan video yang boleh Anda proses. Batas 2 jam dan 500 MB. Waktu boleh diisi dalam menit:detik.</p>
         {busy ? <button type="button" onClick={() => request.current?.abort()}>Batalkan</button> :
-          <button type="submit" disabled={saving}>Cari momen</button>}
+          <button type="submit" disabled={saving || reviewing || editing}>Cari momen</button>}
       </div>
     </form>
     {busy && <p role="status">Membaca takarir dan menilai kandidat…</p>}
@@ -192,8 +242,15 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
         : 'Belum ada momen yang sesuai. Coba kata lain, rentang lebih panjang, atau durasi lebih pendek.'}</p> : <>
         <p>Skor menilai teks. Urutan juga mempertimbangkan kata kunci dan opsi pencarian. Pilih hingga 10 dari maksimal 30 klip.</p>
         <PerformanceRanking key={data.ticket} base={base} query={{ ticket: data.ticket }}
-          disabled={saving} report={report}
-          setReport={value => setData(old => old?.ticket === data.ticket ? { ...old, performance: value } : old)} />
+          disabled={saving || reviewing || editing} report={report}
+          setReport={value => setData(old => old?.ticket === data.ticket ? { ...old, performance: value, audio: null } : old)} />
+        {data.local && data.clips[0].timing && <div className="quick-actions">
+          <button type="button" disabled={saving || reviewing || editing} onClick={compareAudio}>
+            {reviewing ? 'Memeriksa suara…' : data.audio ? 'Pulihkan urutan sebelum audio' : 'Bandingkan audio 5 teratas'}
+          </button>
+          <small>Jeda, suara pembuka dan kenaikan volume di sekitar reaksi membantu membedakan skor berdekatan.
+            Pilihan render dan waktu tetap.</small>
+        </div>}
         <div className="quick-actions">
           <small>Penilaian tersimpan di peramban ini dan berlaku untuk rentang yang sama saat mencari ulang.</small>
           {Object.keys(ratings).length > 0 && <button type="button" onClick={() => {
@@ -225,6 +282,12 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
             {clip.hook?.topic_change && <small className="quick-warning">Topik mungkin berganti setelah reaksi.</small>}
             {clip.closing && <small>Takarir yang selesai dalam 5 detik terakhir · “{clip.closing}”</small>}
             {clip.cuts_caption && <small className="quick-warning">Akhir klip berada di tengah takarir. Periksa penutupnya.</small>}
+            {clip.track && <small>Waktu diterapkan · subtitle {clip.subtitle_ms} ms
+              {data.local && ' · periksa dengan Putar pembuka atau Putar penutup'}</small>}
+            {data.audio?.[clip.id] && <small>Penyesuaian urutan dari audio · {data.audio[clip.id].points} poin
+              {data.audio[clip.id].reaction_rise && ' · volume naik di sekitar reaksi'}</small>}
+            {clip.timing && <ClipTiming key={data.ticket} base={base} clip={clip} data={data}
+              saving={saving || reviewing || editing} lock={setEditing} apply={result => applyTiming(clip.id, result)} />}
             <small>{clip.reasons.join(' · ')}</small>
             <div className="quick-actions">
               {data.local ? ['pembuka', 'penutup'].map(part => {
@@ -247,6 +310,11 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
         </div>
         {data.local && <label className="quick-check"><input type="checkbox" checked={reuse} disabled={saving}
           onChange={e => setReuse(e.target.checked)} />Gunakan salinan lokal dari “{data.local.title}” tanpa mengunduh ulang</label>}
+        {!reuse && data.clips[0].timing && <label className="quick-check"><input type="checkbox" checked={ranges} disabled={saving}
+          onChange={e => setRanges(e.target.checked)} />Coba unduh rentang klip terpilih saja · uji coba</label>}
+        {!reuse && ranges && <p>Proyek sebagian hanya bisa meninjau dan merender ulang rentang terpilih.
+          Transkripsi dan analisis ulang memerlukan video lengkap. Jika pengambilan sebagian tidak didukung
+          atau rentang terlalu luas, aplikasi akan mencoba unduhan penuh.</p>}
         <fieldset disabled={saving} className="quick-options">
           {!reuse && <label>Unduhan
             <select value={settings.max_resolution} onChange={e => change({ max_resolution: Number(e.target.value) })}>
@@ -281,9 +349,10 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
         {!reuse && settings.max_resolution === 480 && <p>Unduhan lebih kecil dapat mengurangi ketajaman wajah dan teks saat dipotong vertikal.</p>}
         {settings.layout === 'split' && <p>Cocok untuk dua orang dalam satu bingkai lebar. Sisi kiri di atas, sisi kanan di bawah.</p>}
         <div className="form-footer">
-          <p>{reuse ? 'Video disalin dari proyek lama dengan kualitas yang sama.' : 'Video lengkap diunduh satu kali untuk render.'} Takarir dipakai tanpa Whisper. Tidak ada publikasi otomatis.</p>
-          <button type="button" disabled={!ids.length || saving}
+          <p>{reuse ? 'Video disalin dari proyek lama dengan kualitas yang sama.' : ranges ? 'Rentang berdekatan digabungkan.' : 'Video lengkap diunduh satu kali untuk render.'} Takarir dipakai tanpa Whisper. Tidak ada publikasi otomatis.</p>
+          <button type="button" disabled={!ids.length || saving || editing || reviewing}
             onClick={() => onImport({ ticket: data.ticket, ids, fixed_seconds: data.fixedSeconds, ...settings, reuse_project: reuse ? data.local.id : null,
+              ...(!reuse && ranges && { ranges_only: true }),
               render_plan: renderPlan(ids, batch.overrides, batch.economy, batch.resolution, batch.effects) })}>
             {saving ? 'Menyimpan…' : 'Impor & render ' + ids.length + ' klip' +
               (data.fixedSeconds ? ' × ' + data.fixedSeconds + ' dtk' : ' · fleksibel')}

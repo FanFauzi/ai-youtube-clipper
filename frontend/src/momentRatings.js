@@ -38,3 +38,21 @@ export function byRating(clips, ratings, video) {
   }
   return [...clips].sort((a, b) => rank(b) - rank(a))
 }
+
+// Each reviewed pair can swap once. Unreviewed rows keep their positions.
+export function byAudio(clips, evidence, scores) {
+  if (!evidence) return clips
+  const ranked = [...clips]
+  const score = clip => scores?.[clip.id]?.score ?? clip.potential.score
+  for (let i = 1; i < Math.min(5, ranked.length); i++) {
+    const a = ranked[i-1], b = ranked[i]
+    const first = evidence[a.id]?.points, second = evidence[b.id]?.points
+    if (second > first && Math.abs(score(a) - score(b)) <= 3 &&
+        score(b) + second > score(a) + first) {
+      ranked[i-1] = b
+      ranked[i] = a
+      i++
+    }
+  }
+  return ranked
+}

@@ -16,6 +16,11 @@ class Base(DeclarativeBase):
 class Project(Base):
     __tablename__ = "projects"
 
+    @property
+    def ranges_only(self):
+        from pathlib import Path
+        return bool(self.video_path and Path(self.video_path).name.startswith("parts-"))
+
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     title: Mapped[str] = mapped_column(String(120), nullable=False)
     source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)

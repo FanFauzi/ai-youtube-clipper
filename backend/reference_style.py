@@ -1,5 +1,6 @@
 """Local style estimates. Only measurements and editable parameters leave this module."""
 from pathlib import Path
+from hashlib import file_digest
 import re
 from statistics import median
 from tempfile import TemporaryDirectory
@@ -16,7 +17,36 @@ MAX_BYTES = 48 * 1024 * 1024
 FORMATS = {".mp4": "mov", ".mov": "mov", ".m4v": "mov", ".webm": "matroska", ".mkv": "matroska"}
 
 
-def analyze(upload):
+def local_style(path, exports):
+    """Read only approved preset fields from an exact, original Clipforge export."""
+    size = path.stat().st_size
+    digest = None
+    for original, settings in exports:
+        try:
+            if original.is_symlink() or original.stat().st_size != size or not size:
+                continue
+            if digest is None:
+                with path.open("rb") as src:
+                    digest = file_digest(src, "sha256").digest()
+            with original.open("rb") as src:
+                if file_digest(src, "sha256").digest() != digest:
+                    continue
+            saved = vertical.Settings(**settings)
+        except (OSError, ValueError, TypeError):
+            continue
+        fx = saved.effects
+        text = None
+        if saved.burn and saved.subtitle:
+            text = dict(style=saved.style, **saved.subtitle.model_dump(exclude={"lines"}))
+        elif saved.burn:
+            return None  # Legacy presets have renderer-specific implicit text defaults.
+        preset = dict(text=text, saturation=fx.saturation, beat=fx.beat, zoom=fx.zoom != "off",
+                      amount=fx.amount, transition=fx.transition, fade=fx.fade)
+        return dict(preset=preset, matched=True, frames=0, manual_zoom=fx.zoom == "manual")
+    return None
+
+
+def analyze(upload, exports=()):
     fmt = FORMATS.get(Path(upload.filename or "").suffix.lower())
     if not fmt:
         raise HTTPException(415, "Pilih video MP4, MOV, M4V, MKV atau WebM.")
@@ -27,6 +57,8 @@ def analyze(upload):
                 if out.tell() + len(chunk) > MAX_BYTES:
                     raise HTTPException(413, "Video referensi maksimal 48 MiB.")
                 out.write(chunk)
+        if fmt == "mov" and (match := local_style(path, exports)):
+            return match
         token = threads.set(1)
         try:
             raw = vertical._run([

@@ -15,6 +15,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
 import batch_render
+import clip_timing
 import highlights
 import humor_hooks
 import subtitles
@@ -60,10 +61,13 @@ class Choice(subtitles.Options):
     layout: Literal["portrait", "gaming", "split", "screen"] = "portrait"
     max_resolution: Literal[480, 720, 1080] = 720
     reuse_project: str | None = Field(None, max_length=36)
+    ranges_only: bool = False
     render_plan: batch_render.Plan | None = None
 
     @model_validator(mode="after")
     def validate_plan(self):
+        if self.ranges_only and self.reuse_project:
+            raise ValueError("Pilih salinan lokal atau impor sebagian.")
         if self.render_plan:
             self.render_plan.check_count(len(self.ids))
             if self.layout in ("screen", "split") and self.render_plan.effects.zoom != "off":
@@ -239,7 +243,7 @@ def fixed_humor(windows, left, cuts, target):
         start = min(a, boundaries[chapter] - span)
         if start < boundaries[chapter - 1] or b > start + span:
             continue
-        yield weight, start, start + span, potential, matches, dict(hook, setup_at=a / 1000)
+        yield weight, start, start + span, potential, matches, dict(hook, setup_at=a / 1000, payoff_end=b / 1000)
 
 
 def general_windows(groups, cuts, left, right, target, targets, fixed, refine=False):
@@ -417,6 +421,7 @@ def preview(query):
                 else:
                     source = youtube_source(url)
             clips = candidates(source, query)
+            clip_timing.limits(clips, source, query)
         finally:
             _slots.release()
     ticket = secrets.token_urlsafe(24)
@@ -427,6 +432,30 @@ def preview(query):
     return dict(ticket=ticket, clips=deepcopy(clips), cached=cached, ranked_cached=ranked,
                 humor=humor_mode(query), url=url, title=source["title"],
                 source=source["source"], language=source["language"], duration=source["duration"])
+
+
+def timing_entry(request):
+    with _lock:
+        entry = _previews.get(request.ticket)
+        if not entry or entry[0] <= time.monotonic():
+            raise HTTPException(409, "Pratinjau kedaluwarsa. Cari momen lagi.")
+    clip = next((c for c in entry[3] if c["id"] == request.clip_id), None)
+    if not clip:
+        raise HTTPException(422, "Pilih kandidat dari pratinjau ini.")
+    return entry, clip
+
+
+def edit_timing(request):
+    (_, key, source, clips), original = timing_entry(request)
+    edited, track = clip_timing.edited(original, source, request, clips)
+    ticket = secrets.token_urlsafe(24)
+    # Keep the original ranking cache immutable. An edit creates a separate review ticket.
+    updated = [edited if c is original else c for c in clips]
+    with _lock:
+        if len(_previews) >= 12:
+            del _previews[next(iter(_previews))]
+        _previews[ticket] = time.monotonic()+TTL, (*key[:2], None), source, updated
+    return dict(ticket=ticket, clip=deepcopy(edited), track=track)
 
 
 def performance_source(ticket):
@@ -453,7 +482,7 @@ def resolve(url, choice):
         raise HTTPException(409, "Durasi pilihan berbeda dari pratinjau. Cari momen lagi.")
     for clip in clips:
         check_interval(clip, target)
-    preview_only = {"text", "title", "hook", "intro", "closing", "cuts_caption"}
+    preview_only = {"text", "title", "hook", "intro", "closing", "cuts_caption", "timing"}
     return dict(source=source, clips=[{k: v for k, v in c.items() if k not in preview_only} for c in clips],
                 choice=dict(choice.model_dump(), fixed_seconds=target))
 
@@ -483,9 +512,19 @@ def schedule(db, project, batch, plan, duration):
     if any(c["end"] > duration and c["id"] in choice["ids"] for c in clips):
         raise HTTPException(409, "Akhir klip melewati video. Kurangi batas akhir dan cari lagi.")
     clips = [c for c in clips if c["end"] <= duration]
+    if parts := plan.get("parts"):
+        clips = [c for c in clips if c["id"] in choice["ids"]]
+        for clip in clips:
+            for index, part in enumerate(parts):
+                if part["start"] <= clip["start"] and clip["end"] <= part["end"]:
+                    clip.update(part=index, media_origin=part["origin"], part_bytes=part["size"])
+                    break
+            else:
+                raise HTTPException(409, "Bagian video tidak mencakup klip yang dipilih.")
+        segments = [s for s in segments if any(s["start"] < c["end"] and s["end"] > c["start"] for c in clips)]
     data = dict(segments=segments, duration=duration, language=language, language_probability=None,
                 detected_languages=[language], language_segment_counts={language: len(segments)},
-                transcription_method=source["source"], partial=source["source"] == "SRT")
+                transcription_method=source["source"], partial=bool(parts) or source["source"] == "SRT")
     path = Path(project.video_path).parent / "transcript.json"
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     project.transcript_path = str(path)

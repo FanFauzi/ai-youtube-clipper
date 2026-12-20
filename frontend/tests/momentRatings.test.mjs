@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { byRating, readRatings, updateRating } from '../src/momentRatings.js'
+import { byAudio, byRating, readRatings, updateRating } from '../src/momentRatings.js'
+
+test('audio only breaks close races in the reviewed top five, once per pair', () => {
+  const clips = [80,79,75,60,59,59].map((score,id) => ({id, potential:{score}}))
+  const signals = [0,2,-1,3,2,3].map(points => ({points}))
+  assert.deepEqual(byAudio(clips, signals).map(c => c.id), [1,0,2,3,4,5])
+  assert.deepEqual(byAudio(clips, signals, {0:{score:85}}),clips)
+  assert.deepEqual(byAudio(clips, {1:{points:3}}), clips)
+  assert.equal(clips[0].id,0)
+})
 
 test('votes are local to the source and interval, and preserve the original order on ties', () => {
   const clips = ['1-2', '2-3', '3-4', '4-5'].map(id => ({ id }))

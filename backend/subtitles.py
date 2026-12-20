@@ -176,6 +176,10 @@ def cues(segments, clip, appearance=None, uppercase=False, *, beat=None):
             else:
                 active[index] = text
         previous = moment
+    shift = clip.get("subtitle_ms", 0)
+    if shift:
+        return [Cue(max(left, c.start + shift), min(right, c.end + shift), c.text)
+                for c in result if c.end + shift > left and c.start + shift < right]
     return result
 
 

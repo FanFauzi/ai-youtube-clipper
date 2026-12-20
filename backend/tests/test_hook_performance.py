@@ -58,6 +58,8 @@ class HookTests(ProjectTestCase):
         report = self.client.get(self.base + "/validation?platform=youtube").raise_for_status().json()
         self.assertEqual((report["published"], report["eligible"], report["sources"]), (3, 1, 3))
         self.assertEqual((report["early"], report["low_views"], report["retention"]), (1, 1, 0))
+        self.assertEqual(report["next_check"], early["sent_at"] + hp.DAY)
+        self.assertEqual(report["signal_sources"], dict(likes=1, comments=0, shares=0, retention=0))
         self.assertFalse(report["test"]["episodes"])
         self.assertNotIn("channel", json.dumps(report))
         self.assertFalse(self.client.get(self.base + "/validation?platform=facebook").json()["connected"])

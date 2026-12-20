@@ -83,7 +83,12 @@ export default function ReferenceStyle({ settings, at, blocked, pending, queueAc
         <option value="" disabled>Muat preset tanpa membaca video lagi</option>
         {saved.map((row, i) => <option key={row.name} value={i}>{row.name}</option>)}
       </select>}
-      {stats && <div className="ref-readout">
+      {stats?.matched && <div className="ref-readout">
+        <strong>Cocok dengan ekspor lokal</strong>
+        <p>Pengaturan gaya diambil dari render asli. Audio dan isi dialog tetap milik klip tujuan.</p>
+        {stats.manual_zoom && <small>Zoom terjadwal akan diterapkan sebagai zoom otomatis.</small>}
+      </div>}
+      {stats && !stats.matched && <div className="ref-readout">
         <strong>{stats.frames} bingkai · {stats.seconds} dtk · {stats.cuts} dugaan potongan</strong>
         <p>{stats.preset.text ? 'Pola teks pada ' + stats.text_frames + ' bingkai. Font dan animasi adalah perkiraan.'
           : 'Teks belum terdeteksi secara konsisten. Subtitle klip tetap dipakai.'}</p>

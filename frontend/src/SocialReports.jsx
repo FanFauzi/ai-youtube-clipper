@@ -137,6 +137,9 @@ function HookValidation({ base, platform, busy }) {
           <p>{Object.entries(report.hooks).map(([hook, n]) => hook + ' ' + n).join(' · ') ||
             'Belum ada pembuka teridentifikasi. Perbarui statistik jika berkas ekspor tersedia.'}</p>
           <p>Pada pengukuran terakhir, {report.early} kiriman berusia kurang dari 24 jam dan {report.low_views} di bawah {report.min_views} tayangan. Keduanya dapat mencakup kiriman yang sama.</p>
+          {report.next_check && <p>Perbarui statistik mulai {day(report.next_check).toLocaleString('id-ID')} untuk memeriksa kiriman yang mencapai usia 24 jam.</p>}
+          {report.signal_sources && <p>Sumber dengan metrik yang memenuhi syarat · {Object.entries(report.signal_sources)
+            .map(([key, count]) => names[key] + ' ' + count).join(' · ')}</p>}
           {!report.test.episodes ? <p>Belum cukup data untuk mengukur akurasi. Perlu dua klip berbeda hook dari
             satu video baru dan riwayat sebelumnya dari minimal {report.min_sources} sumber untuk tiap kelompok pembanding.</p> : <>
             <p>Ketepatan memilih klip dengan performa lebih tinggi pada {report.test.episodes} video uji.

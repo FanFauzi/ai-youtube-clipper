@@ -371,11 +371,12 @@ function App() {
                       {uploadingId === project.id ? 'Memproses...' : project.video_filename ? 'Ganti video' : 'Upload video'}
                       <input type="file" accept=".mp4,.mov,.mkv,.webm,.m4v,video/*" disabled={!!uploadingId || active.some(job => job.project_id === project.id) || ['transcribing','importing'].includes(project.status)} onChange={(event) => { handleUpload(project.id, event.target.files?.[0]); event.target.value = '' }} />
                     </label>
-                    {project.video_filename && project.status !== 'transcribing' && (
+                    {project.ranges_only && <small>Impor sebagian · hanya klip terpilih</small>}
+                    {project.video_filename && !project.ranges_only && project.status !== 'transcribing' && (
                       <TranscriptionControls project={project} onStart={handleTranscribe}
                         starting={transcribingId === project.id} disabled={!!transcribingId || !!uploadingId} />
                     )}
-                    {['video_uploaded', 'transcribed'].includes(project.status) &&
+                    {!project.ranges_only && ['video_uploaded', 'transcribed'].includes(project.status) &&
                       <button className="transcribe-button auto-start" onClick={() => handleAutomatic(project)}
                         disabled={!!transcribingId || !!uploadingId || active.some(job => job.project_id === project.id)}>
                         Buat klip otomatis · maks. {automation.count}
@@ -389,7 +390,7 @@ function App() {
                     <button className="delete-button" disabled={['transcribing','importing'].includes(project.status) || active.some(job => job.project_id === project.id)} onClick={() => handleDelete(project.id)} aria-label={`Hapus ${project.title}`}>×</button>
                     {!project.video_filename && <VideoLink project={project} jobs={queue?.jobs} automation={automation}
                       base={`${API}/api/v1`} reload={loadProjects} />}
-                    {project.video_filename && project.status !== 'transcribing' && (
+                    {project.video_filename && !project.ranges_only && project.status !== 'transcribing' && (
                       <StreamerFocus
                         key={project.video_filename}
                         duration={project.video_duration_seconds}
@@ -404,7 +405,7 @@ function App() {
                       <Highlights key={`clips-${project.updated_at}`} url={`${API}/api/v1/projects/${project.id}/highlights`}
                         jobs={queue?.jobs} queueUrl={`${API}/api/v1/queue`} reload={loadProjects} />
                     )}
-                    {project.video_filename && project.status !== 'transcribing' && (
+                    {project.video_filename && !project.ranges_only && project.status !== 'transcribing' && (
                       <DialogueReview
                         key={project.updated_at}
                         hasCheckpoint={!!project.transcription_progress}

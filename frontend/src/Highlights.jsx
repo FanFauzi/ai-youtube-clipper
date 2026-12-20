@@ -50,21 +50,22 @@ function SubtitleDownloads({ url, revision, clip }) {
 }
 
 function Preview({ clip, src, trackSrc, player, startAt }) {
+  const origin = clip.media_origin || 0
   const [failed, setFailed] = useState(false)
   const [trackError, setTrackError] = useState('')
   if (failed) return <p role="alert">Video tidak dapat diputar. Periksa format video atau buka ulang daftar.</p>
   function checkPosition({ currentTarget: player }) {
-    if (player.currentTime >= clip.end) {
+    if (player.currentTime >= clip.end - origin) {
       player.pause()
-      player.currentTime = clip.start
-    } else if (player.currentTime < clip.start - 0.05) {
-      player.currentTime = clip.start
+      player.currentTime = clip.start - origin
+    } else if (player.currentTime < clip.start - origin - 0.05) {
+      player.currentTime = clip.start - origin
     }
   }
   return <>
     <video ref={player} className="clip-preview" controls playsInline autoPlay crossOrigin="anonymous"
       src={src} aria-label={`Pratinjau mulai ${time(clip.start)}`}
-      onLoadedMetadata={e => { e.currentTarget.currentTime = startAt }}
+      onLoadedMetadata={e => { e.currentTarget.currentTime = startAt - origin }}
       onTimeUpdate={checkPosition} onPlay={checkPosition}
       onError={e => { if (e.target === e.currentTarget) setFailed(true) }}>
       {trackSrc && <track default kind="subtitles" srcLang="mul" label="Percakapan asli" src={trackSrc}
@@ -107,7 +108,7 @@ export default function Highlights({ url, jobs, queueUrl, reload }) {
     setActive(clip.id)
     setStartAt(position)
     if (active === clip.id && player.current) {
-      player.current.currentTime = position
+      player.current.currentTime = position - (clip.media_origin || 0)
       player.current.play().catch(() => {})
     }
   }
@@ -163,7 +164,7 @@ export default function Highlights({ url, jobs, queueUrl, reload }) {
         {busy === 'load' && <p role="status">Mencari percakapan utuh…</p>}
         {error && <p role="alert">{error}</p>}
         {data?.partial && <p>Transkrip masih sebagian. Hasil hanya mencakup dialog yang tersedia.</p>}
-        {data?.duration >= 20 && <>
+        {data?.duration >= 20 && !data.ranges_only && <>
           <div className="highlight-row">
             <button className="moment-scan" disabled={!!busy || scanning || changed} onClick={() => run('analyze')}>
               {data.channels ? 'Analisis ulang alur, audio dan video' : 'Analisis alur, audio dan video'}
@@ -214,7 +215,7 @@ export default function Highlights({ url, jobs, queueUrl, reload }) {
                 <span>{clip.reasons.join(' · ')}{clip.reviewed && ' · Memuat koreksi'}</span>
                 <PerformanceEvidence result={data.performance?.scores[clip.id]} />
                 <MomentEvidence potential={clip.potential} story={clip.story} onSeek={at => preview(clip, at)} />
-                {active === clip.id && <Preview clip={clip} player={player} startAt={startAt} src={`${url}/video?revision=${data.revision}`}
+                {active === clip.id && <Preview clip={clip} player={player} startAt={startAt} src={`${url}/video?revision=${data.revision}&clip_id=${clip.id}`}
                   trackSrc={subtitles && `${subtitles}.vtt?revision=${data.revision}&timeline=source`} />}
                 <p>{clip.text}</p>
                 {subtitles && <SubtitleDownloads url={subtitles} revision={data.revision} clip={clip} />}

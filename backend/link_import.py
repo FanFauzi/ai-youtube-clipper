@@ -10,6 +10,7 @@ from sqlalchemy import select, update
 
 from database_models import Project, WorkItem
 import quick_clips
+import range_import
 import video_links
 import video_service
 
@@ -108,7 +109,7 @@ def run(factory, job_id, project_id, options, stop):
             if not changed.rowcount:
                 raise Cancelled
 
-    saved = None
+    saved = []
     try:
         progress("connecting", 0, None)
         root = video_service.STORAGE_ROOT / project_id
@@ -116,7 +117,13 @@ def run(factory, job_id, project_id, options, stop):
         with TemporaryDirectory(prefix="import-", dir=root) as folder:
             plan = options.get("quick")
             download = {"max_resolution": plan["choice"]["max_resolution"]} if plan else {}
-            if plan and plan["choice"].get("reuse_project"):
+            subset = None
+            if plan and plan["choice"].get("ranges_only"):
+                subset = range_import.fetch(options["url"], Path(folder), plan, progress)
+            if subset:
+                title, duration, size, parts, received = subset
+                plan = dict(plan, parts=parts)
+            elif plan and plan["choice"].get("reuse_project"):
                 path, title, duration, size = reuse(factory, plan["choice"]["reuse_project"], options["url"],
                                                    Path(folder), progress)
             else:
@@ -131,11 +138,19 @@ def run(factory, job_id, project_id, options, stop):
                 project = db.get(Project, project_id)
                 if not project or project.status != "importing" or project.video_path:
                     raise HTTPException(409, "Proyek sudah berubah. Impor dihentikan.")
-                dest = root / f"source-{job_id}{path.suffix}"
-                path.replace(dest)
-                saved = dest
-                project.video_path = str(dest)
-                project.video_filename = title + path.suffix
+                if subset:
+                    for index in range(len(parts)):
+                        dest = root / f"parts-{job_id}-{index}.mp4"
+                        (Path(folder) / f"part-{index}.mp4").replace(dest)
+                        saved.append(dest)
+                    item = db.get(WorkItem, job_id)
+                    item.options = dict(item.options, range_bytes=received, ranges=len(parts))
+                else:
+                    dest = root / f"source-{job_id}{path.suffix}"
+                    path.replace(dest)
+                    saved.append(dest)
+                project.video_path = str(saved[0])
+                project.video_filename = title + saved[0].suffix
                 project.video_size_bytes = size
                 project.video_duration_seconds = max(1, round(duration))
                 if options["name_from_video"]:
@@ -146,7 +161,7 @@ def run(factory, job_id, project_id, options, stop):
                     quick_clips.schedule(db, project, job_id, plan, duration)
                 elif options["automatic"]:
                     main.schedule_transcription(db, project, automatic=options["automatic"])
-            saved = None
+            saved = []
         return
     except Cancelled:
         error = None
@@ -156,9 +171,10 @@ def run(factory, job_id, project_id, options, stop):
         # Library exceptions can contain signed URLs. Keep them out of logs and API results.
         error = "Impor terputus. Periksa koneksi, ruang disk, dan akses ke video lalu coba lagi."
     if saved:
-        saved.unlink(missing_ok=True)
+        for path in saved:
+            path.unlink(missing_ok=True)
         if options.get("quick"):
-            (saved.parent / "transcript.json").unlink(missing_ok=True)
+            (saved[0].parent / "transcript.json").unlink(missing_ok=True)
     with factory.begin() as db:
         item = db.get(WorkItem, job_id)
         if not item or item.state == "done":

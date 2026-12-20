@@ -21,12 +21,14 @@ import auto_clips
 import batch_render
 import clip_effects
 import clip_quality
+import clip_timing
 import dialogue_review as review
 import highlights
 import job_queue as queue
 import link_import
 import quick_clips
 import reference_style
+import range_import
 import social
 import subtitles
 import transcription_checkpoint as checkpoints
@@ -122,6 +124,7 @@ class ProjectRead(BaseModel):
     video_filename: str | None
     video_duration_seconds: int | None
     video_size_bytes: int | None
+    ranges_only: bool = False
     transcription_language: str | None
     transcription_error: str | None
     transcription_progress: ProgressRead | None
@@ -273,6 +276,21 @@ def preview_moments(payload: quick_clips.Search, db: Session = Depends(get_db)):
     return result
 
 
+@app.post("/api/v1/moments/timing")
+def edit_timing(payload: clip_timing.Edit):
+    return quick_clips.edit_timing(payload)
+
+
+@app.post("/api/v1/moments/local/{project_id}/audio")
+def inspect_boundaries(project_id: str, payload: clip_timing.Request, db: Session = Depends(get_db)):
+    entry, clip = quick_clips.timing_entry(payload)
+    path = link_import.local_source(db.get(Project, project_id), entry[1][0])
+    if not path:
+        raise HTTPException(404, "Salinan lokal tidak tersedia.")
+    db.close()
+    return clip_timing.analyze(path, clip)
+
+
 @app.get("/api/v1/moments/local/{project_id}/video")
 def local_moment_video(project_id: str, video_id: str, db: Session = Depends(get_db)):
     url, _, _ = video_links.parse(f"https://www.youtube.com/watch?v={video_id}")
@@ -346,6 +364,7 @@ async def upload_project_video(
         raise HTTPException(422, "Nomor klip untuk template melebihi jumlah klip.")
     saved_path, original_name, duration, size = await save_upload(file, project_id)
     old_path = Path(project.video_path) if project.video_path else None
+    parts = list(old_path.parent.glob(old_path.stem[:-1] + "[0-9].mp4")) if project.ranges_only else []
     old_exports = queue.clear_project(db, project)
     project.moment_analysis = None
     checkpoints.discard(db, project)
@@ -369,6 +388,8 @@ async def upload_project_video(
 
     if old_path and old_path != saved_path:
         old_path.unlink(missing_ok=True)
+        for part in parts:
+            part.unlink(missing_ok=True)
     if old_path:
         for export in old_exports:
             export.unlink(missing_ok=True)
@@ -389,6 +410,7 @@ def start_transcription(
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="Proyek tidak ditemukan.")
+    range_import.require_full(project)
     if not project.video_path or not Path(project.video_path).is_file():
         raise HTTPException(status_code=409, detail="Upload video terlebih dahulu sebelum transkripsi.")
     if project.status == "transcribing":
@@ -452,6 +474,7 @@ def create_automatic_clips(project_id: str, config: auto_clips.Settings, backgro
     if project is None:
         raise HTTPException(404, "Proyek tidak ditemukan.")
     queue.assert_unlocked(db, project_id)
+    range_import.require_full(project)
     if not project.video_path or not Path(project.video_path).is_file():
         raise HTTPException(409, "Upload video terlebih dahulu.")
     if project.status == "transcribed":
@@ -514,7 +537,7 @@ def get_highlights(project_id: str, db: Session = Depends(get_db)):
     clips = highlights.candidates(data)
     selection = db.get(HighlightSelection, project_id)
     saved = set(selection.clip_ids) if selection and selection.revision == revision else set()
-    return dict(revision=revision, clips=clips, duration=data["duration"],
+    return dict(revision=revision, clips=clips, duration=data["duration"], ranges_only=bool(clips and "part" in clips[0]),
                 partial=data.get("partial", False), channels=data.get("_channels"),
                 method="multimodal" if any(c["potential"].get("channels") for c in clips) else "rules",
                 selected=[c["id"] for c in clips if c["id"] in saved])
@@ -525,6 +548,7 @@ def analyze_highlights(project_id: str, revision: str, background_tasks: Backgro
                        db: Session = Depends(get_db)):
     project = db.get(Project, project_id)
     data, _ = highlight_source(project, revision)
+    range_import.require_full(project)
     queue.assert_unlocked(db, project_id)
     item_id = queue.enqueue(db, project, "select", dict(analysis_only=True, revision=revision),
                             data["duration"])
@@ -558,10 +582,11 @@ def save_highlights(project_id: str, choice: HighlightChoice, db: Session = Depe
 
 
 @app.get("/api/v1/projects/{project_id}/highlights/video")
-def highlight_video(project_id: str, revision: str, db: Session = Depends(get_db)):
+def highlight_video(project_id: str, revision: str, db: Session = Depends(get_db), clip_id: str | None = None):
     project = db.get(Project, project_id)
-    highlight_source(project, revision)
-    return FileResponse(project.video_path, headers={"Cache-Control": "private, no-store",
+    data, _ = highlight_source(project, revision)
+    clip = next((c for c in data.get("_ranked", []) if c["id"] == clip_id), {})
+    return FileResponse(range_import.media_path(project, clip), headers={"Cache-Control": "private, no-store",
                                                      "X-Content-Type-Options": "nosniff"})
 
 
@@ -577,7 +602,7 @@ def saved_highlight(db, project_id, clip_id, revision):
     clip = next((c for c in highlights.candidates(data) if c["id"] == clip_id), None)
     if clip is None:
         raise HTTPException(409, "Highlight berubah. Pilih ulang cuplikan.")
-    return project.video_path, data, clip
+    return range_import.media_path(project, clip), data, clip
 
 
 @app.post("/api/v1/projects/{project_id}/highlights/{clip_id}/vertical/queue", status_code=202)
@@ -609,8 +634,14 @@ def read_reference(project_id: str, clip_id: str, revision: str, file: UploadFil
             raise HTTPException(409, "Tunggu antrean selesai sebelum menganalisis referensi.")
         if queue.available_mb() < queue.limits(db).reserve_mb:
             raise HTTPException(409, "RAM belum cukup. Coba lagi atau gunakan preset tersimpan.")
+        rows = db.execute(select(Project.video_path, WorkItem.id, WorkItem.options)
+                          .join(WorkItem, WorkItem.project_id == Project.id)
+                          .where(WorkItem.kind == "render", WorkItem.state == "done",
+                                 Project.video_path.is_not(None))
+                          .order_by(WorkItem.id.desc()).limit(100)).all()
         db.close()
-        return reference_style.analyze(file)
+        return reference_style.analyze(file, ((queue.export_path(video, job), options.get("settings"))
+                                              for video, job, options in rows))
 
 
 @app.post("/api/v1/projects/{project_id}/highlights/{clip_id}/vertical/music")
@@ -673,7 +704,7 @@ def highlight_subtitles(project_id: str, clip_id: str, extension: Literal["srt",
     if timeline == "clip":
         headers["Content-Disposition"] = f'attachment; filename="highlight-{clip_id}.{extension}"'
     content = subtitles.render(items, extension,
-                               offset_ms=round(clip["start"] * 1000) if timeline == "clip" else 0)
+                               offset_ms=round((clip["start"] if timeline == "clip" else clip.get("media_origin", 0))*1000))
     media = "text/vtt" if extension == "vtt" else "application/x-subrip; charset=utf-8"
     return Response(content=content, media_type=media, headers=headers)
 
@@ -682,6 +713,7 @@ def highlight_subtitles(project_id: str, clip_id: str, extension: Literal["srt",
 def dialogue_ranges(project_id: str, db: Session = Depends(get_db)):
     with review.exclusive():
         project = db.get(Project, project_id)
+        range_import.require_full(project)
         data, _ = review.snapshot(project)
         return review.ranges(review.read_audio(project), data["segments"])
 
@@ -692,6 +724,7 @@ def preview_dialogue(project_id: str, selection: review.Selection, db: Session =
         project = db.get(Project, project_id)
         if project is None:
             raise HTTPException(404, "Proyek tidak ditemukan.")
+        range_import.require_full(project)
         hints = dictionary.hints(db, project, selection.profile, selection.terms)
         return review.preview(project, selection, hints=hints)
 
@@ -701,6 +734,7 @@ def save_dialogue(project_id: str, change: review.Correction, db: Session = Depe
     with review.exclusive():
         queue.assert_unlocked(db, project_id)
         project = db.get(Project, project_id)
+        range_import.require_full(project)
         data = review.corrected(project, change)
         db.refresh(project)
         original, revision = review.snapshot(project)

@@ -97,7 +97,7 @@ def fixed_positions(groups, windows, boundaries, span):
         end = start + span
         changed = bisect_left(resets, end) > bisect_left(resets, payoff_end)
         yield (weight - penalty(start), start, end, potential, matches,
-               dict(hook, setup_at=setup / 1000, topic_change=changed))
+               dict(hook, setup_at=setup / 1000, payoff_end=payoff_end / 1000, topic_change=changed))
 
 
 def windows(groups, cuts, left, right, target, targets, require_topic):
@@ -170,7 +170,7 @@ def windows(groups, cuts, left, right, target, targets, require_topic):
                     if points >= 12 and score >= (73 if laughs[j] else 68) and (not best or score > best[0]):
                         best = (score, start, end, dict(score=score, factors=factors), sorted(topics),
                                 dict(opening=groups[i]["lines"][0], reaction=reaction_text if i < j-1 else lines[j],
-                                     at=reaction["start"] / 1000, laughter=laughs[j]))
+                                     at=reaction["start"] / 1000, payoff_end=end / 1000, laughter=laughs[j]))
             if j == i + 1 and starts_with_laugh:
                 punchline.update(set(tokens[i]) - FILLER)
             twist |= bool(TWIST.search(lines[i]))

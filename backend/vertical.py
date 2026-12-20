@@ -240,7 +240,7 @@ def camera_for(path, revision, clip, settings):
             return Camera("manual", tuple((p.x, p.y) for p in points), settings.zoom,
                           times=tuple(p.at for p in points))
         return Camera("manual", ((settings.x, settings.y),), settings.zoom)
-    camera = analyze(path, revision, clip["start"], clip["end"] - clip["start"])
+    camera = analyze(path, revision, clip["start"] - clip.get("media_origin", 0), clip["end"] - clip["start"])
     if settings.layout == "gaming":
         if camera.kind == "face":
             # A frontal face box excludes the hairline. Leave room above the eyes.
@@ -365,6 +365,7 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
             render_cues=None, camera_override=None, gain_db=None, graphics_report=None):
     """Render to disk for queued jobs, or return bytes for synchronous callers."""
     path = str(Path(path).resolve())
+    media_start = clip["start"] - clip.get("media_origin", 0)
     duration = round(clip["end"] - clip["start"], 3)
     settings.check_duration(clip)
     preview = preview_at is not None
@@ -405,7 +406,7 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
             samples = camera.samples
             if not samples and (g.title or g.labels or g.terms):
                 # Manual, split and full-screen layouts normally bypass camera tracking.
-                samples = analyze(path, revision, clip["start"], clip["end"] - clip["start"]).samples
+                samples = analyze(path, revision, media_start, clip["end"] - clip["start"]).samples
             events, hidden = motion_graphics.plan(settings, clip, segments, items, camera, samples, appearance)
             if graphics_report is not None:
                 graphics_report.update(hidden=hidden, faces=any(boxes for _, boxes in samples),
@@ -421,7 +422,7 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
             else:
                 text = subtitles.styled(items, settings.style, origin, settings.subtitle)
                 Path(directory, "captions.ass").write_text(text, encoding="utf-8")
-        args = ["-ss", f"{clip['start'] + offset:.3f}", "-t", f"{min(length, duration-offset):.3f}",
+        args = ["-ss", f"{media_start + offset:.3f}", "-t", f"{min(length, duration-offset):.3f}",
                 "-i", path]
         graph = _graph(settings, camera, offset, duration, cue, sample)
         if not preview and fx.audio:
