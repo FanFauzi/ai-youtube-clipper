@@ -8,6 +8,7 @@ import ClipEffects from './ClipEffects'
 import MotionGraphics from './MotionGraphics.jsx'
 import { graphicsProblem } from './motionGraphics'
 import CommandEditor from './CommandEditor'
+import ReferenceStyle from './ReferenceStyle'
 import { focusAt, maxPoints, setFocus } from './focusPoints'
 import { defaults } from './subtitleTemplates'
 
@@ -89,12 +90,14 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
     setError('')
   }
 
-  function applyCommand(proposal) {
-    setPrevious({ settings, at })
+  function applyCommand(proposal, reference = false) {
+    setPrevious({ settings, at, reference })
     setCommand('')
     setSettings(proposal)
     setError('')
-    if (sample?.frame) {
+    if (sample?.trial && sample.reference !== reference) {
+      setSample(null)
+    } else if (sample?.frame) {
       setAt(sample.at)
       setPreview({ ...sample.frame, at: sample.at, settings: proposal })
       setSample(null)
@@ -126,12 +129,12 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
     change({ focus_points: setFocus(points, at, { ...position, ...fields }) })
   }
 
-  async function processVideo(action, file, config = settings, from = at) {
+  async function processVideo(action, file, config = settings, from = at, reference = false) {
     if (graphicsError && action !== 'music') return setError(graphicsError)
     const exporting = action === 'render'
     const trial = action === 'trial'
     const sampling = trial || action === 'sample'
-    const uploading = action === 'music'
+    const uploading = action === 'music' || action === 'reference'
     request.current = new AbortController()
     setBusy(action)
     onProcessing(action)
@@ -139,7 +142,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
     try {
       let payload = config.auto ? { ...config, focus_points: [] } : config
       if (uploading) {
-        if (file.size > 12 * 1024 * 1024) return setError('Musik maksimal 12 MiB.')
+        if (action === 'music' && file.size > 12 * 1024 * 1024) return setError('Musik maksimal 12 MiB.')
         payload = new FormData()
         payload.append('file', file)
       }
@@ -149,13 +152,14 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
         responseType: sampling ? 'blob' : 'json',
         params: { revision, at: exporting || uploading ? undefined : from },
       })
+      if (action === 'reference') return data
       if (uploading) {
         setMusicName(file.name)
         change({ effects: { ...settings.effects, music: 'off', track: data.track } })
       } else if (action === 'still') {
-        setSample({ frame: data, at: from, trial: true })
+        setSample({ frame: data, at: from, trial: true, reference })
       } else if (sampling) {
-        setSample({ src: URL.createObjectURL(data), at: from, settings: config, trial })
+        setSample({ src: URL.createObjectURL(data), at: from, settings: config, trial, reference })
       } else if (exporting) {
         setRender({ id: data.id, settings })
         await reload()
@@ -197,9 +201,16 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
       </button>
       {open && <>
         <CommandEditor settings={settings} duration={duration} at={at} command={command} edit={editCommand}
-          sample={sample?.trial ? sample : null} apply={applyCommand} undo={previous && undoCommand}
+          sample={sample?.trial && !sample.reference ? sample : null} apply={applyCommand}
+          undo={previous && !previous.reference && undoCommand}
           preview={(proposal, start, still) => processVideo(still ? 'still' : 'trial', null, proposal, start)}
           blocked={blocked || !!busy} queueActive={queueActive} status={busy} error={error} />
+        <ReferenceStyle settings={settings} at={at} blocked={blocked || !!busy} pending={!!command.trim()}
+          queueActive={queueActive} busy={busy} error={error} analyze={file => processVideo('reference', file)}
+          sample={sample?.trial && sample.reference ? sample : null}
+          clear={() => { if (sample?.reference && sample.trial) setSample(null); setError('') }}
+          preview={(proposal, start, still) => processVideo(still ? 'still' : 'trial', null, proposal, start, true)}
+          apply={proposal => applyCommand(proposal, true)} undo={previous?.reference && undoCommand} />
         <div className="crop-grid">
           <div className="crop-view" ref={viewer}>
             <div className="crop-frame">
@@ -278,7 +289,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
             {graphicsError && <p role="alert">{graphicsError}</p>}
           </fieldset>
         </div>
-        {busy && !['trial', 'still'].includes(busy) && <p role="status">{busy === 'music' ? 'Menyiapkan musik…' :
+        {busy && !['trial', 'still', 'reference'].includes(busy) && <p role="status">{busy === 'music' ? 'Menyiapkan musik…' :
           busy === 'render' ? 'Menambahkan ke antrean…' : 'Menyiapkan pratinjau…'}</p>}
         {['waiting', 'running'].includes(job?.state) && <p role="status">Render ada di antrean. Panel boleh ditutup.</p>}
         {job?.error && <p role="alert">{job.error}</p>}

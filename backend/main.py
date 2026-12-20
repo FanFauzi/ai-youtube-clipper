@@ -26,6 +26,7 @@ import highlights
 import job_queue as queue
 import link_import
 import quick_clips
+import reference_style
 import social
 import subtitles
 import transcription_checkpoint as checkpoints
@@ -597,6 +598,19 @@ def queue_render(project_id: str, clip_id: str, revision: str, settings: vertica
     db.commit()
     background_tasks.add_task(queue.wake)
     return {"id": item_id}
+
+
+@app.post("/api/v1/projects/{project_id}/highlights/{clip_id}/vertical/reference")
+def read_reference(project_id: str, clip_id: str, revision: str, file: UploadFile = File(...),
+                   db: Session = Depends(get_db)):
+    with review.exclusive():
+        saved_highlight(db, project_id, clip_id, revision)
+        if db.scalar(select(WorkItem.id).where(WorkItem.state.in_(queue.ACTIVE))):
+            raise HTTPException(409, "Tunggu antrean selesai sebelum menganalisis referensi.")
+        if queue.available_mb() < queue.limits(db).reserve_mb:
+            raise HTTPException(409, "RAM belum cukup. Coba lagi atau gunakan preset tersimpan.")
+        db.close()
+        return reference_style.analyze(file)
 
 
 @app.post("/api/v1/projects/{project_id}/highlights/{clip_id}/vertical/music")

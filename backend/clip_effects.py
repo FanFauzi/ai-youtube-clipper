@@ -29,6 +29,8 @@ class Preset(BaseModel):
 
 class Effects(Preset):
     zoom: Literal["off", "auto", "manual"] = "off"
+    saturation: int = Field(100, ge=50, le=150)
+    beat: float | None = Field(None, ge=1, le=6)
     start: float = Field(0, ge=0, lt=60)
     end: float = Field(2, gt=0, le=60)
     sfx_at: float | None = Field(None, ge=0, lt=60)
@@ -128,6 +130,8 @@ def zoom_filter(fx, width, height, duration, offset, cue):
     # One frame per input frame. zoompan restarts timestamps, so restore the
     # clip clock before compositing subtitles, progress and transitions.
     phase = f"clip((on/30+{offset:.6f}-{start:.6f})/{end - start:.6f},0,1)"
+    if fx.zoom == "auto" and fx.beat is not None:
+        phase = f"(on/30+{offset:.6f})/{fx.beat:.6f}"
     return (f",zoompan=z='1+{fx.amount / 200}*(1-cos(2*PI*{phase}))':"
             f"x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={width}x{height}:fps=30,"
             f"setpts=PTS-STARTPTS+{offset}/TB")

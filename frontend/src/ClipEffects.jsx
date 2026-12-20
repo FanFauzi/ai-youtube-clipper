@@ -10,11 +10,12 @@ function Range({ label, value, onChange, min = 0, max, step = 1, unit = '%' }) {
 export default function ClipEffects({ value = {}, change, layout, duration, at, onUpload, musicName, sample, queueActive }) {
   const camera = ['portrait', 'gaming'].includes(layout)
   const fx = {
-    zoom: 'off', amount: 10, start: 0, end: Math.min(2, duration ?? 2),
+    zoom: 'off', amount: 10, start: 0, end: Math.min(2, duration ?? 2), saturation: 100,
     transition: 'off', fade: .35, music: 'off', music_volume: 16, duck: true,
     sfx: 'off', sfx_volume: 30, ...value,
   }
   const active = [fx.zoom, fx.transition, fx.track || fx.music, fx.sfx].filter(item => item !== 'off').length
+    + Number(!!fx.beat) + Number(fx.saturation !== 100)
   const update = patch => change({ ...value, ...patch })
   const range = (label, key, max, min, step, unit) => <Range label={label} value={fx[key]}
     max={max} min={min} step={step} unit={unit} onChange={n => update({ [key]: n })} />
@@ -22,11 +23,17 @@ export default function ClipEffects({ value = {}, change, layout, duration, at, 
   return <details className="clip-effects">
     <summary>Gerak dan audio · {active ? active + ' aktif' : 'Nonaktif'}</summary>
     <div className="fx-controls">
+      {sample && (fx.beat || fx.saturation !== 100) && <section>
+        <strong>Gaya yang diterapkan</strong>
+        {range('Saturasi aktif', 'saturation', 150, 50)}
+        {fx.beat && range('Tempo aktif', 'beat', 6, 1, .1, ' dtk')}
+        <button type="button" onClick={() => update({ saturation: 100, beat: null })}>Reset saturasi dan tempo</button>
+      </section>}
       <section>
         <label>Zoom dinamis
           <select disabled={!camera} value={fx.zoom} onChange={e => update({ zoom: e.target.value })}>
             <option value="off">Tanpa zoom tambahan</option>
-            <option value="auto">Otomatis · penekanan dialog</option>
+            <option value="auto">{fx.beat ? 'Otomatis · setiap ' + fx.beat + ' dtk' : 'Otomatis · penekanan dialog'}</option>
             {sample && <option value="manual">Atur waktu sendiri</option>}
           </select>
         </label>

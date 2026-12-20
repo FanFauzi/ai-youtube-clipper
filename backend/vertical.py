@@ -308,6 +308,8 @@ def _graph(settings, camera, offset, duration=None, cue=0, sample=False):
         else:
             filters += "[game]" + _crop(game, width, height - top)
         filters += "[bottom];[top][bottom]vstack"
+    if fx.saturation != 100:
+        filters += f",eq=saturation={fx.saturation/100:.2f}"
     if settings.progress_bar and duration:
         filters += (f"[base];color=c=0xd7f36a:s={width}x{width // 90}:r=30:d={duration + 1}[bar];"
                     f"[base][bar]overlay=x='-w+w*clip(t/{duration},0,1)':y=H-h:shortest=1")
@@ -392,10 +394,10 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
         if settings.burn:
             if render_cues is not None:
                 items = render_cues
-            elif on_export and not appearance:
+            elif on_export and not appearance and fx.beat is None:
                 items = export_items
             else:
-                items = subtitles.cues(segments, clip, appearance, settings.style == "pop")
+                items = subtitles.cues(segments, clip, appearance, settings.style == "pop", beat=fx.beat)
             if not items:
                 raise HTTPException(409, "Tidak ada subtitle pada highlight ini.")
         if settings.graphics:

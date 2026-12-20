@@ -109,8 +109,10 @@ def _wrap_display(text, size):
     return rows
 
 
-def _phrases(words, appearance=None, uppercase=False):
+def _phrases(words, appearance=None, uppercase=False, beat=None):
     """Choose breaks across the entire sentence to avoid stranding its last word."""
+    target = 3200 if beat is None else round(beat * 1000)
+    limit = 5500 if beat is None else round(target * 1.3)
     n = len(words)
     cost = [float("inf")] * n + [0]
     following = [0] * n
@@ -121,7 +123,7 @@ def _phrases(words, appearance=None, uppercase=False):
             duration = word.end - words[i].start
             text = (text + " " + word.text).strip()
             if j > i:
-                if word.start - words[j - 1].end >= 500 or duration > 5500:
+                if word.start - words[j - 1].end >= 500 or duration > limit:
                     break
                 if appearance:
                     rows = _wrap_display(text.upper() if uppercase else text, appearance.size)
@@ -129,8 +131,8 @@ def _phrases(words, appearance=None, uppercase=False):
                         break
                 elif max(map(len, _wrap(text).splitlines())) > 32:
                     break
-            # Aim for readable phrases around three seconds, with breaks at punctuation.
-            score = cost[j + 1] + 1 + ((duration - 3200) / 2400) ** 2
+            # Prefer the requested rhythm, while retaining punctuation and real speech gaps.
+            score = cost[j + 1] + 1 + ((duration - target) / (target * .75)) ** 2
             if i == j or duration < 900:
                 score += 2
             if j + 1 < n and not word.text.endswith((".", "!", "?", "…", ",", ";")):
@@ -147,7 +149,7 @@ def _phrases(words, appearance=None, uppercase=False):
         i = j
 
 
-def cues(segments, clip, appearance=None, uppercase=False):
+def cues(segments, clip, appearance=None, uppercase=False, *, beat=None):
     """Overlay simultaneous dialogue on a single timeline without filling real gaps."""
     left, right = _ms(clip["start"]), _ms(clip["end"])
     events = defaultdict(list)
@@ -156,7 +158,7 @@ def cues(segments, clip, appearance=None, uppercase=False):
         text = " ".join(segment["text"].replace("\x00", "").split())
         if not text or start >= end or start >= right or end <= left:
             continue
-        for phrase in _phrases(_words(segment, start, end, text), appearance, uppercase):
+        for phrase in _phrases(_words(segment, start, end, text), appearance, uppercase, beat):
             a, b = max(left, phrase.start), min(right, phrase.end)
             if a < b:
                 events[a].append((index, phrase.text))
