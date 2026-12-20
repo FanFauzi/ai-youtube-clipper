@@ -1,8 +1,8 @@
 # Prioritas pengembangan Clipforge
 
-Diperbarui 20 Desember 2026. Acuan implementasi `a159e65`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
+Diperbarui 20 Desember 2026. Acuan implementasi `d98ab69`. [Progres dan cara menjalankan](PROJECT_PROGRESS.md) · [Panduan kerja](AGENTS.md)
 
-**Prioritas berikutnya adalah evaluasi skor berdasarkan performa postingan.** Siapkan pembanding dengan peringkat editorial. Pertahankan urutan saat ini selama data publikasi belum cukup.
+**Prioritas berikutnya adalah validasi peringkat pada episode baru.** Kumpulkan pengukuran pada umur kiriman yang sebanding. Pertahankan mode opsional hingga tersedia bukti dari akun nyata.
 
 ## Urutan pengembangan
 
@@ -18,7 +18,7 @@ Prioritas dan kompleksitas mengikuti usulan pengguna. Urutan dalam setiap kelomp
 | 6 | AI Editor berbasis perintah teks | Menengah | Tinggi | [Editor per klip](backend/VERTICAL_RENDER.md#perintah-teks) mendukung perintah Indonesia untuk zoom, subtitle, transisi dan musik. Tersedia pratinjau satu bingkai, video dengan audio dan urungkan. Uji variasi kalimat dari pengguna. |
 | 7 | AI Motion Graphic | Menengah | Tinggi | [Grafis bergerak](backend/VERTICAL_RENDER.md#grafis-bergerak) tersedia per klip dengan judul, label manual, sorotan dialog, animasi subtitle dan pratinjau. Periksa lebih lanjut adegan dinamis dan wajah kecil. |
 | 8 | Reference Style Editing | Menengah | Tinggi | [Gaya referensi](backend/VERTICAL_RENDER.md#gaya-referensi) membaca sampel lokal dan menawarkan preset yang bisa disunting, dipratinjau, disimpan dan digunakan kembali. Uji akurasi pada video nyata beragam masih terbuka. |
-| 9 | Optimasi skor berdasarkan performa postingan | Lanjutan | Tinggi | [Siapkan unggahan](README.md#siapkan-unggahan) menyarankan pembuka, deskripsi, hashtag dan tag dari subtitle. Statistik per kiriman tersedia sesuai izin. Kaitkan pilihan pembuka dan kandidat dengan hasil aktual, lalu uji pada episode terpisah. Dampak pada respons penonton belum diukur. |
+| 9 | Optimasi skor berdasarkan performa postingan | Lanjutan | Tinggi | [Performa hook](backend/HOOK_PERFORMANCE.md) membandingkan interaksi dan retensi manual pada akun yang sama. Pembanding per kandidat tersedia secara opsional. Dampak pada respons penonton belum diukur. |
 
 **Alasan urutan.** Template didahulukan karena jalur cepat sudah dapat merender 10 klip. Satu preset yang diuji pada satu klip dapat dipakai di seluruh kelompok. Editor teks bisa memakai kontrol yang sudah tersedia sebelum grafis bergerak dikembangkan. Analisis referensi kemudian dapat menggunakan kontrol dan template yang sama. Pengumpulan data performa bisa disiapkan lebih awal, sedangkan perubahan skor menunggu data yang memadai.
 
@@ -66,7 +66,7 @@ Prioritas dan kompleksitas mengikuti usulan pengguna. Urutan dalam setiap kelomp
 
 ### 9. Pemeringkatan berdasarkan hasil publikasi
 
-- Siapkan keterkaitan ID kandidat, versi pengaturan render, tujuan dan waktu pengukuran saat memvalidasi pengiriman. Gunakan data yang tersedia melalui `backend/social_insights.py`. Nilai yang tidak tersedia tetap ditandai kosong.
+- Profil pembuka tersimpan bersama tujuan, rentang ekspor dan penanda pengaturan render. Sinkronisasi mengelompokkan pengukuran berdasarkan umur kiriman. Tambahkan retensi manual sesuai waktu pengukuran bila dasbor platform menyediakannya.
 - Bandingkan postingan pada platform dan umur publikasi yang sebanding. Pisahkan penilaian pribadi pengguna pada tahap 1 dari tanggapan penonton. Jangan menyimpulkan retensi hanya dari jumlah tayangan.
 - Bandingkan urutan usulan dengan skor editorial saat ini tanpa mengubah pilihan pengguna. Uji pada episode terpisah dan pertahankan skor awal saat data belum cukup atau izin statistik tidak tersedia.
 

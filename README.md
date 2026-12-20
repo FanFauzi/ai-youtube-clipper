@@ -121,6 +121,14 @@ Ketika backend dimulai ulang, hanya jadwal mendatang dengan semua identitas akun
 
 Setiap tujuan menerima video melalui API terpisah. Gambar JPG dan SRT terpisah tetap tersedia di **Siapkan unggahan**. Draf dari proyek merujuk ke hasil render. Pertahankan video sumber dan hasil render hingga pengiriman selesai.
 
+### Performa hook
+
+1. Di **Media sosial → Statistik**, klik **Perbarui statistik** untuk kiriman publik dari hasil render Clipforge. Buka **Isi retensi** bila dasbor platform menyediakan rata-rata persentase video yang ditonton. Nilai retensi diisi manual. Biarkan kosong bila tidak tersedia.
+2. Di **Cari momen cepat** atau **Cari highlight**, buka **Performa hook**, pilih platform, lalu klik **Bandingkan & urutkan**. Lihat perubahan skor dan kontribusi suka, komentar, bagikan serta retensi. Klik **Urutan awal** untuk mengembalikan daftar.
+3. Periksa klip yang dicentang sebelum render. Pembanding tidak mengubah pilihan, rentang klip atau antrean. Urutan awal dipertahankan bila riwayat yang sebanding belum cukup.
+
+[Cara menghitung skor dan syarat pembanding](backend/HOOK_PERFORMANCE.md)
+
 ## Perbaikan otomatis
 Opsi **Perbaiki klip secara otomatis** aktif secara bawaan untuk klip otomatis. Setelah evaluasi pertama, aplikasi dapat menyesuaikan batas cerita, posisi wajah, waktu subtitle dan level audio. Jika ada perbaikan yang bisa dicoba, aplikasi membuat maksimal satu render tambahan dari video sumber.
 

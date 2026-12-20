@@ -9,9 +9,9 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pemeriksaan | Keadaan saat serah terima |
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
-| Versi kode acuan | [`a159e65`](https://github.com/FanFauzi/ai-youtube-clipper/commit/a159e65) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
-| Perubahan terakhir pada aplikasi | [Gaya referensi](backend/VERTICAL_RENDER.md#gaya-referensi) di editor 9:16 membaca hingga delapan detik contoh lokal. Tinjau dan simpan preset visual di peramban untuk digunakan kembali pada klip lain. |
-| Pekerjaan berikut yang disarankan | Evaluasi perkiraan gaya dengan beragam video nyata berizin. Siapkan pembanding skor editorial dengan hasil publikasi yang tersedia. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
+| Versi kode acuan | [`d98ab69`](https://github.com/FanFauzi/ai-youtube-clipper/commit/d98ab69) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
+| Perubahan terakhir pada aplikasi | [Performa hook](backend/HOOK_PERFORMANCE.md) tersedia di pencarian cepat dan highlight. Gunakan statistik per akun dan retensi manual untuk membandingkan urutan kandidat. |
+| Pekerjaan berikut yang disarankan | Uji usulan peringkat pada episode baru dengan riwayat terukur. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
 Nama cabang dan angka di atas adalah catatan pada tanggal tersebut. Periksa Git untuk perubahan sesudahnya. Dokumen ini merangkum kode dan keputusan yang dapat ditelusuri. Riwayat percakapan akun lama, media dan kredensial pribadi tidak diperlukan untuk membaca panduan.
@@ -155,6 +155,7 @@ Commit di bawah adalah penanda perubahan terpilih. Gunakan `git show --stat <has
 | 19 | `57e5d01` | `QuickMoments.jsx` membedakan durasi tetap dari fleksibel. `quick_clips.py` dan `job_queue.py` memeriksa rentang, sedangkan `vertical.py` memeriksa durasi dan jumlah bingkai keluaran tetap. |
 | 19 | `382756c` | `MotionGraphics.jsx` mengatur grafis per klip. `motion_graphics.py` menyusun posisi dan waktu dari transkrip serta sampel wajah. `vertical.py` memakai satu lapisan ASS bersama subtitle untuk pratinjau dan ekspor. |
 | 20 | `a159e65` | `reference_style.py` mengukur sampel pendek. `ReferenceStyle.jsx` dan `stylePresets.js` mengelola usulan, pratinjau dan penyimpanan lokal. Tempo diterapkan pada subtitle tertanam dan zoom otomatis. |
+| 20 | `d98ab69` | `social.py` mengaitkan pengukuran dengan versi ekspor. `hook_performance.py` menghitung selisih per sinyal. `PerformanceRanking.jsx` dan `performanceOrder.js` menampilkan usulan terbatas dan mempertahankan pilihan klip. |
 
 ## Transkripsi dan eksperimen
 
@@ -239,12 +240,16 @@ Uji FFmpeg terpisah memakai sumber sintetis abu-abu dengan kotak putih, 360 × 6
 
 **Verifikasi gaya referensi.** Sebanyak 341 tes backend, 25 tes frontend, ESLint dan build lulus. Chrome pada lebar 1366 dan 390 piksel memeriksa tampilan editor. Uji memuat ulang preset setelah melepas berkas hanya mencatat satu permintaan analisis. Pengaturan pratinjau empat detik dan permintaan antrean yang dicegat identik. Uji juga mencakup satu bingkai dan urungkan. Saat build berlangsung, cadangan RAM sempat memblokir analisis. Uji ulang berhasil setelah build selesai. Ekspor sintetis terpisah memakai tempo dua detik, saturasi 107%, zoom 10%, pudar hitam, grafis dan karaoke. Video 1.800 bingkai dan audio masing-masing tepat 60 detik. SRT berisi 20 takarir.
 
+**Uji performa hook pada 20 Desember 2026.** Lulus 347 tes backend, 27 tes frontend, ESLint dan build. Chrome memakai respons simulasi pada lebar 1366 dan 390 piksel. Pemeriksaan mencakup perubahan urutan, pilihan yang tetap, pemulihan urutan awal, dan input retensi untuk kelompok umur sebelumnya. Uji backend menggunakan sumber terpisah, akun lain, tayangan rendah, metrik kosong, nol, revisi usang dan versi ekspor perbaikan. Pada backend lokal, tiga platform belum punya pembanding yang memenuhi syarat. Tidak dilakukan pengiriman atau perubahan statistik akun nyata.
+
+**Biaya pembanding.** Satu pemanasan lalu lima pengukuran SQLite dalam memori, 600 kiriman sintetis dari 200 sumber, 30 kandidat berdurasi 30 detik dengan dua jenis pembuka dan empat sinyal. Median 0,196 detik waktu berlalu dan 0,172 detik CPU proses Python. Dalam simulasi yang sengaja menguntungkan pembuka tips, skor pertanyaan 77 menjadi 69,2 dan tips 76 menjadi 83,8. Hasil ini memeriksa arah penyesuaian. Pengaruh nyata terhadap engagement atau retensi belum diketahui.
+
 Dari akar repositori pada Git Bash, jalankan pemeriksaan berikut. Setiap baris memakai subshell independen.
 
 ```bash
 (cd backend && source .venv312/Scripts/activate && python -m pip check)
 (cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python -m unittest discover -s tests)
-(cd frontend && node --test tests/batchPlan.test.mjs tests/editorCommands.test.mjs tests/focusPoints.test.mjs tests/momentRatings.test.mjs tests/motionGraphics.test.mjs tests/stylePresets.test.mjs tests/subtitleTemplates.test.mjs tests/uploadCopy.test.mjs && npm run lint && npm run build)
+(cd frontend && node --test tests/batchPlan.test.mjs tests/editorCommands.test.mjs tests/focusPoints.test.mjs tests/momentRatings.test.mjs tests/motionGraphics.test.mjs tests/performanceOrder.test.mjs tests/stylePresets.test.mjs tests/subtitleTemplates.test.mjs tests/uploadCopy.test.mjs && npm run lint && npm run build)
 git diff --check
 ```
 
