@@ -83,7 +83,7 @@ Di **Cari momen cepat → Pengaturan render** atau **Klip otomatis**, pilih gaya
 | Edukasi | Masuk bertahap, judul 3 dtk | rumus, solusi |
 
 - Perencana lokal membaca transkrip pada batas akhir klip. Judul mengutip hingga delapan kata dari awal giliran pertama dalam tiga detik pertama, maksimal 54 karakter sebelum elipsis. Bila kutipan terlalu pendek atau terlambat, judul dilewati.
-- Sorotan mengikuti waktu kata atau estimasi dari panjang kata dalam segmen. Urutan prioritas mempertimbangkan istilah preset, singkatan, persentase, frekuensi dan panjang kata. Setiap istilah tampil paling banyak sekali. Minimal, Seimbang dan Dinamis membatasi jumlah ke 3, 5 dan 8 sorotan dengan jarak awal minimal 14, 8 dan 4,5 detik. Sorotan menghindari judul dan label.
+- Sorotan mengikuti waktu kata atau estimasi dari panjang kata dalam segmen. Urutan prioritas mempertimbangkan istilah preset, singkatan, persentase, frekuensi dan panjang kata. Setiap istilah tampil paling banyak sekali. Minimal, Seimbang dan Dinamis membatasi jumlah ke 3, 5 dan 8 sorotan dengan jarak awal minimal 14, 8 dan 4,5 detik. Sorotan menghindari judul dan label. Perencana menyaring kata percakapan umum dan memberi nilai tambahan untuk kata berhuruf awal kapital di tengah segmen. Durasi judul dan sorotan otomatis dapat bertambah sesuai panjang teks. Elemen dilewati bila waktu tersisa terlalu pendek.
 - Nama kanal opsional tampil sekali. Label pembicara manual di editor menggantikan nama kanal. Tidak ada penebakan identitas. **Simpan gaya di peramban** menyimpan maksimal 12 gaya termasuk nama kanal. Nama dan waktu pembicara tidak ikut tersimpan.
 - Untuk pratinjau satu highlight, pilih **Grafis bergerak → Grafis otomatis**, terapkan gaya yang sama dan klik **Cek bingkai** atau **Pembuka 4 dtk**. Daftar menampilkan waktu dan teks. Pratinjau tersedia setelah sumber video disimpan.
 - API batch menggunakan `render_plan.motion` untuk gaya kelompok dan `render_plan.motions` untuk pilihan setiap klip. Nilai `null` mengikuti kelompok, `"off"` mematikan grafis, dan objek menggantikan gaya kelompok. Editor tunggal memakai `graphics.automatic`. Permintaan lama tetap didukung.
@@ -99,6 +99,29 @@ Dari akar proyek dengan Git Bash untuk Windows, jalankan saat antrean dan penguj
 Skrip membuat sumber sintetis 640×360 30 fps dengan audio di direktori sementara dan menghapus hasil setelah pengujian. Setiap pasangan memakai klip, takarir, tata letak vertikal, satu thread per tahap dan resolusi yang sama. Urutan mati dan Komedi dibalik pada pengulangan berikutnya. Setiap ekspor memakai kunci cache kamera baru. Skrip memeriksa durasi MP4, jumlah bingkai, resolusi, audio AAC, kesamaan SRT dan kemunculan grafis.
 
 Bawaan menguji tiga pasang klip 12 detik pada 720p. Tambahkan `--seconds 60 --resolution 1080 --repeats 3` untuk pengujian yang lebih berat. Kolom `wall_s` mencatat waktu nyata, `cpu_s_est` memperkirakan total detik CPU Python dan FFmpeg, dan `rss_mib_est` memperkirakan puncak gabungan memori proses dalam MiB. Pengambilan sampel setiap 100 ms bisa melewatkan lonjakan singkat dan sebagian waktu CPU. Durasi tidak mencakup unduhan, Whisper atau antrean. Hasil sintetis tidak mewakili semua rekaman.
+
+### Evaluasi rekaman lokal
+
+Siapkan berkas JSONL di luar repositori. Gunakan satu baris per cuplikan sesuai contoh sintetis ini. Waktu dihitung dalam detik sejak awal video penuh. Transkrip Clipforge perlu memuat `duration` dan `segments`. Jalur relatif mengikuti direktori JSONL.
+
+```json
+{"video":"contoh.mp4","transcript":"transcript.json","layout":"gaming","start":30,"end":45,"motion":{"preset":"gaming","channel":"Studio"},"relevant":["kompas","peta"]}
+```
+
+Tentukan kata acuan dari dialog tanpa melihat prediksi. Gunakan bentuk kata seperti yang diucapkan. Daftar kosong berarti tidak ada kata yang perlu disorot. Pisahkan rekaman pengembangan dan penilaian. Jangan memasukkan video, teks, daftar penilaian atau hasil lokal ke Git.
+
+Dari akar proyek di Git Bash untuk Windows, sesuaikan lokasi daftar uji.
+
+```bash
+(cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python evaluate_motion.py ../../uji-lokal.jsonl)
+(cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python evaluate_motion.py ../../uji-lokal.jsonl --render)
+```
+
+Perintah pertama menilai rencana grafis. Kolom `video` boleh dihilangkan. Perintah kedua menilai kejadian setelah penempatan grafis dengan merender maksimal 10 rentang berdurasi detik bulat hingga 120 detik, satu per satu pada 1080 × 1920, 30 fps dan satu thread per tahap. Gunakan sumber dengan audio dan takarir yang sesuai. Skrip memakai pengaturan batch dan mesin render langsung tanpa menjalankan layanan, publikasi atau pekerja basis data. Skrip menunggu hingga 90 detik bila RAM tersedia di bawah 768 MiB sebelum setiap klip. MP4 dan SRT sementara dibersihkan setelah pemeriksaan.
+
+- `matched / keywords` mengukur proporsi sorotan yang ada dalam acuan tanpa membedakan kapital. `covered / eligible` menghitung cuplikan dengan setidaknya satu kecocokan di antara cuplikan yang punya kata acuan.
+- `brief / events` menghitung grafis yang terlalu singkat menurut patokan internal 15 karakter per detik ditambah 300 ms untuk gerak masuk dan pudar. Patokan ini membantu menemukan teks berisiko sulit dibaca. Periksa visual secara terpisah, terutama saat ada teks tertanam di sumber.
+- `hidden` menghitung grafis yang dilewati saat area penuh. `total_s` menjumlahkan waktu render, tanpa menunggu RAM. CPU dan RSS adalah estimasi menggunakan metode pengukuran sintetis di atas.
 
 ### Grafis manual
 

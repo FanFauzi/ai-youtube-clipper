@@ -29,6 +29,10 @@ banget jadi terus enggak nggak ngga adalah ketika bagaimana kenapa punya kalian
 semua begini begitu kayak bilang waktu sama jangan bukan lagi tidak sebuah setelah
 sebelum harus ternyata lebih sampai juga memang selalu sangat pasti apakah orang
 berarti sesuatu sebentar udah video yang cuma contoh secara pertama terakhir berikut kedua ketiga
+makanya maksudnya pokoknya katanya jadinya kayaknya endingnya caranya
+gimana ngomong ngajak emang mungkin entar bentar pakai cuman
+teman-teman gituin kurang sudahlah daripada sering tetap sorry kasih ngapain
+begitupun sebenernya sebenarnya apalagi begitulah berikutnya semuanya
 would could about these there their which where going really think right because
 should other something people thank thanks watching""".split())
 
@@ -88,6 +92,11 @@ def _opening(words, left, limit):
     return title
 
 
+def reading_ms(text):
+    """Editorial budget for auto overlays: 15 chars/s plus 300ms for entrance and fade."""
+    return 300 + (len(text) * 1000 + 14) // 15
+
+
 def requests(options, segments, clip, labels=()):
     left, right = round(clip["start"] * 1000), round(clip["end"] * 1000)
     duration = right - left
@@ -103,11 +112,14 @@ def requests(options, segments, clip, labels=()):
         title = _opening(turns[0], left, 3000)
         if not title.endswith("?"):
             title = _opening(turns[0], left, min(3000, end))
-        if title and end - start >= 900:
-            events.append((start, end, "title", title))
+        if title:
+            required = max(900, reading_ms(title))
+            end = min(duration, max(end, start + required))
+            if required <= 3000 and end - start >= required:
+                events.append((start, end, "title", title))
     if options.channel and not labels:
         start = events[-1][1] + 250 if events else 0
-        if duration - start >= 1000:
+        if duration - start >= max(1000, reading_ms(options.channel)):
             events.append((start, min(duration, start + 2600), "label", options.channel))
     if not options.emphasis:
         return sorted(events)
@@ -119,13 +131,18 @@ def requests(options, segments, clip, labels=()):
             key = raw.casefold()
             if not re.fullmatch(r"[^\W_]+(?:-[^\W_]+)*%?", raw) or not 2 <= len(raw) <= 20 or key in _STOP:
                 continue
+            if "-" in key and all(part in _STOP for part in key.split("-")):
+                continue
             bonus = 4 * (key in preferred) + 2 * (raw.isupper() or raw.endswith("%"))
             if not bonus and (len(key) < 5 or key.isnumeric()):
                 continue
             start = word.start - left
-            end = min(duration, start + hold)
-            if end - start >= 500:
-                candidates.append((key, start, end, bonus + min(len(key), 10) / 10))
+            required = max(750, reading_ms(key.upper()))
+            end = min(duration, start + max(hold, required))
+            if end - start >= required:
+                # A capital inside a sentence is stronger evidence than length alone.
+                named = raw.istitle() and word is not turn[0]
+                candidates.append((key, start, end, bonus + named + min(len(key), 8) / 10))
     counts = Counter(row[0] for row in candidates)
     used = set()
     for key, start, end, _ in sorted(candidates, key=lambda row: -row[3] - min(counts[row[0]], 3)):

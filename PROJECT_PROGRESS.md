@@ -17,6 +17,25 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pekerjaan berikut yang disarankan | Nilai pasangan klip di episode latihan, lalu uji [urutan pribadi](backend/QUICK_CLIPS.md#urutan-pribadi-dari-pilihan-klip) dengan laporan v2 dari episode terpisah. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
+### Validasi grafis pada rekaman nyata · 22 Desember 2026
+
+- Pada cabang `feat/automated-motion-ass`, acuan `7cdef27`, dua putaran masing-masing 10 render berurutan menggunakan rentang yang sama. Lima klip podcast dan lima gameplay dari empat sumber lokal berdurasi 15 detik per klip. Uji memanggil mesin render langsung melalui pengaturan batch, satu thread per tahap. Sumber berlebar 854–1920 piksel. Kedua putaran memakai grafis aktif.
+- Semua 20 MP4 lolos pemeriksaan 1080 × 1920, 30 fps, 450 bingkai, durasi 15 detik dan audio AAC. SRT identik untuk setiap pasangan. Pengukuran hanya mencakup render dan pembuatan SRT. Beban mesin dan cache dapat berbeda antarputaran.
+
+| Ukuran | Sebelum | Sesudah |
+| --- | ---: | ---: |
+| Total waktu 10 ekspor | 264,30 dtk | 257,91 dtk |
+| Median waktu per klip | 27,34 dtk | 24,44 dtk |
+| Median estimasi CPU per klip | 35,68 dtk | 35,76 dtk |
+| Estimasi puncak RSS tertinggi | 347,11 MiB | 349,20 MiB |
+| Kecocokan kata yang tampil dengan acuan pengembangan | 7/10 | 10/10 |
+| Grafis di bawah patokan waktu baca | 2/27 | 0/27 |
+| Grafis dilewati untuk menjaga ruang | 4 | 3 |
+
+Perencana mengurangi pemilihan kata percakapan umum dan menyesuaikan waktu baca. Di putaran akhir, 10 sorotan tampil pada sembilan klip. Penilaian menggunakan kata acuan yang disusun asisten dari takarir. Dua kelompok pengembangan berisi 20 rentang. Pada 10 rentang tambahan yang disisihkan dari empat video sama, kecocokan sebelum penempatan visual naik dari 4/11 menjadi 6/10, dengan setidaknya satu kecocokan pada 6 dari 10 cuplikan. Validasi kreator baru dan penilaian penonton tetap terbuka.
+
+Tinjauan sampel bingkai menemukan subtitle ganda pada sumber dengan teks tertanam, serta panel atas Gaming yang bisa menampilkan permainan saat wajah streamer kecil. Periksa keduanya di pratinjau. Waktu baca adalah ukuran internal. Pengujian ini belum membuktikan peningkatan kecepatan atau retensi. Canvas masih ditunda karena waktu render melebihi durasi klip dan belum ada pengukuran biaya Canvas. [Panduan evaluasi lokal](backend/VERTICAL_RENDER.md#evaluasi-rekaman-lokal).
+
 ### Grafis otomatis FFmpeg dan ASS · 22 Desember 2026
 
 [Pengaturan dan alur penggunaan](backend/VERTICAL_RENDER.md#grafis-otomatis) mencakup preset lokal, pengaturan per kelompok atau per klip, perencana berbasis transkrip, empat gaya dan animasi teks serta label. Fitur mati secara bawaan. Tidak diperlukan migrasi data, panggilan AI tambahan atau layanan baru.
