@@ -415,3 +415,11 @@ Tiga berkas v2 memuat 17 contoh unik dari empat video, termasuk lima contoh sebe
 Model lokal sekitar 60 KB. Pada mesin pengembangan, 85 panggilan `description_model.suggest` tanpa pencocokan acuan (17 teks × 5) menghasilkan median 6,9 ms, termasuk membaca model. Angka ini tidak mencakup pembuatan varian standar, pengambilan takarir atau render. Data pelatihan, bobot dan CSV evaluasi tetap lokal.
 
 Verifikasi pada SQLite terisolasi meluluskan 393 tes backend. Seluruh 47 tes frontend, lint dan build berhasil. Tidak ada pengiriman ke media sosial.
+
+## Pratinjau deskripsi dan bantuan login YouTube
+
+[Rapikan deskripsi](README.md#merapikan-deskripsi) tersedia di editor proyek dan draf sosial melalui `UploadDetails`. `polishDescription.js` hanya menjalankan aturan bahasa saat pengguna meminta pratinjau. Teks asli dipertahankan sampai pengguna memilih Terapkan deskripsi. Pratinjau menjadi tidak berlaku setelah deskripsi diubah. Model lokal dan pemeringkatan klip tetap sama. Pemeriksaan pada 17 keluaran v2 memberi 4 usulan perubahan. Angka dan hashtag seluruh contoh tetap sama. Kelayakan editorial masih perlu dinilai pengguna.
+
+Di Media sosial → Akun → YouTube, panduan login menjelaskan pengaturan alamat pengalihan dan daftar penguji. Google dapat menghentikan proses di jendelanya sendiri tanpa mengirim hasil. Ulangi login YouTube menutup sesi lokal sebelumnya dan membuka sesi baru. Clipforge tidak mengetahui daftar penguji di Google Cloud.
+
+Verifikasi meliputi 393 tes backend pada SQLite terisolasi, 52 tes frontend, lint dan build. Simulasi di Chrome pada lebar 1366 dan 390 piksel menguji pratinjau draf sosial, terapkan, urungkan, perubahan manual, batas panjang, penolakan, pengulangan login, pengabaian balasan sesi lama dan callback berhasil. Layanan Google dan pengiriman ke media sosial tidak dipanggil.

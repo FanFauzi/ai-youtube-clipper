@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { copyHints, descriptionFor, termChoice, uploadFields } from './uploadCopy'
+import { polishDescription } from './polishDescription'
 import './PrepareUpload.css'
 
 const angles = { reference: 'Contoh Anda', learned: 'Model lokal', question: 'Pertanyaan', setup: 'Simpan kejutan', quote: 'Kutipan', tip: 'Tips' }
@@ -56,17 +57,27 @@ function KeywordInput({ name, label, placeholder, choices, draft, change, copy }
 export default function UploadDetails({ draft, data, edit, saved, fromProject = false }) {
   const [previous, setPrevious] = useState(null)
   const [feedback, setFeedback] = useState('')
+  const [preview, setPreview] = useState(null)
+  const showPreview = preview && preview.source === draft.description && preview.saved === saved
+  const tooLong = showPreview && descriptionFor({ ...draft, description: preview.text }).length > 5000
   const project = fromProject && data.draft && uploadFields(data.draft)
   const differs = project && Object.keys(project).some(key => draft[key] !== project[key])
   const undo = previous && previous.saved === saved
 
+  function previewEdit() {
+    const text = polishDescription(draft.description)
+    setPreview({ source: draft.description, text, saved })
+  }
+
   function change(key, value) {
+    if (key === 'description') setPreview(null)
     if (undo && key in previous.fields) setPrevious(null)
     setFeedback('')
     edit({ [key]: value })
   }
 
   function apply(fields) {
+    setPreview(null)
     setPrevious({ saved, fields: Object.fromEntries(Object.keys(fields).map(key => [key, draft[key]])) })
     setFeedback('')
     edit(fields)
@@ -90,6 +101,7 @@ export default function UploadDetails({ draft, data, edit, saved, fromProject = 
     {(differs || undo) && <div className="publish-chips">
       {differs && <button onClick={() => apply(project)}>Pakai 4 isian dari proyek</button>}
       {undo && <button className="publish-link" onClick={() => {
+        setPreview(null)
         edit(previous.fields)
         setPrevious(null)
         setFeedback('')
@@ -114,6 +126,19 @@ export default function UploadDetails({ draft, data, edit, saved, fromProject = 
           onClick={() => copy(descriptionFor(draft), 'Deskripsi dan hashtag')}>Salin + hashtag</button>
       </div>
       <textarea id="upload-description" rows="8" {...field('description')} maxLength={5000} />
+      {showPreview ? <section className="publish-hooks" aria-label="Pratinjau deskripsi" aria-live="polite">
+        {preview.text === preview.source ? <small>Tidak ada perubahan yang disarankan untuk teks ini.</small> : <>
+          <div className="publish-preview"><strong>Usulan perbaikan</strong><p>{preview.text}</p></div>
+          <small>Periksa kembali gaya bahasa dan makna sebelum menerapkan.</small>
+          {tooLong && <small role="alert">Persingkat teks atau hashtag agar muat dalam 5.000 karakter.</small>}
+        </>}
+        <div className="publish-chips">
+          {preview.text !== preview.source && <button type="button" disabled={tooLong}
+            onClick={() => apply({ description: preview.text })}>Terapkan deskripsi</button>}
+          <button type="button" onClick={() => setPreview(null)}>Tutup pratinjau</button>
+        </div>
+      </section> : <button type="button" className="publish-link" disabled={!draft.description.trim()}
+        onClick={previewEdit}>Rapikan deskripsi</button>}
     </div>
     {!!data.topics?.tags?.length && <p>Klik kata kunci untuk menambah atau menghapusnya.
       Semua topik klip tersedia, termasuk bagian akhir.</p>}

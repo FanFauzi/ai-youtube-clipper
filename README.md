@@ -90,6 +90,12 @@ Untuk video yang sudah ada, klik **Buat klip otomatis**. Transkrip aktif dan kor
 
 Paket dibuat di browser. Anda bisa mengunggahnya secara manual atau menggunakan halaman **Media sosial** untuk mengirim video langsung. Batas judul dan deskripsi mengikuti [panduan YouTube](https://support.google.com/youtube/answer/57407?hl=id). Deskripsi dihitung bersama hashtag.
 
+### Merapikan deskripsi
+
+Di **Siapkan unggahan** atau **Media sosial → Edit draf**, klik **Rapikan deskripsi** di bawah kolom deskripsi. Tinjau hasilnya lalu pilih **Terapkan deskripsi** atau **Tutup pratinjau**. **Urungkan** mengembalikan teks sebelum penerapan. Mengetik di kolom deskripsi membatalkan pratinjau lama. Simpan setelah memeriksa hasil.
+
+Aturan bahasa Indonesia berjalan di peramban. Misalnya, “Nah, gimana sih kalau kamu nggak bisa main?” menjadi “Bagaimana kalau kamu enggak bisa main?”. Pertanyaan pembuka yang pendek dapat dipisahkan dari penjelasannya. Periksa kembali makna, nama dan gaya bicara. Alat ini tidak mendengarkan audio atau memperbaiki salah dengar. Judul, hashtag terpisah dan tag tetap sama. Batas 5.000 karakter mencakup hashtag.
+
 ### Deskripsi dari contoh klip
 
 **Siapkan unggahan** dan **Media sosial → Postingan baru → Klip proyek** memakai draf yang sama. Untuk draf baru, Clipforge mendahulukan saran berikut bila tersedia. Draf yang disimpan dan postingan yang sudah dibuat tidak ditimpa.
@@ -146,6 +152,8 @@ Jalankan satu proses backend pada `127.0.0.1:8000`. Buka [Media sosial](http://l
 
 4. Secara bawaan, koneksi bertahan selama sesi backend. Agar akun OAuth bisa dipulihkan, buat kunci pribadi sekali di terminal lokal dengan `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Simpan nilainya sebagai `SOCIAL_TOKEN_KEY` di `backend/.env` sebelum login. Cadangkan kunci secara aman dan terpisah dari database. Kunci berbeda tidak dapat membuka sesi lama.
 5. Perubahan ID dan rahasia aplikasi OAuth di `backend/.env` terbaca saat memulai login. Variabel proses yang ditetapkan secara eksplisit tetap diutamakan. Mulai ulang backend jika mengubah `SOCIAL_TOKEN_KEY` atau konfigurasi lain. Ketersediaan akses untuk pengguna di luar akun penguji bergantung pada persetujuan aplikasi developer masing-masing platform.
+
+Untuk YouTube, buka **Media sosial → Akun → YouTube → Panduan login YouTube dan akses penguji**. Jika Google memblokir akun karena aplikasi eksternal berstatus Testing, pengelola proyek OAuth perlu menambahkan akun yang dipakai untuk login melalui [Audience](https://console.cloud.google.com/auth/audience) → Test users → Add users → Save sesuai [panduan Google](https://developers.google.com/workspace/guides/configure-oauth-consent). Jika jendela Google tidak kembali ke aplikasi, pilih **Ulangi login YouTube** di tab Clipforge. Hasil sesi lama akan diabaikan. Pembatalan login juga bisa memicu penolakan akses.
 
 Untuk Facebook, buka **Media sosial → Akun → Facebook → Tautkan Halaman saja → Hubungkan Akun**. Biarkan tab ini terbuka selama login. Izinkan akses ke Halaman yang Anda kelola di Meta, lalu kembali ke tab Clipforge dan pilih **Tautkan** pada nama Halaman. Kartu Facebook akan menampilkan nama Halaman setelah tautan berhasil. Membuka `/oauth.html` secara langsung hanya menampilkan petunjuk login.
 

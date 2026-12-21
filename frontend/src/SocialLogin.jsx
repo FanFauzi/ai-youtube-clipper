@@ -52,7 +52,11 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
         if (event.data?.state !== data.state || ended) return
         stop()
         setWaiting(false)
-        if (event.data.denied || !event.data.code) return setNote('Login dibatalkan atau akses ditolak.')
+        if (event.data.denied || !event.data.code) {
+          return setNote(platform === 'youtube'
+            ? 'Login YouTube dibatalkan atau akses ditolak. Jika Google memblokir akses, periksa daftar penguji di panduan login.'
+            : 'Login dibatalkan atau akses ditolak.')
+        }
         run(async () => {
           const result = await axios.post(base + '/oauth/' + platform + '/finish',
             { ticket: data.ticket, state: data.state, code: event.data.code }, config)
@@ -109,8 +113,21 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
       {settings?.configured.facebook && 'Konfigurasi aplikasi sudah terbaca. '}
       Klik Hubungkan Akun, masuk ke Facebook, lalu pilih Halaman yang Anda kelola di sini.
     </p>}
-    {!account && <p>Alamat pengalihan untuk didaftarkan di aplikasi developer <code>{location.origin}/oauth.html</code></p>}
+    {(!account || platform === 'youtube') && <p>Alamat pengalihan untuk didaftarkan di aplikasi developer <code>{location.origin}/oauth.html</code></p>}
     {settings?.storage_error && <p role="alert">Periksa SOCIAL_TOKEN_KEY. Data akun tersimpan tidak dapat dibuka.</p>}
+    {platform === 'youtube' && <>
+      {settings?.configured?.youtube === false &&
+        <p className="sm-warn">Lengkapi YOUTUBE_CLIENT_ID dan YOUTUBE_CLIENT_SECRET di backend/.env, lalu jalankan ulang backend.</p>}
+      <details className="sm-youtube-help">
+        <summary>Panduan login YouTube dan akses penguji</summary>
+        <p>Di <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">Google Cloud → Clients ↗</a>,
+          pilih proyek yang memakai Client ID Clipforge. Salin alamat pengalihan di atas ke Authorized redirect URIs.</p>
+        <p>Jika Google menampilkan “Akses diblokir” saat aplikasi berstatus Testing, minta pengelola proyek membuka{' '}
+          <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noreferrer">Audience ↗</a>,
+          memilih Test users → Add users, lalu menyimpan alamat Gmail yang dipakai untuk login.</p>
+        <p>Kembali ke Clipforge dan ulangi login dengan akun yang sudah ditambahkan.</p>
+      </details>
+    </>}
     {platform === 'facebook' && <>
       {account?.can_publish === false && <p className="sm-warn">Halaman tertaut untuk draf. {access === 'pages'
         ? 'Pilih Terbitkan Reels atau Reels dan statistik untuk mengirim video.'
@@ -143,6 +160,10 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
       {linkedPage ? !waiting && <button type="button" disabled={busy} onClick={resetLogin}>Kembali</button> : disconnect}
     </div>
     {waiting && <p role="status">Selesaikan login di jendela platform.</p>}
+    {waiting && platform === 'youtube' && <div className="sm-row">
+      <span>Jendela tertutup atau akses diblokir? Periksa panduan login di atas.</span>
+      <button type="button" disabled={busy || settings?.storage_error} onClick={() => begin(access)}>Ulangi login YouTube</button>
+    </div>}
     {waiting && platform === 'facebook' && access === 'insights' && !account?.can_publish &&
       <div className="sm-row">
         <span>Jika Meta menolak izin statistik, Anda bisa mengulang login khusus untuk publikasi.</span>
