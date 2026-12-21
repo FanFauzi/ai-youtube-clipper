@@ -3,15 +3,16 @@ from __future__ import annotations
 import os
 from datetime import datetime, timezone
 from pathlib import Path
-
-from dotenv import load_dotenv
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from dotenv import load_dotenv
+from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
-from sqlalchemy import DateTime, String, create_engine, select
+from sqlalchemy import DateTime, Integer, String, create_engine, inspect, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+
+from video_service import save_upload
 
 load_dotenv()
 
@@ -41,11 +42,37 @@ class Project(Base):
     title: Mapped[str] = mapped_column(String(120), nullable=False)
     source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     status: Mapped[str] = mapped_column(String(30), default="draft", nullable=False)
+    video_path: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    video_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    video_duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    video_size_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    transcript_path: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    transcription_language: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    transcription_error: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
 
 Base.metadata.create_all(bind=engine)
+
+# Additive SQLite migration so existing local project databases keep their records.
+if engine.dialect.name == "sqlite":
+    existing_columns = {column["name"] for column in inspect(engine).get_columns("projects")}
+    migrations = {
+        "video_path": "VARCHAR(2048)",
+        "video_filename": "VARCHAR(255)",
+        "video_duration_seconds": "INTEGER",
+        "video_size_bytes": "INTEGER",
+        "transcript_path": "VARCHAR(2048)",
+        "transcription_language": "VARCHAR(20)",
+        "transcription_error": "VARCHAR(1000)",
+    }
+    with engine.begin() as connection:
+        for column_name, column_type in migrations.items():
+            if column_name not in existing_columns:
+                connection.exec_driver_sql(
+                    f"ALTER TABLE projects ADD COLUMN {column_name} {column_type}"
+                )
 
 
 class ProjectCreate(BaseModel):
@@ -60,6 +87,11 @@ class ProjectRead(BaseModel):
     title: str
     source_url: str | None
     status: str
+    video_filename: str | None
+    video_duration_seconds: int | None
+    video_size_bytes: int | None
+    transcription_language: str | None
+    transcription_error: str | None
     created_at: datetime
     updated_at: datetime
 
@@ -67,7 +99,7 @@ class ProjectRead(BaseModel):
 app = FastAPI(
     title=APP_NAME,
     description="Local-first workspace for creating short clips from authorized video files.",
-    version="0.2.0",
+    version="0.3.0",
 )
 
 app.add_middleware(
@@ -116,6 +148,73 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
     return project
 
 
+@app.post("/api/v1/projects/{project_id}/video", response_model=ProjectRead)
+async def upload_project_video(
+    project_id: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Proyek tidak ditemukan.")
+
+    saved_path, original_name, duration, size = await save_upload(file, project_id)
+    old_path = Path(project.video_path) if project.video_path else None
+    old_transcript = Path(project.transcript_path) if project.transcript_path else None
+    project.video_path = str(saved_path)
+    project.transcript_path = None
+    project.transcription_language = None
+    project.transcription_error = None
+    project.video_filename = original_name
+    project.video_duration_seconds = round(duration)
+    project.video_size_bytes = size
+    project.status = "video_uploaded"
+    db.commit()
+    db.refresh(project)
+
+    if old_path and old_path != saved_path:
+        old_path.unlink(missing_ok=True)
+    if old_transcript and old_transcript.exists():
+        old_transcript.unlink(missing_ok=True)
+    return project
+
+
+@app.post("/api/v1/projects/{project_id}/transcribe", response_model=ProjectRead, status_code=status.HTTP_202_ACCEPTED)
+def start_transcription(
+    project_id: str,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Proyek tidak ditemukan.")
+    if not project.video_path or not Path(project.video_path).is_file():
+        raise HTTPException(status_code=409, detail="Upload video terlebih dahulu sebelum transkripsi.")
+    if project.status == "transcribing":
+        raise HTTPException(status_code=409, detail="Transkripsi proyek ini sedang berjalan.")
+
+    # Allow reruns so users can regenerate a transcript after changing language/model settings.
+    project.status = "transcribing"
+    project.transcription_error = None
+    db.commit()
+    db.refresh(project)
+
+    from transcription_service import transcribe_project
+    background_tasks.add_task(transcribe_project, project_id)
+    return project
+
+
+@app.get("/api/v1/projects/{project_id}/transcript")
+def get_project_transcript(project_id: str, db: Session = Depends(get_db)):
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Proyek tidak ditemukan.")
+    if not project.transcript_path or not Path(project.transcript_path).is_file():
+        raise HTTPException(status_code=404, detail="Transkrip belum tersedia.")
+    import json
+    return json.loads(Path(project.transcript_path).read_text(encoding="utf-8"))
+
+
 @app.get("/api/v1/projects/{project_id}", response_model=ProjectRead)
 def get_project(project_id: str, db: Session = Depends(get_db)):
     project = db.get(Project, project_id)
@@ -129,6 +228,9 @@ def delete_project(project_id: str, db: Session = Depends(get_db)):
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="Proyek tidak ditemukan.")
+    if project.video_path:
+        import shutil
+        shutil.rmtree(Path(project.video_path).parent, ignore_errors=True)
     db.delete(project)
     db.commit()
     return None
