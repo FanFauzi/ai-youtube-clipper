@@ -7,6 +7,9 @@ import { performanceOrder } from './performanceOrder'
 import SubtitleOptions from './SubtitleOptions'
 import { defaults } from './subtitleTemplates'
 import BatchOptions from './BatchOptions'
+import { checkIntervals, prepareReview } from './reviewSamples'
+import { HookReview, ReviewResults } from './HookReview'
+import ClipPreview from './ClipPreview'
 import ClipTiming from './ClipTiming'
 import { maxBatch, ranks, renderPlan } from './batchPlan'
 import './QuickMoments.css'
@@ -20,35 +23,6 @@ function seconds(value) {
   const parts = value.trim().split(':')
   if (!/^\d{1,4}(:[0-5]\d){0,2}$/.test(value.trim())) throw Error('Isi waktu dalam detik, mm:ss, atau jj:mm:ss.')
   return parts.reduce((n, part) => n * 60 + Number(part), 0)
-}
-
-function ClipPreview({ src, clip, closing }) {
-  const [failed, setFailed] = useState(false)
-  const subtitles = useRef(null)
-  useEffect(() => {
-    if (!clip.track || !subtitles.current) return
-    const url = URL.createObjectURL(new Blob([clip.track], { type: 'text/vtt' }))
-    subtitles.current.src = url
-    return () => URL.revokeObjectURL(url)
-  }, [clip.track])
-  const start = closing ? Math.max(clip.start, clip.end - 5) : clip.start
-  const end = closing ? clip.end : Math.min(clip.end, clip.start + 5)
-  if (failed) return <small role="alert">Salinan lokal gagal diputar. Gunakan tautan waktu di atas.</small>
-  return <video aria-label={closing ? 'Pratinjau penutup' : 'Pratinjau pembuka'} controls playsInline autoPlay preload="metadata"
-    src={src + '#t=' + start + ',' + end}
-    onError={() => setFailed(true)}
-    onLoadedMetadata={({ currentTarget: video }) => {
-      if (video.duration < end) setFailed(true)
-      else video.currentTime = start
-    }}
-    onPlay={({ currentTarget: video }) => {
-      if (video.currentTime < start || video.currentTime >= end) video.currentTime = start
-    }}
-    onTimeUpdate={({ currentTarget: video }) => {
-      if (video.currentTime >= end || video.currentTime < start) video.pause()
-    }}>
-    {clip.track && <track ref={subtitles} kind="subtitles" label="Waktu yang disunting" srcLang="mul" default />}
-  </video>
 }
 
 function Rating({ value, change }) {
@@ -82,6 +56,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
   const [ratings, setRatings] = useState(readRatings)
   const [saved, setSaved] = useState(true)
   const [preferRated, setPreferRated] = useState(false)
+  const reviewed = data?.reviewReport?.results[data.humor ? 'humor' : 'general'].rows
   const report = data?.performance
   const ordered = performanceOrder(data?.clips || [], report?.scores)
   const audioOrder = byAudio(ordered, data?.audio, report?.scores)
@@ -151,24 +126,33 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
       if (file?.name && !file.size) throw Error('Berkas SRT kosong.')
       const srt = file?.size ? await file.text() : null
       const before = performance.now()
-      const result = await axios.post(base + '/moments/preview', {
+      const query = {
         source_url: normalizeLink(link), seconds: target,
         duration_mode: flexible ? 'flexible' : 'fixed', refine_hooks: fields.has('refine_hooks'),
         start, end, topic: fields.get('topic'), hook: fields.get('hook'), srt,
-      }, { signal: controller.signal })
-      const video = new URL(result.data.url).searchParams.get('v')
-      const clips = preferRated ? byRating(result.data.clips, ratings, video) : result.data.clips
+      }
+      const preview = async hook => (await axios.post(base + '/moments/preview', { ...query, hook },
+        { signal: controller.signal })).data
+      const primary = await preview(query.hook)
+      const video = new URL(primary.url).searchParams.get('v')
+      const clips = preferRated ? byRating(primary.clips, ratings, video) : primary.clips
       const fixedSeconds = flexible ? null : target
-      for (const clip of clips) {
-        const a = Math.round(clip.start * 1000), b = Math.round(clip.end * 1000)
-        if (clip.id !== a + '-' + b || (clip.fixed_seconds ?? null) !== fixedSeconds ||
-          (fixedSeconds && b - a !== fixedSeconds * 1000)) {
-          throw Error('Rentang kandidat berbeda dari pilihan durasi. Cari momen lagi.')
+      checkIntervals(clips, fixedSeconds)
+      let review = null
+      if (fields.has('compare_hooks')) {
+        try {
+          const other = await preview(primary.humor ? 'general' : 'humor')
+          const comparison = prepareReview(primary, other, query)
+          if (comparison.samples.length) review = comparison
+          else setError('Kedua fokus belum menemukan kandidat untuk dinilai.')
+        } catch (err) {
+          if (axios.isCancel(err)) throw err
+          setError('Perbandingan tidak tersedia. Hasil pencarian utama tetap bisa digunakan.')
         }
       }
-      setData({ ...result.data, video, clips, refined: fields.has('refine_hooks'), priority: preferRated ? ratings : null,
+      setData({ ...primary, review, video, clips, refined: fields.has('refine_hooks'), priority: preferRated ? ratings : null,
         fixedSeconds, requestedEnd: end, elapsed: ((performance.now() - before) / 1000).toFixed(1) })
-      setReuse(Boolean(result.data.local))
+      setReuse(Boolean(primary.local))
       setRanges(false)
       setIds(clips.filter(clip => !clip.hook?.inferred).slice(0, Number(fields.get('count'))).map(clip => clip.id))
     } catch (err) {
@@ -181,7 +165,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
   return <section className="quick-panel" aria-label="Cari momen cepat">
     <p>Cari dari takarir sebelum mengunduh video. Gunakan impor biasa jika Anda memerlukan transkripsi Whisper atau analisis suara dan gambar.</p>
     <form onSubmit={search} onChange={() => { setData(null); setError('') }}>
-      <fieldset disabled={busy || saving || reviewing || editing}>
+      <fieldset disabled={busy || saving || reviewing || editing || !!data?.review}>
         <label className="quick-topic">Kata kunci
           <input name="topic" placeholder="Contoh: momen lucu, tips, subtitle" maxLength={100} />
         </label>
@@ -214,6 +198,10 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           Utamakan batas dialog dan variasi topik · uji coba</label>
         <label className="quick-check quick-topic"><input type="checkbox" checked={preferRated}
           onChange={e => setPreferRated(e.target.checked)} />Dahulukan klip yang saya nilai cocok</label>
+        <label className="quick-check quick-topic"><input name="compare_hooks" type="checkbox" />
+          Uji Umum dan Humor tanpa melihat skor</label>
+        <p className="quick-topic">Dua pencarian pada takarir yang sama. Nilai hingga lima klip per fokus.
+          Hanya fokus pilihan Anda yang masuk daftar render.</p>
       </fieldset>
       <p className={flexible ? 'quick-warning' : undefined}>{flexible
         ? 'Fleksibel mengikuti dialog. ' + target + ' detik hanya acuan pencarian. Lelucon dapat berakhir jauh lebih cepat.'
@@ -223,12 +211,16 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
       <div className="form-footer">
         <p>Gunakan video yang boleh Anda proses. Batas 2 jam dan 500 MB. Waktu boleh diisi dalam menit:detik.</p>
         {busy ? <button type="button" onClick={() => request.current?.abort()}>Batalkan</button> :
-          <button type="submit" disabled={saving || reviewing || editing}>Cari momen</button>}
+          <button type="submit" disabled={saving || reviewing || editing || !!data?.review}>Cari momen</button>}
       </div>
     </form>
     {busy && <p role="status">Membaca takarir dan menilai kandidat…</p>}
     {error && <p className="error-banner" role="alert">{error}</p>}
-    {data && <div className="quick-results">
+    {data?.review && <HookReview review={data.review} url={data.url}
+      local={data.local && base + '/moments/local/' + data.local.id + '/video?video_id=' + data.video}
+      onFinish={reviewReport => setData({ ...data, review: null, reviewReport })} />}
+    {data && !data.review && <div className="quick-results">
+      {data.reviewReport && <ReviewResults report={data.reviewReport} />}
       <strong role="status">{data.clips.length} kandidat · {data.elapsed} dtk · {data.source}
         {data.cached && (data.ranked_cached ? ' · hasil tersimpan' : ' · takarir tersimpan')}</strong>
       {data.source === 'SRT' && <p className={data.requestedEnd > data.duration ? 'quick-warning' : undefined}>
@@ -279,6 +271,8 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
               {timestamp(clip.start)} – {timestamp(clip.end)} ↗
             </a>
             <small>{clip.intro ? 'Takarir pada 5 detik pertama' : 'Tidak ada takarir pada 5 detik pertama'}</small>
+            {reviewed?.some(row => row.interval_ms === clip.id && row.passed) &&
+              <small><b>Layak menurut uji Anda · 4/4</b></small>}
             <PerformanceEvidence result={report?.scores[clip.id]} />
             {clip.hook && <div className="quick-payoff">
               {clip.hook.setup_at > clip.start && <span>Pengantar · {timestamp(clip.hook.setup_at)} · {clip.hook.opening}</span>}

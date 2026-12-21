@@ -1,6 +1,6 @@
 # Serah terima Clipforge — AI YouTube Video Clipper
 
-**20 Desember 2026** · [Repositori](https://github.com/FanFauzi/ai-youtube-clipper) · [Panduan kerja](AGENTS.md) · [Roadmap](ROADMAP.md) · [Panduan fitur](README.md)
+**21 Desember 2026** · [Repositori](https://github.com/FanFauzi/ai-youtube-clipper) · [Panduan kerja](AGENTS.md) · [Roadmap](ROADMAP.md) · [Panduan fitur](README.md)
 
 ## Mulai di sini
 
@@ -9,8 +9,8 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pemeriksaan | Keadaan saat serah terima |
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
-| Versi kode acuan | [`52009b7`](https://github.com/FanFauzi/ai-youtube-clipper/commit/52009b7) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
-| Perubahan terakhir pada aplikasi | [Waktu kalimat pada klip satu menit](backend/QUICK_CLIPS.md#mempertahankan-satu-menit) dan [pencocokan lima font Windows](backend/VERTICAL_RENDER.md#gaya-referensi). Periksa penutup klip dan nama font sebelum render. |
+| Acuan sebelum uji pembuka | [`cb28b31`](https://github.com/FanFauzi/ai-youtube-clipper/commit/cb28b31) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
+| Perubahan terakhir pada aplikasi | [Uji pembuka tanpa skor](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor) dan editor teks bersama untuk unggahan proyek dan sosial. [Waktu kalimat pada klip satu menit](backend/QUICK_CLIPS.md#mempertahankan-satu-menit) dan [pencocokan lima font Windows](backend/VERTICAL_RENDER.md#gaya-referensi). Periksa penutup klip dan nama font sebelum render. |
 | Pekerjaan berikut yang disarankan | Uji usulan peringkat pada episode baru dengan riwayat terukur. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
@@ -210,6 +210,14 @@ Buka [Media sosial](http://localhost:5173/#social) melalui `localhost` dan gunak
 4. Uji pemulihan di lingkungan terisolasi tanpa pengiriman eksternal. Hindari menyalakan dua backend dengan akun dan jadwal yang sama. Periksa proyek, transkrip aktif, hasil render dan draf. Tinjau ulang jadwal dan akun sebelum melanjutkan pengiriman. Jangan menimpa cadangan awal dengan basis data hasil uji.
 
 ## Verifikasi
+
+### Uji pembuka pada 21 Desember 2026
+
+Pencarian cepat menyediakan perbandingan Umum dan Humor tanpa menampilkan asal atau skor sampel. `frontend/src/reviewSamples.js` mengacak rentang unik dari lima teratas per fokus. `HookReview.jsx` menampilkan dialog, pemutar lokal, empat kriteria, rekap dan unduhan JSON. Peringkat awal dibekukan sebelum penyesuaian pribadi. Hanya hasil utama yang dapat dipilih untuk render. Lihat [prosedur uji](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor).
+
+Sebanyak 376 tes backend dan 36 tes frontend lulus, termasuk `reviewSamples.test.mjs`. ESLint dan build Vite lulus. Di Chrome dengan API simulasi pada lebar 1366 dan 390 piksel, dua daftar masing-masing berisi dua interval dengan satu interval bersama menghasilkan tiga sampel. Uji memeriksa navigasi kembali, penyembunyian peringkat, rekap, berkas JSON, tiket utama dan ID milidetik saat impor simulasi.
+
+Pengukuran lokal memakai SRT sintetis 30 menit dengan 480 blok dialog, 16 blok per menit termasuk pertanyaan, jawaban, tanda tawa, pergantian topik dan 12 blok teks pembeda. Jalankan `quick_clips.preview` dengan target 60 detik tanpa penyempurnaan, pertama Umum lalu Humor. Variasikan teks setiap pasangan agar hanya takarir yang tersimpan. Setelah satu pemanasan, median lima panggilan kedua pada mode Tepat mencapai 156,25 ms CPU dan 193,10 ms waktu berlalu. Mode Fleksibel mencapai 109,38 ms CPU dan 127,77 ms waktu berlalu. Pengukuran memakai `time.process_time` dan `time.perf_counter` selama pengujian lain berjalan. Angka tidak mencakup HTTP, putar media, unduh atau render. Belum ada penilaian manusia pada episode independen untuk fitur ini. Pertahankan perbandingan opsional.
 
 ### Uji prioritas utama pada 20 Desember 2026
 

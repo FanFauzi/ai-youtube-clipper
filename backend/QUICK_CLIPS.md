@@ -2,6 +2,18 @@
 
 Mode ini memadukan daftar kandidat dan pemilihan banyak klip dari [demo Nalarka](https://www.youtube.com/watch?v=Xu7Y6bV_ZOM&t=169s) dengan [rentang dan SRT](https://www.youtube.com/watch?v=Y7J3vRb-NRU&t=809s), [pencarian momen](https://www.youtube.com/watch?v=Y7J3vRb-NRU&t=993s) dan [pilihan tampilan](https://www.youtube.com/watch?v=Y7J3vRb-NRU&t=1131s) dari Maliki Saputra.
 
+## Uji pembuka tanpa skor
+
+Di **Cari momen cepat**, pilih fokus yang ingin dipakai untuk render dan centang **Uji Umum dan Humor tanpa melihat skor**. Tekan **Cari momen**. Jika memilih Otomatis, aplikasi menentukan fokus utama dari kata kunci. Uji ini membantu memilih klip humor dengan konteks dan punchline.
+
+1. Aplikasi mencari dua kali secara berurutan dengan tautan, SRT, rentang, durasi, kata kunci dan opsi penyempurnaan yang sama. Hanya fokus yang berubah. Pencarian kedua memakai takarir dalam cache. Bila sumber pembanding tidak cocok atau belum tersimpan, aplikasi tetap menampilkan hasil utama dan membatalkan perbandingan.
+2. Setiap fokus menyumbang maksimal lima kandidat sebelum penilaian pribadi, audio atau statistik. Urutan diacak. Rentang milidetik yang identik cukup dinilai sekali dan hasilnya berlaku bagi kedua fokus. Rentang yang hanya beririsan dinilai terpisah.
+3. Baca dialog dan cek video dari tautan waktu atau salinan lokal. Jawab empat pertanyaan tentang pembuka lima detik, konteks, punchline dan penutup. Klip layak jika semua jawaban “Ya”. Gunakan **Kembali** untuk meninjau jawaban atau **Lewati uji** untuk membuka kandidat utama tanpa laporan.
+4. **Lihat perbandingan** menampilkan hasil per kriteria dengan jumlah kandidat aktual sebagai penyebut. Tanda “—” berarti tidak ada kandidat. **Unduh hasil JSON** sebelum mengubah pencarian. Laporan memuat setelan waktu, urutan awal, skor, rentang, penanda usulan kontras dan jawaban. Tautan, transkrip dan kata kunci tidak disertakan. Hasil hanya berada di memori tab sampai Anda mengunduhnya.
+5. Periksa kembali rentang yang layak dalam daftar utama dan centang pilihan render. Hasil uji tidak mengubah pilihan, peringkat atau penilaian pribadi. Jika ingin merender dari fokus pembanding, cari ulang dengan fokus tersebut. Tiket pratinjau berlaku 15 menit. Jika kedaluwarsa, simpan laporan lalu ulangi pencarian.
+
+Gunakan episode yang berbeda dari data pengembangan. Pisahkan laporan durasi Tepat dan Fleksibel. Catat secara terpisah bila beberapa rentang mengulang topik yang sama. Jumlah klip layak mengukur penilaian editorial pribadi. Dampak terhadap penonton memerlukan [data publikasi](HOOK_PERFORMANCE.md).
+
 ## Meninjau batas dan menyelaraskan subtitle
 
 1. Jalankan **Cari momen**. Jika ada sumber lokal lengkap, pilih **Bandingkan audio 5 teratas** untuk memeriksa potongan pendek satu per satu. Aplikasi memeriksa volume di batas klip, detik pertama dan sekitar reaksi yang dikenali pada teks. Kenaikan volume juga bisa berasal dari musik atau suara game. Dengarkan pembuka dan penutup sebelum memutuskan.

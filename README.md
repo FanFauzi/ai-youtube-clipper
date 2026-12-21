@@ -40,6 +40,8 @@ Buka URL Vite, biasanya http://localhost:5173.
 
 ## Unggah file atau impor tautan
 
+Untuk menguji pembuka humor, centang **Uji Umum dan Humor tanpa melihat skor** di **Cari momen cepat**. Nilai cuplikan acak, periksa hasil per kriteria, lalu unduh laporan atau pilih klip yang ditandai layak. Pilihan render tetap mengikuti fokus utama. [Panduan uji pembuka](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor).
+
 **Cari momen cepat** sekarang menyediakan pengaturan waktu per kandidat. Geser batas sambil mengunci durasi dan selaraskan subtitle sebelum render. Jika video lengkap sudah tersimpan, bandingkan audio lima kandidat teratas dan tinjau saran jeda. Untuk unduhan baru, tersedia opsi uji coba mengambil rentang terpilih saja dengan cadangan unduhan penuh. [Panduan peninjauan dan batas proyek parsial](backend/QUICK_CLIPS.md#meninjau-batas-dan-menyelaraskan-subtitle).
 Format MP4, MOV, MKV, WEBM, dan M4V. Batas ukuran 500 MB dan durasi maksimal 2 jam. Backend memeriksa stream dan durasi menggunakan FFprobe. File disimpan lokal di `backend/storage/projects/`.
 
