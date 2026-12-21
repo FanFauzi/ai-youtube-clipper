@@ -83,12 +83,28 @@ Untuk video yang sudah ada, klik **Buat klip otomatis**. Transkrip aktif dan kor
 
 1. Setelah render selesai, klik **Siapkan unggahan** di hasil klip otomatis, editor vertikal, atau **Antrean → Riwayat dan hasil MP4 → Buka hasil**.
 2. Pilih bingkai video lalu atur teks thumbnail di atas, tengah, atau bawah. Kosongkan teks untuk memakai bingkai apa adanya. **Unduh JPG** menyimpan gambar vertikal 1080 × 1920 piksel.
-3. Bandingkan hingga tiga saran dari subtitle. **Pertanyaan**, **Kutipan**, **Tips**, dan **Simpan kejutan** muncul sesuai isi klip. Pilihan terakhir memakai pengantar sebelum kejutan dan membatasi kata kunci otomatis pada bagian itu. Periksa kembali kutipan dan pertanyaan untuk penonton. Tanpa kutipan yang sesuai, draf baru memakai judul proyek.
+3. Bandingkan hingga tiga saran standar dan satu [saran deskripsi lokal](#deskripsi-dari-contoh-klip) jika tersedia. **Pakai deskripsi** hanya mengganti teks deskripsi. **Pakai 4 isian** juga memperbarui judul, hashtag dan tag. Klik **Urungkan** bila perlu. **Pertanyaan**, **Kutipan**, **Tips**, dan **Simpan kejutan** muncul sesuai isi klip. Pilihan terakhir memakai pengantar sebelum kejutan dan membatasi kata kunci otomatis pada bagian itu. Periksa kembali kutipan dan pertanyaan untuk penonton. Tanpa kutipan yang sesuai, draf baru memakai judul proyek.
 4. Klik **Pakai judul** atau **Pakai 4 isian** untuk mengganti judul, deskripsi, hashtag, dan tag. **Urungkan** membatalkan penerapan terakhir sebelum Anda menyunting kolom terkait atau menyimpan. Klik kata kunci untuk menambah atau menghapusnya. Daftar pilihan mencakup akhir klip sehingga beberapa kata bisa membocorkan lelucon. Tambahkan kredit yang diperlukan dan periksa izin penggunaan. **Salin + hashtag** menyertakan hashtag di akhir deskripsi.
 5. Pilih visibilitas dan penonton bila sudah diketahui. **Simpan draf** menyimpan isian dan pilihan thumbnail pada hasil render tersebut. Lakukan sebelum membuat postingan baru dari klip di **Media sosial**. Postingan yang sudah dibuat tetap memakai teks sebelumnya. Draf unggahan ikut hilang ketika hasil render dihapus.
 6. **Unduh paket ZIP** memakai isian saat ini, termasuk perubahan yang belum disimpan. Isinya adalah `klip.mp4`, `thumbnail.jpg`, `unggahan.txt`, `metadata.json` dan `klip.srt` bila tersedia. Jika perbaikan diterima, paket memakai video dan subtitle versi perbaikan.
 
 Paket dibuat di browser. Anda bisa mengunggahnya secara manual atau menggunakan halaman **Media sosial** untuk mengirim video langsung. Batas judul dan deskripsi mengikuti [panduan YouTube](https://support.google.com/youtube/answer/57407?hl=id). Deskripsi dihitung bersama hashtag.
+
+### Deskripsi dari contoh klip
+
+**Siapkan unggahan** dan **Media sosial → Postingan baru → Klip proyek** memakai draf yang sama. Untuk draf baru, Clipforge mendahulukan saran berikut bila tersedia. Draf yang disimpan dan postingan yang sudah dibuat tidak ditimpa.
+
+- **Contoh Anda** menggunakan teks yang disediakan bila video YouTube, rentang hasil render dan subtitle cocok. Periksa kembali nama dan detail karena batas waktu contoh dapat berupa perkiraan.
+- **Model lokal** memilih pertanyaan pembuka dan kalimat terkait dari subtitle Indonesia. Ajakan memakai pola pertanyaan lokal dan hashtag mengikuti topik. Baca ulang ejaan dan konteks, terutama jika subtitle berasal dari pengenalan suara otomatis. Hashtag disimpan terpisah dan muncul sekali di paragraf terakhir saat disalin.
+- Bila tidak ada model atau pasangan kalimat yang sesuai, saran standar tetap tersedia. Jalur gaming, bahasa Inggris dan Simpan kejutan mempertahankan aturan khusus. MP4 mandiri di Media sosial tidak memiliki subtitle proyek.
+
+Untuk melatih ulang dari akar repositori di Git Bash Windows, letakkan `deskripsi-klip.csv`, `deskripsi-klip.jsonl` dan `dataset-klip.jsonl` dalam satu folder. Kedua berkas deskripsi harus memuat contoh yang sama. Gunakan ID video, ID klip dan waktu yang sesuai dengan transkrip. Sertakan contoh lama bila ingin mempertahankannya.
+
+```bash
+(cd backend && source .venv312/Scripts/activate && python train_descriptions.py "$HOME/Downloads")
+```
+
+Perintah mengganti `backend/models/description.json` setelah pelatihan berhasil. Berkas lokal ini memuat bobot, teks deskripsi acuan dan pasangan kata dari transkrip. Jaga privasinya. Setelah versi backend yang baru berjalan, cukup buka ulang editor untuk membaca hasil pelatihan berikutnya.
 
 ## Media sosial
 

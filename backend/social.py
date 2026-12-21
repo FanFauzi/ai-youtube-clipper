@@ -381,7 +381,9 @@ def router(get_db, origin):
     @api.post("/clips/{item_id}", status_code=201)
     def create_clip(item_id: int, db=Depends(get_db)):
         item, project, path = clip(db, item_id)
-        draft = upload_prep.prepare(project.title, path.with_suffix(".srt"), item.options.get("upload_draft"))["draft"]
+        draft = upload_prep.prepare(
+            project.title, path.with_suffix(".srt"), item.options.get("upload_draft"),
+            source=project.source_url, clip_id=job_queue.export_id(item))["draft"]
         content = Content(title=draft.title, caption="\n\n".join(filter(None, [draft.description, draft.hashtags])),
                           tags=draft.tags, visibility={"Publik": "public", "Tidak publik": "unlisted"}.get(
                               draft.visibility, "private"), kids={"Untuk anak-anak": True,

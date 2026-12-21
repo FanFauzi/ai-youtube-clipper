@@ -7,6 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+import description_model
 import upload_copy
 
 
@@ -83,10 +84,14 @@ def suggest_titles(text, project):
     return titles, tags, sentences
 
 
-def prepare(project_title: str, srt: Path, saved: dict | None):
+def prepare(project_title: str, srt: Path, saved: dict | None, *, source=None, clip_id=None):
     text = _excerpt(srt.read_text(encoding="utf-8")) if srt.is_file() else ""
     project = " ".join(project_title.split()).replace("<", "").replace(">", "") or "Klip pilihan"
     variants, topics = upload_copy.variants(text, project, _keywords(text))
+    if variants:
+        suggestion = description_model.suggest(text, variants[0], source, clip_id)
+        if suggestion:
+            variants.insert(0, suggestion)
     titles = list(dict.fromkeys([v["title"] for v in variants] + [_short(project, 100)]))
     if saved is not None:
         draft = UploadDraft.model_validate(saved)

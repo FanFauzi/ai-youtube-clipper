@@ -2,16 +2,19 @@ import { useState } from 'react'
 import { copyHints, descriptionFor, termChoice, uploadFields } from './uploadCopy'
 import './PrepareUpload.css'
 
-const angles = { question: 'Pertanyaan', setup: 'Simpan kejutan', quote: 'Kutipan', tip: 'Tips' }
+const angles = { reference: 'Contoh Anda', learned: 'Model lokal', question: 'Pertanyaan', setup: 'Simpan kejutan', quote: 'Kutipan', tip: 'Tips' }
 
 function HookChoices({ variants, draft, apply }) {
   const [index, setIndex] = useState(0)
-  const fields = uploadFields(variants[index])
+  const variant = variants[index] ?? variants[0]
+  const fields = uploadFields(variant)
   return <section className="publish-hooks" aria-label="Saran dari subtitle">
     <div className="publish-chips">
       {variants.map(({ kind }, i) => <button key={kind} aria-pressed={index === i}
         onClick={() => setIndex(i)}>{angles[kind]}</button>)}
     </div>
+    {variant.kind === 'reference' && <small>Deskripsi dari contoh Anda yang cocok dengan video, waktu, dan subtitle. Periksa kesesuaian potongan.</small>}
+    {variant.kind === 'learned' && <small>Model memilih kalimat dari subtitle klip ini. Periksa ejaan, nama, dan konteks sebelum mengunggah.</small>}
     <div className="publish-preview" aria-live="polite">
       <strong>{fields.title}</strong>
       <p>{fields.description}</p>
@@ -20,6 +23,8 @@ function HookChoices({ variants, draft, apply }) {
     </div>
     <div className="publish-chips">
       <button disabled={fields.title === draft.title} onClick={() => apply({ title: fields.title })}>Pakai judul</button>
+      <button disabled={fields.description === draft.description}
+        onClick={() => apply({ description: fields.description })}>Pakai deskripsi</button>
       <button disabled={Object.keys(fields).every(key => fields[key] === draft[key])}
         onClick={() => apply(fields)}>Pakai 4 isian</button>
     </div>
@@ -108,7 +113,7 @@ export default function UploadDetails({ draft, data, edit, saved, fromProject = 
         <button className="publish-link" disabled={!draft.description.trim()}
           onClick={() => copy(descriptionFor(draft), 'Deskripsi dan hashtag')}>Salin + hashtag</button>
       </div>
-      <textarea id="upload-description" rows="5" {...field('description')} maxLength={5000} />
+      <textarea id="upload-description" rows="8" {...field('description')} maxLength={5000} />
     </div>
     {!!data.topics?.tags?.length && <p>Klik kata kunci untuk menambah atau menghapusnya.
       Semua topik klip tersedia, termasuk bagian akhir.</p>}

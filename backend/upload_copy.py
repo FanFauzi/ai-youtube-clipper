@@ -146,10 +146,14 @@ def _labels(terms):
     return list(dict.fromkeys(hashtags)), tags
 
 
-def _prompt(text, kind):
+def english(text):
     english = len(re.findall(r"\b(?:you|the|why|how|your|what|with|was|for|this|that|are|would)\b", text, re.I))
     indonesian = len(re.findall(r"\b(?:di|apa|yang|ini|kamu|ada|saya|aku|kalau|gua|gue|kok|kenapa)\b", text, re.I))
-    en = english >= 2 and english > indonesian
+    return english >= 2 and english > indonesian
+
+
+def _prompt(text, kind):
+    en = english(text)
     if GAMING.search(text):
         return "What would you do next?" if en else "Kalau kamu yang main, apa langkahmu berikutnya?"
     if kind == "setup":

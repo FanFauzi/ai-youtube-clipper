@@ -231,7 +231,9 @@ def _render_file(db, item_id, version="best"):
 @app.get("/api/v1/queue/{item_id}/upload")
 def prepare_upload(item_id: int, db: Session = Depends(get_db)):
     item, project, path = _render_file(db, item_id)
-    return upload_prep.prepare(project.title, path.with_suffix(".srt"), item.options.get("upload_draft"))
+    return upload_prep.prepare(
+        project.title, path.with_suffix(".srt"), item.options.get("upload_draft"),
+        source=project.source_url, clip_id=queue.export_id(item))
 
 
 @app.put("/api/v1/queue/{item_id}/upload")

@@ -18,6 +18,29 @@ class UploadTests(ProjectTestCase):
         self.path.with_suffix(".srt").write_text("1\n0 --> 1\n" + text, encoding="utf-8")
         return self.client.get(self.url).raise_for_status().json()
 
+    def test_model_description_follows_final_export_and_social_copy(self):
+        import json
+        from unittest.mock import patch
+
+        import description_model as dm
+        import train_descriptions as train
+        from database_models import Project
+        from test_description_model import example, SOURCE, TEXT
+
+        model = train.build_model([example("kopi", 0), example("teh", 1)])
+        self.enterContext(patch.object(dm, "MODEL", self.video.parent / "local.json"))
+        dm.MODEL.write_text(json.dumps(model), encoding="utf-8")
+        with self.session.begin() as db:
+            db.get(Project, "demo").source_url = SOURCE
+            db.get(WorkItem, 1).options = {"clip_id": "0-3000", "export_clip_id": "0-90000"}
+        prepared = self.with_speech(TEXT)
+        self.assertEqual(prepared["variants"][0]["kind"], "reference")
+        post = self.client.post("/api/v1/social/clips/1", headers={"X-Clipforge": "social"})
+        caption = post.raise_for_status().json()["content"]["caption"]
+        self.assertEqual(caption, prepared["draft"]["description"] + "\n\n" + prepared["draft"]["hashtags"])
+        self.assertEqual(caption.count("#Kedai"), 1)
+        self.assertEqual(len(caption.split("\n\n")), 4)
+
     def test_setup_protects_the_twist_even_in_keywords(self):
         data = self.with_speech("Oke guys, hari ini kita main <i>GTA 6</i>. Gue cuma mau pinjam mobil, "
                                 "malah dapat bintang lima! [tertawa] Kok bisa polisi datang secepat itu?")
