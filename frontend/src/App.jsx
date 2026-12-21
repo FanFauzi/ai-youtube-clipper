@@ -158,9 +158,9 @@ function App() {
                       {uploadingId === project.id ? 'Memproses...' : project.video_filename ? 'Ganti video' : 'Upload video'}
                       <input type="file" accept=".mp4,.mov,.mkv,.webm,.m4v,video/*" disabled={!!uploadingId} onChange={(event) => { handleUpload(project.id, event.target.files?.[0]); event.target.value = '' }} />
                     </label>
-                    {project.video_filename && project.status !== 'transcribing' && project.status !== 'transcribed' && (
+                    {project.video_filename && project.status !== 'transcribing' && (
                       <button className="transcribe-button" onClick={() => handleTranscribe(project.id)} disabled={!!transcribingId}>
-                        {transcribingId === project.id ? 'Menyiapkan...' : 'Transkripsikan'}
+                        {transcribingId === project.id ? 'Menyiapkan...' : project.status === 'transcribed' ? 'Ulangi transkripsi' : 'Transkripsikan'}
                       </button>
                     )}
                     {project.status === 'transcribing' && <span className="processing-tag">TRANSKRIPSI BERJALAN</span>}
