@@ -66,3 +66,9 @@
 .episode-validation .quick-actions { margin-top: 6px; }
 .episode-validation .quick-actions label { max-width: 100%; }
 .episode-validation .quick-check input { flex-shrink: 0; }
+
+.review-archive { padding: 12px; border: 1px solid #394832; border-radius: 9px; background: #111611; }
+.review-archive summary { cursor: pointer; font-weight: 600; color: #d7f36a; }
+.review-archive .quick-actions { padding-top: 8px; border-top: 1px solid #394832; }
+.review-archive .quick-check { flex: 1 1 250px; }
+.episode-validation table { width: 100%; }

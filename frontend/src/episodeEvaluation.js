@@ -68,9 +68,16 @@ export function readReview(report) {
 
 function stats(episodes, mode) {
   let covered = 0, passed = 0, available = 0, ordered = 0, informative = 0
+  let topThree = 0, missed = 0, noMatch = 0
   for (const episode of episodes) {
     const rows = episode.lists[mode]
-    if (rows.length) covered++
+    if (rows.length) {
+      covered++
+      const best = rows.findIndex(row => row.passed)
+      if (best < 0) noMatch++
+      else if (best < 3) topThree++
+      else missed++
+    }
     available += rows.length
     const hits = rows.filter(row => row.passed).length
     passed += hits
@@ -84,7 +91,7 @@ function stats(episodes, mode) {
   }
   const counts = Object.fromEntries(criteria.map((key, i) => [key, episodes.reduce((n, e) =>
     n + e.lists[mode].filter(r => r.votes[i] === '1').length, 0)]))
-  return { covered, passed, available, counts, informative, order: informative ? ordered / informative : null }
+  return { covered, passed, available, topThree, missed, noMatch, counts, informative, order: informative ? ordered / informative : null }
 }
 
 // Remove every submitted test source from training, even across settings and
@@ -117,6 +124,7 @@ function compareOrder(episodes, mode, profile) {
   const measure = items => ({
     first: items.filter(e => e.lists[mode][0].passed).length,
     intro: items.filter(e => e.lists[mode][0].votes[0] === '1').length,
+    topThree: items.filter(e => e.lists[mode].slice(0, 3).some(r => r.passed)).length,
     order: stats(items, mode).order,
   })
   return { ...summary, tested: paired.length, original: measure(paired), personal: measure(ranked) }

@@ -37,9 +37,7 @@ export function validSignal(signal) {
     ['general', 'humor'].includes(signal.mode) && validFeatures(signal.features)
 }
 
-// Mean positive-minus-negative feature difference over all within-video pairs.
-// Difference of class means gives the same answer without enumerating pairs.
-export function fitPreferences(history, cohort, mode, excluded = new Set()) {
+function groupedVotes(history, cohort, mode, excluded) {
   const videos = new Map()
   for (const [key, item] of Object.entries(history.signals)) {
     const video = key.split(':')[0]
@@ -48,12 +46,29 @@ export function fitPreferences(history, cohort, mode, excluded = new Set()) {
     if (!videos.has(video)) videos.set(video, [[], []])
     videos.get(video)[Number(vote === 'yes')].push(item.features)
   }
+  return videos
+}
+
+// Mean difference across all within-video pairs, without enumerating them.
+function differences(no, yes) {
+  const average = (rows, i) => rows.reduce((sum, x) => sum + x[i], 0) / rows.length
+  return cues.map((_, i) => average(yes, i) - average(no, i))
+}
+
+export function trainingProgress(history, settings, mode, video) {
+  const votes = groupedVotes(history, cohortKey(settings), mode, new Set())
+  const [no, yes] = votes.get(video) ?? [[], []]
+  const paired = yes.length > 0 && no.length > 0
+  return { positive: yes.length, negative: no.length, usable: paired && differences(no, yes).some(Boolean) }
+}
+
+export function fitPreferences(history, cohort, mode, excluded = new Set()) {
+  const videos = groupedVotes(history, cohort, mode, excluded)
   const weights = cues.map(() => 0)
   let episodes = 0, pairs = 0
   for (const [no, yes] of videos.values()) {
     if (!yes.length || !no.length) continue
-    const average = (rows, i) => rows.reduce((sum, x) => sum + x[i], 0) / rows.length
-    const diff = cues.map((_, i) => average(yes, i) - average(no, i))
+    const diff = differences(no, yes)
     if (!diff.some(Boolean)) continue
     episodes++
     pairs += yes.length * no.length

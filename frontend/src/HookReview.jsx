@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { complete, questions, summarizeReview } from './reviewSamples'
 import { download } from './uploadPackage'
+import { saveReview } from './reviewArchive'
 import ClipPreview from './ClipPreview'
 
 export function HookReview({ review, url, local, onFinish }) {
@@ -57,12 +58,20 @@ export function HookReview({ review, url, local, onFinish }) {
 }
 
 export function ReviewResults({ report }) {
+  const [message, setMessage] = useState('')
   const { general, humor } = report.results
+  function save() {
+    try {
+      setMessage(saveReview(report))
+    } catch (error) {
+      setMessage(error.message)
+    }
+  }
   const metrics = { intro: 'Pembuka', context: 'Konteks', payoff: 'Punchline', ending: 'Penutup', passed: 'Layak' }
   return <section className="hook-review" aria-label="Hasil uji pembuka">
     <strong>Hasil uji pembuka · {report.reviewed} rentang unik</strong>
     <p>{report.episode?.independent
-      ? 'Uji independen. Unduh JSON dan pilih bersama laporan lain di Validasi pembuka lintas episode.'
+      ? 'Uji independen. Simpan di peramban ini untuk membandingkan beberapa episode di menu Uji pembuka.'
       : 'Uji biasa. Laporan ini tidak masuk validasi lintas episode.'}</p>
     <table>
       <thead><tr><th>Kriteria</th><th>Umum</th><th>Humor</th></tr></thead>
@@ -80,9 +89,11 @@ export function ReviewResults({ report }) {
           .map(ms => Number(ms) / 1000).join('–') + ' dtk)').join(', ') || 'Belum ada'}</p>)}
     </details>
     <div className="quick-actions">
+      {report.episode?.independent && <button type="button" onClick={save}>Simpan di Uji pembuka</button>}
       <button type="button" onClick={() => download(new Blob([JSON.stringify(report, null, 2)],
         { type: 'application/json' }), 'uji-pembuka.json')}>Unduh hasil JSON</button>
-      <small>Unduh sebelum mencari lagi. Tanpa tautan, kata kunci, atau transkrip.</small>
+      <small>Tanpa tautan, kata kunci, atau transkrip. Unduh JSON untuk cadangan.</small>
+      {message && <small role="status">{message} <a href="#review">Buka Uji pembuka</a></small>}
     </div>
   </section>
 }

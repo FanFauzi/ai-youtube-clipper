@@ -6,7 +6,7 @@ Diperbarui 21 Desember 2026. [Progres dan cara menjalankan](PROJECT_PROGRESS.md)
 
 **21 Desember.** [Uji pembuka tanpa skor](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor) tersedia di Cari momen cepat. Perbandingan acak Umum dan Humor mencatat hasil per kriteria sebelum penyesuaian peringkat. Panel [validasi lintas episode](backend/QUICK_CLIPS.md#validasi-pembuka-lintas-episode) membandingkan laporan tanpa mengubah peringkat. Berikutnya kumpulkan penilaian pengguna pada episode independen dan tinjau topik berulang. Urutan utama tetap berlaku.
 
-[Urutan pribadi](backend/QUICK_CLIPS.md#urutan-pribadi-dari-pilihan-klip) tersedia sebagai percobaan lokal. Validasi berikutnya memerlukan pasangan Cocok dan Kurang cocok dari episode latihan dan laporan v2 dari episode uji berbeda. Nilai keberhasilan posisi pertama serta urutan pasangan sebelum mempertimbangkan perubahan bawaan.
+[Urutan pribadi](backend/QUICK_CLIPS.md#urutan-pribadi-dari-pilihan-klip) tersedia sebagai percobaan lokal. Validasi berikutnya memerlukan pasangan Cocok dan Kurang cocok dari episode latihan dan laporan v2 dari episode uji berbeda. Simpan hasil melalui **Simpan di Uji pembuka**. Bandingkan kelayakan posisi pertama, keberhasilan tiga teratas dan urutan pasangan sebelum mempertimbangkan perubahan bawaan.
 
 ## Urutan pengembangan
 

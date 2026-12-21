@@ -431,3 +431,11 @@ Verifikasi meliputi 393 tes backend pada SQLite terisolasi, 52 tes frontend, lin
 Laporan pengguna versi awal mencakup satu episode independen dengan durasi tepat 60 detik. Pembuka menarik dan klip layak masing-masing 0/5 untuk Umum dan 1/5 untuk Humor. Kandidat Humor yang layak ada di posisi keempat. Urutan pasangan tepat 1/4. Laporan itu tidak berisi ciri input yang dibutuhkan untuk membandingkan urutan pribadi. Peningkatan pada episode independen belum terbukti.
 
 Verifikasi melalui Git Bash dari akar proyek dengan `(cd frontend && node --test tests/*.test.mjs && npm run lint && npm run build)`. Simulasi Chrome pada 1366 dan 390 piksel memeriksa penilaian, uji acak tanpa skor, unduh, coba dan pulihkan urutan, centang render serta impor laporan lama dan baru. Dengan 100 nilai sintetis dari 10 episode dan daftar 30 klip, 1.000 penghitungan profil dan urutan di Node membutuhkan rata-rata sekitar 0,71 ms waktu berlalu per panggilan. Pengukuran tidak mencakup jaringan, antarmuka atau render.
+
+## Arsip uji independen dan kelayakan tiga teratas
+
+[Alur validasi](backend/QUICK_CLIPS.md#validasi-pembuka-lintas-episode) mendukung penyimpanan lokal atas pilihan pengguna, pengunduhan dan penghapusan per laporan. `reviewArchive.js` membatasi arsip ke 50 hasil v2. Hasil lama tidak ditimpa otomatis. Impor JSON tetap sementara. Indikator Latihan episode ini menghitung sinyal dari episode, fokus, mode durasi dan opsi batas dialog yang sedang digunakan. Arsip dan latihan disimpan terpisah.
+
+Rekap per fokus membedakan episode yang punya klip layak di tiga teratas, baru layak pada posisi 4–5 dan tanpa klip layak pada daftar yang dinilai. Episode tanpa kandidat tidak masuk ketiga kategori. Laporan pengguna yang tersedia menunjukkan satu kasus Humor dengan klip pertama yang layak pada posisi 4 dan satu kasus Umum tanpa klip layak dalam episode yang sama. Belum ada bukti lintas episode untuk mengubah peringkat awal.
+
+Verifikasi dari Git Bash dengan `(cd frontend && node --test tests/*.test.mjs && npm run lint && npm run build)` meluluskan 61 tes, lint dan build. Chrome pada lebar 1366 dan 390 piksel dengan API simulasi menguji indikator latihan, uji acak, penyimpanan, pemuatan ulang, pengecualian, ekspor, impor duplikat, perbandingan, pemulihan urutan serta penghapusan. Kode backend tidak berubah.

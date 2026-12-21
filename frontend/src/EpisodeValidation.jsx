@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { episodeKey, evaluatePreferences, readReview } from './episodeEvaluation'
+import { loadArchive, removeReview } from './reviewArchive'
 import { readHistory } from './momentRatings'
 import { download } from './uploadPackage'
 
@@ -17,6 +18,7 @@ function Comparison({ title, result }) {
         <tbody>
           <tr><th scope="row">Pembuka #1 menarik</th><td>{original.intro}/{tested}</td><td>{personal.intro}/{tested}</td></tr>
           <tr><th scope="row">Klip #1 layak</th><td>{original.first}/{tested}</td><td>{personal.first}/{tested}</td></tr>
+          <tr><th scope="row">Ada klip layak di 3 teratas</th><td>{original.topThree}/{tested}</td><td>{personal.topThree}/{tested}</td></tr>
           <tr><th scope="row">Urutan tepat</th><td>{percent(original.order)}</td><td>{percent(personal.order)}</td></tr>
         </tbody>
       </table>
@@ -43,6 +45,10 @@ function Result({ group }) {
               <td key={i}>{mode.available ? mode.counts[key] + '/' + mode.available : '—'}</td>)}</tr>)}
           <tr><th scope="row">Klip layak</th>{[general, humor].map((mode, i) =>
             <td key={i}>{mode.available ? mode.passed + '/' + mode.available : '—'}</td>)}</tr>
+          <tr><th scope="row">Episode dengan klip layak di 3 teratas</th>{[general, humor].map((mode, i) =>
+            <td key={i}>{mode.covered ? mode.topThree + '/' + mode.covered : '—'}</td>)}</tr>
+          <tr><th scope="row">Baru layak di #4 atau #5</th><td>{general.missed}</td><td>{humor.missed}</td></tr>
+          <tr><th scope="row">Tanpa klip layak</th><td>{general.noMatch}</td><td>{humor.noMatch}</td></tr>
           <tr><th scope="row">Urutan tepat</th>{[general, humor].map((mode, i) =>
             <td key={i}>{percent(mode.order)} ({mode.informative} ep.)</td>)}</tr>
         </tbody>
@@ -62,10 +68,23 @@ function Result({ group }) {
 }
 
 export default function EpisodeValidation() {
+  const [archive, setArchive] = useState(loadArchive)
   const [files, setFiles] = useState([])
   const [groups, setGroups] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  function remove(id) {
+    if (!window.confirm('Hapus laporan ini dari peramban? Penilaian latihan tetap tersimpan.')) return
+    try {
+      removeReview(id)
+      setArchive(loadArchive())
+      setGroups(null)
+      setError('')
+    } catch {
+      setError('Gagal menghapus laporan dari peramban.')
+    }
+  }
 
   async function load(input) {
     const selected = Array.from(input.files)
@@ -93,7 +112,7 @@ export default function EpisodeValidation() {
     setBusy(true)
     setError('')
     try {
-      const selected = []
+      const selected = archive.entries.filter(item => item.review && fields.has(item.id)).map(item => item.review)
       for (const [i, file] of files.entries()) {
         if (file.report?.episode) selected.push(file.report)
         if (file.report?.legacy && fields.has('new-' + i)) {
@@ -112,14 +131,29 @@ export default function EpisodeValidation() {
 
   return <section className="quick-panel episode-validation">
     <h2>Validasi pembuka lintas episode</h2>
-    <p>Pilih laporan JSON dari uji tanpa skor. Gunakan episode yang belum dipakai untuk pengembangan.
+    <p>Pilih hasil tersimpan atau laporan JSON dari uji tanpa skor. Gunakan episode yang belum dipakai untuk pengembangan.
       Hindari unggahan ulang dari rekaman yang sama. Berkas dibaca di peramban ini.</p>
     <p>Untuk menguji urutan pribadi, beri nilai Cocok dan Kurang cocok di pencarian biasa pada episode latihan.
       Gunakan setelan yang sama saat menilai episode lain tanpa melihat skor.</p>
-    <label>Pilih laporan uji pembuka
+    {archive.error && <p className="quick-warning">{archive.error}</p>}
+    <label>Tambahkan laporan JSON dari perangkat
       <input type="file" multiple accept=".json,application/json" disabled={busy} onChange={e => load(e.target)} />
     </label>
-    {files.length > 0 && <form onSubmit={evaluate} onChange={() => { setGroups(null); setError('') }}>
+    {(archive.entries.length > 0 || files.length > 0) && <form onSubmit={evaluate} onChange={() => { setGroups(null); setError('') }}>
+      {archive.entries.length > 0 && <details className="review-archive">
+        <summary>Arsip peramban · {archive.entries.length} laporan</summary>
+        <p>Laporan yang dicentang ikut dihitung. Kode pendek menandai episode yang sama.</p>
+        {archive.entries.map(({ id, review, data, date }) => <div className="quick-actions" key={id}>
+          {review ? <label className="quick-check">
+            <input type="checkbox" name={id} defaultChecked disabled={busy} />
+            <span>{new Date(date).toLocaleDateString('id-ID')} · {review.episode.slice(0, 8)}
+              <br />{review.cohort} · {review.unique} klip</span>
+          </label> : <span>Laporan rusak, tidak dihitung.</span>}
+          {review && <button type="button" onClick={() => download(new Blob([JSON.stringify(data, null, 2)],
+            { type: 'application/json' }), 'uji-pembuka-' + review.episode.slice(0, 8) + '.json')}>Unduh JSON</button>}
+          <button type="button" disabled={busy} onClick={() => remove(id)}>Hapus</button>
+        </div>)}
+      </details>}
       {files.map(({ name, report, error }, i) => <div key={i}>
         <b>{name}</b> · {error || (report.episode ? 'Independen' : report.legacy ? 'Laporan lama' : 'Di luar uji independen')}
         {report?.legacy && <div className="quick-actions">
@@ -130,7 +164,9 @@ export default function EpisodeValidation() {
       </div>)}
       <div className="quick-actions">
         <button type="submit" disabled={busy}>Hitung hasil validasi</button>
-        <button type="button" disabled={busy} onClick={() => { setGroups(null); setFiles([]); setError('') }}>Bersihkan</button>
+        {files.length > 0 && <button type="button" disabled={busy} onClick={() => { setGroups(null); setFiles([]); setError('') }}>
+          Lepas berkas impor
+        </button>}
       </div>
     </form>}
     {error && <p role="alert" className="quick-warning">{error}</p>}

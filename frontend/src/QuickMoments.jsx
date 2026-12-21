@@ -7,7 +7,7 @@ import { performanceOrder } from './performanceOrder'
 import SubtitleOptions from './SubtitleOptions'
 import { defaults } from './subtitleTemplates'
 import BatchOptions from './BatchOptions'
-import { cohortKey, fitPreferences, preferenceOrder, trainingSignal } from './hookPreferences'
+import { cohortKey, fitPreferences, preferenceOrder, trainingProgress, trainingSignal } from './hookPreferences'
 import { episodeKey } from './episodeEvaluation'
 import { checkIntervals, prepareReview } from './reviewSamples'
 import { HookReview, ReviewResults } from './HookReview'
@@ -25,6 +25,15 @@ function seconds(value) {
   const parts = value.trim().split(':')
   if (!/^\d{1,4}(:[0-5]\d){0,2}$/.test(value.trim())) throw Error('Isi waktu dalam detik, mm:ss, atau jj:mm:ss.')
   return parts.reduce((n, part) => n * 60 + Number(part), 0)
+}
+
+function TrainingStatus({ history, data }) {
+  const mode = data.humor ? 'humor' : 'general'
+  const { positive, negative, usable } = trainingProgress(history, data.training, mode, data.video)
+  const advice = usable ? 'Bisa dipakai untuk episode lain dengan setelan yang sama.'
+    : positive && negative ? 'Ciri kedua kelompok masih sama. Coba nilai klip dengan pembuka atau penutup berbeda.'
+      : 'Nilai kedua jenis klip sesuai selera Anda agar pilihan bisa dibandingkan.'
+  return <small role="status">Latihan episode ini · {positive} Cocok · {negative} Kurang cocok. {advice}</small>
 }
 
 function Rating({ value, change }) {
@@ -301,9 +310,9 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
             Pilihan render dan waktu tetap.</small>
         </div>}
         <div className="quick-actions">
-          <small>Penilaian tersimpan di peramban ini. {data.training
-            ? 'Cocok dan Kurang cocok juga melatih urutan pribadi untuk pencarian berikutnya pada episode lain.'
-            : 'Penilaian di sini hanya berlaku untuk rentang yang sama.'}</small>
+          {data.training ? <TrainingStatus data={data} history={history} />
+            : <small>Penilaian di sini hanya berlaku untuk rentang yang sama.</small>}
+          <small>Maksimal 100 penilaian tersimpan di peramban ini.</small>
           {Object.keys(ratings).length > 0 && <button type="button" onClick={() => {
             if (!window.confirm('Hapus semua penilaian klip di peramban ini?')) return
             const next = updateRating({}, null, null)

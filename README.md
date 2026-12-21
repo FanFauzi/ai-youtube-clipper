@@ -59,7 +59,7 @@ Untuk mencari percakapan utuh, buka **Proyek baru → Cari momen cepat → Duras
 
 Untuk menguji pembuka humor, centang **Uji Umum dan Humor tanpa melihat skor** di **Cari momen cepat → Opsi pencarian**. Nilai cuplikan acak, periksa hasil per kriteria, lalu unduh laporan atau pilih klip yang ditandai layak. Pilihan render tetap mengikuti fokus utama. [Panduan uji pembuka](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor).
 
-Untuk [validasi lintas episode](backend/QUICK_CLIPS.md#validasi-pembuka-lintas-episode), tandai **Uji independen** sebelum menilai episode baru. Unduh JSON setiap episode. Buka **Uji pembuka → Validasi pembuka lintas episode**, pilih beberapa laporan dan klik **Hitung hasil validasi**. Rekap ini tidak mengubah peringkat.
+Untuk [validasi lintas episode](backend/QUICK_CLIPS.md#validasi-pembuka-lintas-episode), tandai **Uji independen** sebelum menilai episode baru. Setelah menilai, pilih **Simpan di Uji pembuka**. Buka **Uji pembuka → Arsip peramban**, centang laporan yang ingin dibandingkan lalu klik **Hitung hasil validasi**. Anda juga bisa menambahkan berkas JSON. Rekap menunjukkan apakah ada klip layak di tiga teratas, baru muncul di urutan keempat atau kelima, atau belum ditemukan. Urutan bawaan tetap sama.
 
 Untuk mencoba [urutan pribadi](backend/QUICK_CLIPS.md#urutan-pribadi-dari-pilihan-klip), nilai klip **Cocok** dan **Kurang cocok** di satu episode latihan melalui pencarian biasa. Di episode baru gunakan fokus, durasi dan opsi batas dialog yang sama. Biarkan **Dahulukan klip yang saya nilai cocok** nonaktif. Buka **Urutan pribadi → Coba urutan pribadi** untuk membandingkan lima teratas tanpa mengubah centang render. Di rekap validasi, buka **Bandingkan dengan urutan pribadi** menggunakan laporan baru dari episode independen.
 
