@@ -45,6 +45,7 @@ function zoom(body, next, fx, duration) {
 
 function subtitle(body, next) {
   next.burn = !off.test(body)
+  if (next.detect_embedded) next.detect_embedded = false
   if (!next.burn) return 'Subtitle video nonaktif'
   const words = body.split(' ')
   const preset = templates.find(t => words.includes(t.name.toLowerCase()))

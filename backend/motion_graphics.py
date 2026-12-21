@@ -92,6 +92,10 @@ def protected_faces(samples, camera, settings):
     if gaming:
         yield 0, 120000, 0, 410
     for i, (aspect, faces) in enumerate(samples):
+        # The same projection protects the detected text band even when no new cues are burned.
+        if camera.embedded:
+            _, top, _, bottom = camera.embedded
+            faces = (*faces, ((top + bottom) / 2, bottom - top))
         # Include both adjacent observations during a camera pan.
         start, end = max(0, i * 1000 - 500), (i + 1) * 1000 + 500
         for center, height in faces:

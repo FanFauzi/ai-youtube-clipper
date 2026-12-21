@@ -17,6 +17,18 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pekerjaan berikut yang disarankan | Nilai pasangan klip di episode latihan, lalu uji [urutan pribadi](backend/QUICK_CLIPS.md#urutan-pribadi-dari-pilihan-klip) dengan laporan v2 dari episode terpisah. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
+### Deteksi teks sumber, kamera Gaming dan konteks · 22 Desember 2026
+
+[Pengaturan render](backend/VERTICAL_RENDER.md#deteksi-teks-sumber-dan-wajah-streamer) mencakup deteksi teks, penanaman paksa dan ekspor tanpa teks tambahan. Antarmuka memilih deteksi secara bawaan. Kamera Vertikal otomatis tanpa efek zoom dapat beralih ke Layar utuh agar kalimat tidak terpotong. Periksa ukuran teks dengan pratinjau. Perintah subtitle eksplisit dan penerapan gaya teks referensi mengutamakan pilihan pengguna.
+
+Perbandingan lokal terhadap `8de9448` memakai empat rekaman, dua podcast dan dua gameplay. Sampel visual diambil pada 1 Hz, 20 rentang masing-masing 15 detik.
+
+- Detektor menandai empat rentang podcast dengan teks dinamis dan melewati label statis. Pemilihan sisi panel atas dinilai di satu waktu per rentang Gaming (6,5 detik). Fokus berada di sudut wajah yang diharapkan pada 2 dari 10 titik sebelumnya dan 10 dari 10 sesudah perubahan. Ini tidak mengukur ketepatan setiap bingkai atau identitas pembicara.
+- Median analisis 15 sampel yang sudah didekode naik dari sekitar 1,89 menjadi 2,36 detik per rentang pada pengukuran tunggal. Analisis memakai kembali bingkai kecil. Pengaturan manual dan layar utuh dapat memerlukan analisis tambahan jika deteksi dipilih.
+- Empat ekspor nyata masing-masing 9 detik pada 1080 × 1920 memuat 270 bingkai, audio AAC dan SRT terpisah. Pemeriksaan visual mencakup podcast dengan dan tanpa teks sumber serta dua posisi kamera Gaming. Waktu ekspor sekitar 19–32 detik, estimasi puncak RSS tertinggi 375 MiB pada satu thread per tahap.
+- Pada 30 rentang yang pernah digunakan, kecocokan sorotan sebelum penempatan visual bergerak dari 27/32 ke 29/32. Pada 10 rentang tambahan dari sumber yang sama tetap 8/10. Acuan berupa daftar kata editorial dari takarir, belum dinilai pengguna. Periksa kreator dan episode baru sebelum mengklaim peningkatan umum.
+- Belum ada integrasi Canvas. Uji lanjutan perlu mencakup subtitle yang muncul sesekali, teks tipis, antarmuka game berubah dan perpindahan webcam selama satu klip.
+
 ### Validasi grafis pada rekaman nyata · 22 Desember 2026
 
 - Pada cabang `feat/automated-motion-ass`, acuan `7cdef27`, dua putaran masing-masing 10 render berurutan menggunakan rentang yang sama. Lima klip podcast dan lima gameplay dari empat sumber lokal berdurasi 15 detik per klip. Uji memanggil mesin render langsung melalui pengaturan batch, satu thread per tahap. Sumber berlebar 854–1920 piksel. Kedua putaran memakai grafis aktif.

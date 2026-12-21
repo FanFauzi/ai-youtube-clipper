@@ -59,7 +59,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
   const flexible = quality || duration.startsWith('flexible-')
   const target = quality ? 60 : Number(duration.split('-').at(-1))
   const [ids, setIds] = useState([])
-  const [batch, setBatch] = useState({ economy: true, overrides: {} })
+  const [batch, setBatch] = useState({ economy: true, overrides: {}, captionMode: 'auto' })
   const [reuse, setReuse] = useState(false)
   const [ranges, setRanges] = useState(false)
   const [playing, setPlaying] = useState(null)
@@ -418,7 +418,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           <button type="button" disabled={!ids.length || saving || editing || reviewing}
             onClick={() => onImport({ ticket: data.ticket, ids, fixed_seconds: data.fixedSeconds, ...settings, reuse_project: reuse ? data.local.id : null,
               ...(!reuse && ranges && { ranges_only: true }),
-              render_plan: renderPlan(ids, batch.overrides, batch.economy, batch.resolution, batch.effects, batch.motion, batch.motions) })}>
+              render_plan: renderPlan(ids, batch.overrides, batch.economy, batch.resolution, batch.effects, batch.motion, batch.motions, batch.captionMode) })}>
             {saving ? 'Menyimpan…' : 'Impor & render ' + ids.length + ' klip' +
               (data.editorial ? ' · 60–120 dtk' : data.fixedSeconds ? ' × ' + data.fixedSeconds + ' dtk' : ' · fleksibel')}
           </button>

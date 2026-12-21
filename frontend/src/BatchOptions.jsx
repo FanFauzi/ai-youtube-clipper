@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import SubtitleOptions from './SubtitleOptions'
 import OutputResolution from './OutputResolution'
+import CaptionPolicy from './CaptionPolicy'
 import MotionOptions from './MotionOptions'
 import { styles } from './motionPresets'
 import ClipEffects from './ClipEffects'
@@ -8,7 +9,7 @@ import { effects } from './subtitleTemplates'
 import './BatchOptions.css'
 
 export default function BatchOptions({ items, captions, overrides = {}, economy, resolution, layout,
-  effects: preset, motion, motions = {}, change, automatic }) {
+  effects: preset, motion, motions = {}, captionMode = 'add', change, automatic }) {
   const [editing, setEditing] = useState(null)
   const count = items.filter(item => overrides[item.id] || motions[item.id]).length
   const selected = items.find(item => item.id === editing)
@@ -34,6 +35,7 @@ export default function BatchOptions({ items, captions, overrides = {}, economy,
 
   return <div className="batch-options">
     <OutputResolution resolution={resolution} change={change} />
+    <CaptionPolicy value={captionMode} change={captionMode => change({ captionMode })} />
     <ClipEffects value={preset} layout={layout} change={effects => change({ effects })} />
     <details className="batch-motion">
       <summary>Grafis otomatis · {motion ? styles[motion.preset][0] : 'Mati'}</summary>

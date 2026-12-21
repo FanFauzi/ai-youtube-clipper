@@ -183,7 +183,8 @@ def attempt(path, video, data, clip, options, settings, camera, before):
     if settings.auto and checks["face"]["flag"] and checks["face"]["score"] is not None:
         try:
             anchor = camera if proposed is clip else vertical.camera_for(video, options["revision"], proposed, settings)
-            override = track_face(video, proposed, settings, anchor)
+            if not anchor.streamer and anchor.caption_action != "fit":
+                override = track_face(video, proposed, settings, anchor)
         except Exception:
             LOG.warning("Face adjustment unavailable", exc_info=True)
         if override:
@@ -196,7 +197,7 @@ def attempt(path, video, data, clip, options, settings, camera, before):
         new_camera, _ = vertical.produce(video, options["revision"], proposed, data["segments"], settings,
                                          destination=temp, render_cues=revised, camera_override=override,
                                          gain_db=gain)
-        after = clip_quality.evaluate(temp, proposed, data["segments"], revised, settings, new_camera.kind)
+        after = clip_quality.evaluate(temp, proposed, data["segments"], revised, new_camera.effective(settings), new_camera.kind)
         comparison = dict(changes=changes, before=before, after=after, bounds_changed=proposed is not clip,
                           original_start=clip["start"], original_end=clip["end"],
                           start=proposed["start"], end=proposed["end"])
@@ -205,6 +206,7 @@ def attempt(path, video, data, clip, options, settings, camera, before):
         text = subtitles.render(revised, "srt", offset_ms=round(proposed["start"]*1000))
         trial.with_suffix(".srt").write_text(text, encoding="utf-8")
         temp.replace(trial)
-        return dict(comparison, state="accepted", camera=new_camera.kind)
+        return dict(comparison, state="accepted", camera=new_camera.kind,
+                    caption_action=new_camera.caption_action, streamer=bool(new_camera.streamer))
     finally:
         temp.unlink(missing_ok=True)

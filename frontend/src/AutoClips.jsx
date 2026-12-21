@@ -5,6 +5,7 @@ import PrepareUpload from './PrepareUpload'
 import Refinement from './Refinement'
 import SubtitleOptions from './SubtitleOptions'
 import { defaults } from './subtitleTemplates'
+import { CaptionNotice } from './CaptionPolicy'
 import BatchOptions from './BatchOptions'
 import RetryRender from './RetryRender'
 import { maxBatch, ranks } from './batchPlan'
@@ -56,7 +57,7 @@ export function AutoSettings({ config, onChange, manual = false }) {
     </details>
     <BatchOptions automatic items={ranks(config.count).map(id => ({ id }))}
       captions={captions} overrides={config.overrides} economy={config.economy}
-      motion={config.motion} motions={config.motions}
+      captionMode={config.captionMode} motion={config.motion} motions={config.motions}
       resolution={config.resolution} layout={config.layout} effects={config.effects} change={update} />
   </section>
 }
@@ -91,7 +92,8 @@ function ClipCard({ job, url, reload, focused }) {
     <Refinement job={job} url={url} />
     {job.potential && <MomentEvidence potential={job.potential} story={job.story} onSeek={timed && job.download ? seek : null} />}
     {job.download ? <>
-      <p>Fokus · {cameraNames[job.camera] || 'Otomatis'}</p>
+      <p>Fokus · {job.streamer ? 'Wajah di sudut layar' : cameraNames[job.camera] || 'Otomatis'}</p>
+      <CaptionNotice action={job.caption_action} />
       {job.camera === 'corner' && <p>Wajah belum terdeteksi. Periksa posisi kamera.</p>}
       {show && <video className="chosen-video" ref={player} playsInline controls autoPlay src={`${src}/video`}
         onLoadedMetadata={e => { e.currentTarget.currentTime = target.current }}

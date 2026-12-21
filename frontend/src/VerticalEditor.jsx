@@ -10,6 +10,7 @@ import { graphicsProblem } from './motionGraphics'
 import CommandEditor from './CommandEditor'
 import ReferenceStyle from './ReferenceStyle'
 import { focusAt, maxPoints, setFocus } from './focusPoints'
+import CaptionPolicy, { CaptionNotice } from './CaptionPolicy'
 import { defaults } from './subtitleTemplates'
 
 const modes = {
@@ -24,7 +25,7 @@ const modes = {
 
 const initial = {
   layout: 'portrait', auto: true, x: 0.5, y: 0.5, zoom: 1,
-  full_game: true, game_x: 0.5, burn: true, compact: false, resolution: 720, focus_points: [], ...defaults,
+  full_game: true, game_x: 0.5, burn: true, detect_embedded: true, compact: false, resolution: 720, focus_points: [], ...defaults,
 }
 
 function Slider({ name, value, onChange, min = 0, max = 1, step = 0.01, unit = '%' }) {
@@ -220,7 +221,8 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
             </div>
             {playing ? <p>Cuplikan 720p dari detik {at}. Hasil akhir mengikuti Resolusi MP4.</p> :
               preview && <p>{current ? (preview.kind === 'manual' && points.length > 1
-              ? 'Mengikuti titik fokus manual' : modes[preview.kind]) : 'Pengaturan berubah. Perbarui pratinjau.'}</p>}
+              ? 'Mengikuti titik fokus manual' : preview.streamer ? 'Mengikuti wajah di sudut layar' : modes[preview.kind]) : 'Pengaturan berubah. Perbarui pratinjau.'}</p>}
+            {current && <CaptionNotice action={preview.caption_action} />}
           </div>
           <fieldset disabled={blocked}>
             <legend>Tata letak · 9:16</legend>
@@ -276,8 +278,8 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
               {!settings.full_game && <Slider name="Posisi gameplay" value={settings.game_x}
                 onChange={game_x => change({ game_x })} />}
             </>}
-            <label><input type="checkbox" checked={settings.burn}
-              onChange={e => change({ burn: e.target.checked })} />Tanam subtitle di video</label>
+            <CaptionPolicy value={!settings.burn ? 'source' : settings.detect_embedded ? 'auto' : 'add'}
+              change={mode => change({ burn: mode !== 'source', detect_embedded: mode === 'auto' })} />
             <SubtitleOptions settings={settings} change={change} />
             <label><input type="checkbox" checked={settings.compact}
               onChange={e => change({ compact: e.target.checked })} />Utamakan MP4 lebih kecil (render lebih lama)</label>

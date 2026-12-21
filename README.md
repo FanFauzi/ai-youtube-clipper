@@ -75,7 +75,7 @@ Untuk mencoba urutan baru, pilih **Humor · konteks dan punchline** dan centang 
 Di **Proyek baru → File lokal**, pilih atau seret video. Nama file dipakai jika nama proyek kosong. Klik **Unggah video**. Jika unggahan gagal setelah proyek dibuat, buka kembali draf yang sama dan pilih **File lokal**. Gunakan **Draf** untuk menyimpan proyek kosong atau alamat referensi tanpa mengunduh.
 
 ## Klip otomatis dari unggahan
-Di **File lokal** atau impor biasa, buka **Klip otomatis** dan, pilih hingga 10 klip dan tata letak **Vertikal** atau **Gaming**. Aktifkan **Proses otomatis setelah unggah atau impor** lalu unggah file atau pilih **Impor dan buat klip**. Aplikasi akan mengantrekan transkripsi, memilih highlight yang berbeda, menghitung skor potensi viral, mengatur kamera dan merender MP4 9:16 dengan subtitle tertanam. Buka kartu hasil untuk meninjau video dan mengunduh MP4 serta SRT.
+Di **File lokal** atau impor biasa, buka **Klip otomatis** dan, pilih hingga 10 klip dan tata letak **Vertikal** atau **Gaming**. Aktifkan **Proses otomatis setelah unggah atau impor** lalu unggah file atau pilih **Impor dan buat klip**. Aplikasi akan mengantrekan transkripsi, memilih highlight yang berbeda, menghitung skor potensi viral, mengatur kamera dan merender MP4 9:16 sesuai pilihan subtitle. Buka kartu hasil untuk meninjau video dan mengunduh MP4 serta SRT.
 
 Di **Klip otomatis** atau **Cari momen cepat → Pengaturan render**, tentukan gaya subtitle bersama lalu buka **Atur template per klip** jika ada klip yang perlu gaya berbeda. Mode **Hemat CPU dan RAM saat render** aktif secara bawaan. [Antrean](backend/JOB_QUEUE.md) memproses klip bergiliran dan menunggu RAM tersedia. Jika satu render gagal, pilih **Ulangi klip** pada kartu itu. Klip yang sudah berhasil tetap tersedia.
 
@@ -252,6 +252,10 @@ Di **Cari highlight**, simpan pilihan dan buka **Atur video 9:16 dan render MP4 
 Tinjau perkiraan font, warna, animasi teks, tempo, zoom dan pudar. Ubah pengaturan lalu pilih **Cek gaya** atau **Coba gaya · 4 dtk**. **Simpan preset** menyimpan parameter di peramban agar bisa dimuat pada klip lain. **Terapkan gaya** memperbarui editor klip saat ini. Anda tetap menentukan kapan render dimulai.
 
 Tempo mengatur panjang frasa subtitle dan ritme zoom tanpa memotong percakapan. [Panduan dan batas deteksi](backend/VERTICAL_RENDER.md#gaya-referensi).
+
+### Subtitle sumber dan kamera Gaming
+
+Buka **Subtitle dalam MP4** di pengaturan render atau editor klip. **Deteksi teks sumber** menghindari subtitle ganda. Kamera Vertikal otomatis tanpa efek zoom dapat menggunakan Layar utuh jika teks sumber akan terpotong. Periksa ukuran teks sebelum render. Gunakan **Selalu tambah subtitle** atau **Jangan tambah subtitle** untuk menentukan sendiri. Panel Gaming mencari wajah yang muncul berulang di sudut layar. [Panduan pengaturan dan batas deteksi](backend/VERTICAL_RENDER.md#deteksi-teks-sumber-dan-wajah-streamer).
 
 ### Grafis bergerak
 

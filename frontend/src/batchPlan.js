@@ -6,7 +6,7 @@ export function ranks(count) {
 
 // Quick selections can be reordered. Convert interval keys into rank slots only
 // when submitting, so deselecting a clip cannot shift its preset onto another.
-export function renderPlan(keys, overrides = {}, economy = true, resolution = 720, effects, motion, motions = {}) {
+export function renderPlan(keys, overrides = {}, economy = true, resolution = 720, effects, motion, motions = {}, captionMode) {
   const slots = values => {
     const ordered = keys.map(key => values[key] ?? null)
     while (ordered.length && ordered.at(-1) === null) ordered.pop()
@@ -14,6 +14,7 @@ export function renderPlan(keys, overrides = {}, economy = true, resolution = 72
   }
   const orderedMotion = slots(motions)
   return { economy, templates: slots(overrides), resolution, ...(effects && { effects }),
+    ...(captionMode && { caption_mode: captionMode }),
     ...(motion && { motion }), ...(orderedMotion.length && { motions: orderedMotion }) }
 }
 

@@ -671,8 +671,8 @@ def vertical_highlight(project_id: str, clip_id: str, action: Literal["preview",
         db.close()
         report = {}
 
-        def evaluate_output(file, camera, cues):
-            report.update(clip_quality.evaluate(file, clip, data["segments"], cues, settings, camera))
+        def evaluate_output(file, camera, cues, *, effective=settings):
+            report.update(clip_quality.evaluate(file, clip, data["segments"], cues, effective, camera))
 
         token = queue.threads.set(limits.threads)
         try:
@@ -688,6 +688,7 @@ def vertical_highlight(project_id: str, clip_id: str, action: Literal["preview",
         return Response(content=output, media_type="video/mp4", headers={"Cache-Control": "private, no-store"})
     if action == "preview":
         return dict(image=base64.b64encode(output).decode("ascii"), kind=camera.kind,
+                    caption_action=camera.caption_action, streamer=bool(camera.streamer),
                     **({"graphics": report} if settings.graphics else {}),
                     position=camera.at(at), zoom=round(camera.zoom, 2))
     return Response(content=output, media_type="video/mp4", headers={

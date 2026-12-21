@@ -124,7 +124,7 @@ function App() {
   }, [])
   const [projects, setProjects] = useState([])
   const [queue, setQueue] = useState(null)
-  const [automation, setAutomation] = useState({ enabled: false, count: 3, layout: 'portrait', refine: true, economy: true })
+  const [automation, setAutomation] = useState({ enabled: false, count: 3, layout: 'portrait', refine: true, economy: true, captionMode: 'auto' })
   const [loading, setLoading] = useState(true)
   const [transcribingId, setTranscribingId] = useState('')
   const [error, setError] = useState('')

@@ -206,11 +206,12 @@ def render(factory, work_id, project_id, options):
             settings = vertical.Settings(**options["settings"])
             camera, _ = vertical.produce(video, revision, clip, data["segments"], settings, destination=temp)
             cues = subtitles.cues(data["segments"], clip)
-            quality = clip_quality.evaluate(temp, clip, data["segments"], cues, settings, camera.kind)
+            quality = clip_quality.evaluate(temp, clip, data["segments"], cues, camera.effective(settings), camera.kind)
             with factory() as db:
                 main.saved_highlight(db, project_id, clip_id, revision)
                 reserve = limits(db).reserve_mb
-            result = dict(options, camera=camera.kind, quality=quality)
+            result = dict(options, camera=camera.kind, quality=quality, caption_action=camera.caption_action,
+                          streamer=bool(camera.streamer))
             if cues or options.get("batch"):
                 text = subtitles.render(cues, "srt", offset_ms=round(clip["start"] * 1000))
                 path.with_suffix(".srt").write_text(text, encoding="utf-8")
@@ -229,7 +230,8 @@ def render(factory, work_id, project_id, options):
                     main.saved_highlight(db, project_id, clip_id, revision)
                 result["refinement"] = report
                 if report["state"] == "accepted":
-                    result.update(quality=report["after"], camera=report["camera"])
+                    result.update(quality=report["after"], camera=report["camera"],
+                                  caption_action=report.get("caption_action"), streamer=report.get("streamer", False))
                     if report["bounds_changed"]:
                         updated = options["extension"]
                         result["export_clip_id"] = updated["id"]
@@ -400,6 +402,7 @@ def snapshot(db):
                          automatic=item.options.get("automatic"), found=item.options.get("found"),
                          batch=item.options.get("batch"), rank=item.options.get("rank"),
                          potential=item.options.get("potential"), camera=item.options.get("camera"),
+                         caption_action=item.options.get("caption_action"), streamer=item.options.get("streamer", False),
                          story=item.options.get("story"),
                          quality=item.options.get("quality"), quality_rank=None, best=False,
                          refinement=item.options.get("refinement"),

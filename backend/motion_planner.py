@@ -1,5 +1,5 @@
 """Deterministic, clip-local graphics from the existing transcript. All times in ms."""
-from collections import Counter
+from collections import defaultdict
 import re
 from typing import Literal
 
@@ -33,6 +33,11 @@ makanya maksudnya pokoknya katanya jadinya kayaknya endingnya caranya
 gimana ngomong ngajak emang mungkin entar bentar pakai cuman
 teman-teman gituin kurang sudahlah daripada sering tetap sorry kasih ngapain
 begitupun sebenernya sebenarnya apalagi begitulah berikutnya semuanya
+anjir anjay buset waduh astaga alhamdulillah alhamdulillahnya aduh aduuh
+pengen pengin kepengin ngalamin lakuin melakukan ngelakuin kemarin bener beneran
+misalnya soalnya padahal padahalnya termasuk ngerasa merasa seperti terhadap tentang
+sebanyak segitu sendiri sepertinya mungkinlah mendingan akhirnya ketika misalkan
+seriusan please kinda gonna wanna actually right alright anyway basically
 would could about these there their which where going really think right because
 should other something people thank thanks watching""".split())
 
@@ -92,6 +97,51 @@ def _opening(words, left, limit):
     return title
 
 
+_TOPIC = {"tentang", "namanya", "bernama", "disebut", "judulnya", "istilahnya", "called", "about"}
+_ANSWER = {"karena", "soalnya", "ternyata", "berarti", "justru", "because", "instead"}
+
+
+def _key(text):
+    return text.strip(".,:;!?\"'()").casefold()
+
+
+def _root(key):
+    # Match possessive variants for evidence only. Always display the spoken token.
+    return key[:-3] if len(key) >= 7 and key.endswith("nya") else key
+
+
+def _context(turns):
+    occurrences = defaultdict(list)
+    for index, turn in enumerate(turns):
+        seen = set()
+        for word in turn:
+            stem = _root(_key(word.text))
+            if stem and stem not in seen:
+                occurrences[stem].append((index, word.start))
+                seen.add(stem)
+    return occurrences
+
+
+def _dialogue_score(turns, index, position, occurrences):
+    turn = turns[index]
+    word = turn[position]
+    # A topic repeated in nearby turns is stronger evidence than a stutter.
+    related = sum(i != index and abs(at - word.start) <= 12000
+                  for i, at in occurrences[_root(_key(word.text))])
+    score = min(2, related) * 1.5
+    if position and word.start - turn[position-1].end <= 450:
+        cue = _key(turn[position-1].text)
+        if cue in _TOPIC:
+            score += 2
+        elif cue in _ANSWER:
+            score += 1
+    if index and position < 4:
+        previous = turns[index-1][-1]
+        if previous.text.endswith("?") and 0 <= word.start - previous.end <= 2500:
+            score += 1
+    return score
+
+
 def reading_ms(text):
     """Editorial budget for auto overlays: 15 chars/s plus 300ms for entrance and fade."""
     return 300 + (len(text) * 1000 + 14) // 15
@@ -125,8 +175,9 @@ def requests(options, segments, clip, labels=()):
         return sorted(events)
 
     candidates = []
-    for turn in turns:
-        for word in turn:
+    context = _context(turns)
+    for index, turn in enumerate(turns):
+        for position, word in enumerate(turn):
             raw = word.text.strip(".,:;!?\"'()")
             key = raw.casefold()
             if not re.fullmatch(r"[^\W_]+(?:-[^\W_]+)*%?", raw) or not 2 <= len(raw) <= 20 or key in _STOP:
@@ -142,16 +193,17 @@ def requests(options, segments, clip, labels=()):
             if end - start >= required:
                 # A capital inside a sentence is stronger evidence than length alone.
                 named = raw.istitle() and word is not turn[0]
-                candidates.append((key, start, end, bonus + named + min(len(key), 8) / 10))
-    counts = Counter(row[0] for row in candidates)
+                score = bonus + named + min(len(key), 8) / 10
+                score += _dialogue_score(turns, index, position, context)
+                candidates.append((key, start, end, score))
     used = set()
-    for key, start, end, _ in sorted(candidates, key=lambda row: -row[3] - min(counts[row[0]], 3)):
-        if key in used or any(start < b + 300 and end + 300 > a for a, b, *_ in events):
+    for key, start, end, _ in sorted(candidates, key=lambda row: -row[3]):
+        if _root(key) in used or any(start < b + 300 and end + 300 > a for a, b, *_ in events):
             continue
         if any(abs(start - a) < gap for a, _, kind, _ in events if kind == "keyword"):
             continue
         events.append((start, end, "keyword", key.upper()))
-        used.add(key)
+        used.add(_root(key))
         if len(used) >= maximum:
             break
     return sorted(events)

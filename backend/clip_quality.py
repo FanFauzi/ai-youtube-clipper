@@ -70,7 +70,7 @@ def opening(clip, cues, first_voice):
                  "Pertimbangkan pembuka yang lebih menarik.", at=0, delay=round(delay, 2))
 
 
-def captions(clip, cues, burn, speech):
+def captions(clip, cues, burn, speech, source=False):
     if not cues:
         return check(0, "Subtitle tidak tersedia. Periksa transkrip.", flag="fix")
     origin = round(clip["start"] * 1000)
@@ -104,7 +104,9 @@ def captions(clip, cues, burn, speech):
         notes.append(f"{fast} terlalu cepat, {crowded} terlalu padat dari {len(cues)} teks.")
         if (fast + crowded) / len(cues) >= .25:
             flag = flag or "review"
-    if not burn:
+    if source:
+        notes.append("Teks terdeteksi pada sumber. Periksa keterbacaan dan kecocokan dengan SRT.")
+    elif not burn:
         notes.append("Subtitle tidak ditanam. Sertakan SRT saat mengunggah.")
         flag = flag or "review"
     return check(max(0, value), " ".join(notes) or "Kecepatan baca dan panjang baris sesuai.",
@@ -280,7 +282,9 @@ def inspect(path, clip, segments, cues, settings, camera):
         face = check(None, "Analisis wajah gagal. Periksa bingkai hasil render.", flag="unknown")
 
     checks = dict(story=narrative(clip, segments), opening=opening(clip, cues, first),
-                  captions=captions(clip, cues, settings.burn, speech), face=face, audio=sound)
+                  captions=captions(clip, cues, settings.burn, speech,
+                                    source=not settings.burn and settings.detect_embedded),
+                  face=face, audio=sound)
     return summarize(checks, errors)
 
 

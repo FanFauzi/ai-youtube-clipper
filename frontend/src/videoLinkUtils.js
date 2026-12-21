@@ -8,10 +8,10 @@ export function isYouTube(value) {
   }
 }
 
-export function automaticSettings({ count, layout, refine, captions, overrides, economy, resolution, effects, motion, motions }) {
+export function automaticSettings({ count, layout, refine, captions, overrides, economy, resolution, effects, motion, motions, captionMode }) {
   const settings = { count, layout, refine, captions }
-  if (economy !== undefined || overrides || resolution || effects || motion || motions) {
-    settings.render_plan = renderPlan(ranks(count), overrides, economy, resolution, effects, motion, motions)
+  if (economy !== undefined || overrides || resolution || effects || motion || motions || captionMode) {
+    settings.render_plan = renderPlan(ranks(count), overrides, economy, resolution, effects, motion, motions, captionMode)
   }
   return settings
 }

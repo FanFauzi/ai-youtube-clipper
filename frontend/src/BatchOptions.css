@@ -1,3 +1,7 @@
+.caption-policy { display: grid; gap: 6px; min-width: 0; margin: 10px 0; }
+.caption-policy label { display: grid; gap: 6px; min-width: 0; }
+.caption-policy select { width: 100%; min-width: 0; border: 1px solid #465639; background: #10150f; color: #eff4eb; padding: 9px; font-size: 13px; border-radius: 7px; }
+.caption-policy p { margin: 0; line-height: 1.5; font-size: 12px; color: #b4bfb0; }
 .batch-options { flex: 1 1 100%; min-width: 0; color: #d5e5ce; font-size: 12px; }
 .batch-options label.batch-economy { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12px; font-weight: 600; letter-spacing: normal; }
 .batch-economy input { accent-color: #d7f36a; margin: 0; }

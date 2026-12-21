@@ -4,7 +4,7 @@
 
 ## Template subtitle dinamis
 
-Untuk satu cuplikan tersimpan, buka **Atur video 9:16 dan render MP4** dan aktifkan **Tanam subtitle di video**. Untuk beberapa klip, pilih template di hasil **Cari momen cepat** atau buka **Subtitle untuk klip otomatis** pada panel **Klip otomatis**. Setiap jalur memiliki pilihan sendiri. Template tersimpan dapat dimuat di ketiganya.
+Untuk satu cuplikan tersimpan, buka **Atur video 9:16 dan render MP4** dan pilih **Subtitle dalam MP4 → Selalu tambah subtitle**. Untuk beberapa klip, pilih template di hasil **Cari momen cepat** atau buka **Subtitle untuk klip otomatis** pada panel **Klip otomatis**. Setiap jalur memiliki pilihan sendiri. Template tersimpan dapat dimuat di ketiganya.
 
 | Preset | Tampilan awal | Titik tengah teks dari atas | Batas baris |
 |---|---|---:|---:|
@@ -28,7 +28,7 @@ Untuk satu cuplikan tersimpan, buka **Atur video 9:16 dan render MP4** dan aktif
 3. Klik **SRT** atau **VTT** di bawah cuplikan untuk mengunduh satu berkas UTF-8. Pasangkan berkas dengan video yang dipotong tepat pada rentang highlight. Contohnya, ucapan pada detik 47 di highlight detik 40–67 muncul pada detik 7 di berkas unduhan. Jeda di awal klip tetap dipertahankan jika kata pertama dimulai setelah awal klip.
 4. Untuk membetulkan teks, gunakan [Pulihkan dialog](DIALOGUE_REVIEW.md) lalu pilih dan simpan ulang highlight. Jika transkrip atau video berubah, aplikasi menolak permintaan dari daftar versi lama. Berkas yang sudah diunduh perlu diunduh kembali.
 
-Pratinjau menggunakan jalur subtitle WebVTT bawaan browser. Subtitle bisa dimatikan dan tidak mengubah berkas video asli. Untuk menghasilkan MP4 dengan teks permanen, aktifkan **Tanam subtitle di video** pada [pengaturan 9:16](VERTICAL_RENDER.md).
+Pratinjau menggunakan jalur subtitle WebVTT bawaan browser. Subtitle bisa dimatikan dan tidak mengubah berkas video asli. Untuk menghasilkan MP4 dengan teks permanen, pilih **Subtitle dalam MP4 → Selalu tambah subtitle** pada [pengaturan 9:16](VERTICAL_RENDER.md).
 
 ## Waktu dan keterbacaan
 

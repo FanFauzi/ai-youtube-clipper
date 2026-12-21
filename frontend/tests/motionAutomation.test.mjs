@@ -5,6 +5,15 @@ import { renderPlan, retimeBatch } from '../src/batchPlan.js'
 import { automaticSettings } from '../src/videoLinkUtils.js'
 import { graphicsProblem } from '../src/motionGraphics.js'
 
+test('subtitle policy reaches automatic and quick jobs without changing legacy requests', () => {
+  for (const captionMode of ['auto', 'source', 'add']) {
+    const { render_plan } = automaticSettings({ count: 2, captionMode })
+    assert.equal(render_plan.caption_mode, captionMode)
+    assert.equal(renderPlan(['a'], {}, true, 1080, null, null, {}, captionMode).caption_mode, captionMode)
+  }
+  assert.equal(renderPlan(['a']).caption_mode, undefined)
+})
+
 test('graphics inherit by rank, explicitly disable and trim to selection', () => {
   const motion = preset('podcast')
   const motions = { 2: 'off', 10: preset('comedy') }

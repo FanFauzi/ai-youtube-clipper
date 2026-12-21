@@ -35,6 +35,7 @@ export function applyPreset(settings, preset) {
     next.style = style
     next.subtitle = { ...appearance(settings), ...look }
     next.burn = true
+    if (next.detect_embedded) next.detect_embedded = false
   }
   return next
 }

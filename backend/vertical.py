@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 import clip_effects
+import frame_signals
 import motion_graphics
 import subtitles
 from worker_limits import threads
@@ -39,6 +40,7 @@ class Settings(subtitles.Options):
     full_game: bool = True
     game_x: float = Field(default=.5, ge=0, le=1)
     burn: bool = True
+    detect_embedded: bool = Field(False, strict=True)
     compact: bool = False
     resolution: Resolution = 720
     effects: clip_effects.Effects = Field(default_factory=clip_effects.Effects)
@@ -75,6 +77,16 @@ class Camera(NamedTuple):
     cuts: tuple[int, ...] = ()
     times: tuple[float, ...] = ()
     samples: tuple = ()
+    embedded: tuple | None = None
+    streamer: tuple | None = None
+    caption_action: str | None = None
+
+    def effective(self, settings):
+        if self.caption_action == "fit":
+            return settings.model_copy(update={"layout": "screen", "burn": False})
+        if self.caption_action == "source":
+            return settings.model_copy(update={"burn": False})
+        return settings
 
     def at(self, seconds):
         times = self.times or tuple(i + .5 for i in range(len(self.positions)))
@@ -190,7 +202,7 @@ def analyze(path, revision, start, duration):
     # Each array is a view into the same PGM buffer. Defer motion and contrast
     # analysis until face tracking has actually failed.
     frames = list(_frames(path, start, duration))
-    faces, sizes, cuts, samples = [], [], [], []
+    faces, sizes, cuts, samples, detections = [], [], [], [], []
     last = None
     for index, frame in enumerate(frames):
         # Compare small samples already decoded for tracking. A scene change
@@ -205,6 +217,7 @@ def analyze(path, revision, start, duration):
                                           minNeighbors=5, minSize=(24, 24))
         options = [((x + width / 2) / w, (y + height / 2) / h, width / w, height / h)
                    for x, y, width, height in boxes]
+        detections.append(options)
         samples.append((w / h, tuple((float(y), float(height)) for _, y, _, height in options)))
         if options:
             def priority(box):
@@ -217,16 +230,21 @@ def analyze(path, revision, start, duration):
             faces.append(last)
         else:
             faces.append(None)
+    track = frame_signals.streamer_track(frames, detections, detector)
+    if track:
+        points, switches, zoom = track
+        track = (_smooth(points, switches), switches, zoom)
+    evidence = dict(samples=tuple(samples), embedded=frame_signals.caption_band(frames), streamer=track)
     if len(sizes) >= max(2, len(faces) * .15):
         return Camera("face", _smooth(faces, cuts), max(1, min(8, 1 / median(sizes))), tuple(cuts),
-                      samples=tuple(samples))
+                      **evidence)
     subjects, previous = [], None
     for index, frame in enumerate(frames):
         subject, previous = _subject(frame, None if index in cuts else previous)
         subjects.append(subject)
     if any(subjects):
-        return Camera("activity", _smooth(subjects, cuts), 1, tuple(cuts), samples=tuple(samples))
-    return Camera("center", ((.5, .5),), 1, samples=tuple(samples))
+        return Camera("activity", _smooth(subjects, cuts), 1, tuple(cuts), **evidence)
+    return Camera("center", ((.5, .5),), 1, **evidence)
 
 
 def camera_for(path, revision, clip, settings):
@@ -242,12 +260,43 @@ def camera_for(path, revision, clip, settings):
         return Camera("manual", ((settings.x, settings.y),), settings.zoom)
     camera = analyze(path, revision, clip["start"] - clip.get("media_origin", 0), clip["end"] - clip["start"])
     if settings.layout == "gaming":
+        if camera.streamer:
+            points, switches, zoom = camera.streamer
+            camera = camera._replace(kind="face", positions=points, cuts=switches, zoom=zoom)
         if camera.kind == "face":
             # A frontal face box excludes the hairline. Leave room above the eyes.
             headroom = .09 / camera.zoom
             return camera._replace(positions=tuple((x, max(0, y - headroom)) for x, y in camera.positions))
-        return Camera("corner", ((.15, .15),), 3.5, samples=camera.samples)
-    return camera._replace(zoom=1)
+        return Camera("corner", ((.15, .15),), 3.5, samples=camera.samples, embedded=camera.embedded)
+    return camera._replace(zoom=1, streamer=None)
+
+
+def caption_camera(camera, settings):
+    """Preserve readable source text. Never silently change manual framing or an explicit zoom."""
+    if not camera.embedded:
+        return camera
+    if not settings.burn:
+        return camera._replace(caption_action="source")
+    if not settings.detect_embedded:
+        return camera._replace(caption_action="detected")
+    if settings.layout == "screen" or (settings.layout == "gaming" and settings.full_game):
+        return camera._replace(caption_action="source")
+    if settings.layout == "portrait" and settings.effects.zoom == "off":
+        left, top, right, bottom = camera.embedded
+        aspect = camera.samples[0][0]
+        width = min(1, (720/1280)/aspect) / camera.zoom
+        height = min(1, aspect/(720/1280)) / camera.zoom
+        def visible(point):
+            x, y = point
+            x = max(0, min(1-width, x-width/2))
+            y = max(0, min(1-height, y-height/2))
+            return x <= left and right <= x+width and y <= top and bottom <= y+height
+        if all(visible(p) for p in camera.positions):
+            return camera._replace(caption_action="source")
+        if settings.auto:
+            return Camera("screen", ((.5, .5),), 1, samples=camera.samples,
+                          embedded=camera.embedded, caption_action="fit")
+    return camera._replace(caption_action="cropped")
 
 
 def _axis(values, camera):
@@ -381,6 +430,11 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
     fx = settings.effects
     cue = clip_effects.accent(clip, segments) if fx.zoom == "auto" or fx.sfx != "off" else 0
     camera = camera_override or camera_for(path, revision, clip, settings)
+    if settings.detect_embedded and settings.burn and not camera.samples:
+        analysis = analyze(path, revision, media_start, clip["end"] - clip["start"])
+        camera = camera._replace(samples=analysis.samples, embedded=analysis.embedded)
+    camera = caption_camera(camera, settings)
+    settings = camera.effective(settings)
     with TemporaryDirectory(prefix="clipforge-") as directory:
         items = []
         origin = round(clip["start"] * 1000)
@@ -407,7 +461,9 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
             requests = motion_graphics.requests_for(g, clip, segments)
             if not samples and requests:
                 # Manual, split and full-screen layouts normally bypass camera tracking.
-                samples = analyze(path, revision, media_start, clip["end"] - clip["start"]).samples
+                analysis = analyze(path, revision, media_start, clip["end"] - clip["start"])
+                samples = analysis.samples
+                camera = caption_camera(camera._replace(samples=samples, embedded=analysis.embedded), settings)
             events, hidden = motion_graphics.plan(settings, clip, segments, items, camera, samples,
                                                    appearance, requests=requests)
             if graphics_report is not None:
@@ -458,7 +514,8 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
             if destination is not None:
                 return camera, destination
             if on_export:
-                on_export(result, camera.kind, export_items)
+                on_export(result, camera.kind, export_items, **(
+                    {"effective": settings} if camera.caption_action in ("fit", "source") else {}))
             output = result.read_bytes()
     if not output:
         raise HTTPException(422, "Tidak ada frame video pada posisi ini.")
