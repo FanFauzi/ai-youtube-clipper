@@ -4,7 +4,7 @@ Mode ini memadukan daftar kandidat dan pemilihan banyak klip dari [demo Nalarka]
 
 ## Uji pembuka tanpa skor
 
-Di **Cari momen cepat**, pilih fokus yang ingin dipakai untuk render dan centang **Uji Umum dan Humor tanpa melihat skor**. Tekan **Cari momen**. Jika memilih Otomatis, aplikasi menentukan fokus utama dari kata kunci. Uji ini membantu memilih klip humor dengan konteks dan punchline.
+Di **Cari momen cepat**, pilih fokus yang ingin dipakai untuk render dan buka **Opsi pencarian**, centang **Uji Umum dan Humor tanpa melihat skor**. Tekan **Cari momen**. Jika memilih Otomatis, aplikasi menentukan fokus utama dari kata kunci. Uji ini membantu memilih klip humor dengan konteks dan punchline.
 
 1. Aplikasi mencari dua kali secara berurutan dengan tautan, SRT, rentang, durasi, kata kunci dan opsi penyempurnaan yang sama. Hanya fokus yang berubah. Pencarian kedua memakai takarir dalam cache. Bila sumber pembanding tidak cocok atau belum tersimpan, aplikasi tetap menampilkan hasil utama dan membatalkan perbandingan.
 2. Setiap fokus menyumbang maksimal lima kandidat sebelum penilaian pribadi, audio atau statistik. Urutan diacak. Rentang milidetik yang identik cukup dinilai sekali dan hasilnya berlaku bagi kedua fokus. Rentang yang hanya beririsan dinilai terpisah.
@@ -18,8 +18,8 @@ Gunakan episode yang berbeda dari data pengembangan. Pisahkan laporan durasi Tep
 
 Pilih episode sebelum melihat hasil. Gunakan episode baru dari beberapa pembicara, masing-masing dengan tautan asli. Singkirkan materi yang pernah dipakai untuk menyetel aturan atau diunggah ulang. Gunakan setelan pencarian yang sama untuk tiap episode, termasuk kata kunci yang sebanding. Simpan juga catatan percobaan tanpa kandidat di kedua fokus karena percobaan tersebut tidak menghasilkan laporan.
 
-1. Di **Cari momen cepat**, centang **Uji Umum dan Humor tanpa melihat skor** lalu **Uji independen** sebelum mencari. Selesaikan penilaian dan unduh JSON untuk tiap episode. Laporan uji biasa tetap terpisah.
-2. Di halaman proyek, buka **Validasi pembuka lintas episode**. Pilih semua laporan yang hendak dibandingkan sekaligus, maksimal 50 berkas JSON berukuran hingga 64 KB per berkas. Untuk laporan versi awal tanpa kode episode, isi ID YouTube 11 karakter dan konfirmasikan bahwa penilaiannya independen. Abaikan berkas yang tidak diketahui asalnya.
+1. Di **Cari momen cepat**, buka **Opsi pencarian**, centang **Uji Umum dan Humor tanpa melihat skor** lalu **Uji independen** sebelum mencari. Selesaikan penilaian dan unduh JSON untuk tiap episode. Laporan uji biasa tetap terpisah.
+2. Di menu **Uji pembuka**, buka **Validasi pembuka lintas episode**. Pilih semua laporan yang hendak dibandingkan sekaligus, maksimal 50 berkas JSON berukuran hingga 64 KB per berkas. Untuk laporan versi awal tanpa kode episode, isi ID YouTube 11 karakter dan konfirmasikan bahwa penilaiannya independen. Abaikan berkas yang tidak diketahui asalnya.
 3. Klik **Hitung hasil validasi**. Periksa berkas tidak valid dan konflik. Pilih **Unduh rekap JSON** untuk menyimpan ringkasan lokal. **Bersihkan** menghapus pilihan dari panel. Membaca laporan tidak memerlukan jaringan, pemrosesan video atau Whisper.
 4. Periksa jumlah episode dengan kandidat per fokus, proporsi klip layak, dan perbandingan di episode yang memiliki kedua fokus. Ulangi dengan episode terpisah setelah perubahan algoritma. Jangan memasukkan kembali episode yang sudah dipakai untuk menyetel algoritma sebagai uji independen berikutnya.
 

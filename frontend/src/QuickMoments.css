@@ -39,9 +39,6 @@
 .quick-item a { font-size: 12px; align-self: start; }
 .quick-panel .quick-check { display: flex; align-items: center; gap: 7px; }
 .quick-results > .quick-check { margin: 12px 0; }
-.project-link .quick-panel { flex: 1 0 100%; }
-.project-link .quick-panel form { display: grid; }
-.project-link .quick-panel input { flex: none; }
 .quick-options { align-items: flex-start; }
 .quick-panel .form-footer p { margin: 0; }
 @media(max-width:680px){
@@ -63,7 +60,7 @@
 .hook-review :is(th, td) { border-bottom: 1px solid #394832; padding: 6px; }
 .hook-review tbody tr:last-child { color: #d7f36a; background: #202b1a; }
 .episode-validation { padding: 14px 18px; border: 1px solid #394832; border-radius: 12px; background: #191f19; overflow-wrap: anywhere; }
-.episode-validation > summary { color: #d7f36a; cursor: pointer; font-weight: 600; }
+.episode-validation h2 { font-size: 16px; margin: 0; }
 .episode-validation form { display: grid; grid-template-columns: minmax(0, 1fr); margin: 12px 0; gap: 10px; }
 .episode-validation .hook-review { margin-top: 16px; }
 .episode-validation .quick-actions { margin-top: 6px; }

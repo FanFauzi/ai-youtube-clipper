@@ -167,7 +167,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
   }
 
   return <section className="quick-panel" aria-label="Cari momen cepat">
-    <p>Cari dari takarir sebelum mengunduh video. Gunakan impor biasa jika Anda memerlukan transkripsi Whisper atau analisis suara dan gambar.</p>
+    <p>Cari dari takarir sebelum mengunduh video. Pilih impor biasa untuk transkripsi Whisper.</p>
     <form onSubmit={search} onChange={() => { setData(null); setError('') }}>
       <fieldset disabled={busy || saving || reviewing || editing || !!data?.review}>
         <label className="quick-topic">Kata kunci
@@ -188,9 +188,6 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
         <label>Pilih teratas
           <select name="count" defaultValue="3">{ranks(maxBatch).map(n => <option key={n} value={n}>{n} klip</option>)}</select>
         </label>
-        <label>Mulai<input name="start" placeholder="00:00" maxLength={8} /></label>
-        <label>Sampai<input name="end" placeholder="Akhir" maxLength={8} /></label>
-        <label className="quick-file">SRT sendiri · opsional<input name="srt" type="file" accept=".srt" /></label>
         <label className="quick-topic">Fokus pembuka
           <select name="hook" defaultValue="auto">
             <option value="auto">Otomatis dari kata kunci</option>
@@ -198,6 +195,12 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
             <option value="general">Umum</option>
           </select>
         </label>
+        <details className="quick-advanced">
+          <summary>Opsi pencarian · waktu, SRT dan uji pembuka</summary>
+          <div className="quick-extra">
+        <label>Mulai<input name="start" placeholder="00:00" maxLength={8} /></label>
+        <label>Sampai<input name="end" placeholder="Akhir" maxLength={8} /></label>
+        <label className="quick-file">SRT sendiri · opsional<input name="srt" type="file" accept=".srt" /></label>
         <label className="quick-check quick-topic"><input name="refine_hooks" type="checkbox" />
           Utamakan batas dialog dan variasi topik · uji coba</label>
         <label className="quick-check quick-topic"><input type="checkbox" checked={preferRated}
@@ -212,12 +215,13 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           <p className="quick-topic">Centang sebelum menilai untuk menyertakan kode episode dalam laporan.
             Kode yang sama membantu mengenali video yang diuji berulang.</p>
         </>}
+          </div>
+        </details>
       </fieldset>
       <p className={flexible ? 'quick-warning' : undefined}>{flexible
         ? 'Fleksibel mengikuti dialog. ' + target + ' detik hanya acuan pencarian. Lelucon dapat berakhir jauh lebih cepat.'
         : 'Setiap klip akan berdurasi tepat ' + target + ' detik, termasuk pada fokus Humor. Dialog bisa terpotong.'}
-        {' '}Kata “lucu” mengaktifkan humor secara otomatis. Centang opsi batas dialog untuk mencari
-        kontras percakapan bila tidak ada kandidat humor yang kuat.</p>
+        {' '}Kata “lucu” mengaktifkan fokus humor.</p>
       <div className="form-footer">
         <p>Gunakan video yang boleh Anda proses. Batas 2 jam dan 500 MB. Waktu boleh diisi dalam menit:detik.</p>
         {busy ? <button type="button" onClick={() => request.current?.abort()}>Batalkan</button> :
@@ -328,6 +332,8 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
         {!reuse && ranges && <p>Proyek sebagian hanya bisa meninjau dan merender ulang rentang terpilih.
           Transkripsi dan analisis ulang memerlukan video lengkap. Jika pengambilan sebagian tidak didukung
           atau rentang terlalu luas, aplikasi akan mencoba unduhan penuh.</p>}
+        <details className="studio-fold">
+          <summary>Pengaturan render · tata letak, subtitle dan efek</summary>
         <fieldset disabled={saving} className="quick-options">
           {!reuse && <label>Unduhan
             <select value={settings.max_resolution} onChange={e => change({ max_resolution: Number(e.target.value) })}>
@@ -361,6 +367,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           <p>Unduhan dibatasi hingga {settings.max_resolution}p. Pilih maksimal 1080p di Unduhan untuk mencari sumber yang lebih tajam.</p>}
         {!reuse && settings.max_resolution === 480 && <p>Unduhan lebih kecil dapat mengurangi ketajaman wajah dan teks saat dipotong vertikal.</p>}
         {settings.layout === 'split' && <p>Cocok untuk dua orang dalam satu bingkai lebar. Sisi kiri di atas, sisi kanan di bawah.</p>}
+        </details>
         <div className="form-footer">
           <p>{reuse ? 'Video disalin dari proyek lama dengan kualitas yang sama.' : ranges ? 'Rentang berdekatan digabungkan.' : 'Video lengkap diunduh satu kali untuk render.'} Takarir dipakai tanpa Whisper. Tidak ada publikasi otomatis.</p>
           <button type="button" disabled={!ids.length || saving || editing || reviewing}

@@ -38,33 +38,48 @@ npm run dev
 ```
 Buka URL Vite, biasanya http://localhost:5173.
 
+## Ruang kerja proyek
+
+[Proyek kamu](http://localhost:5173/#projects) menampilkan daftar proyek, status dan hasil yang siap diunduh. Cari berdasarkan nama proyek, nama video atau tautan. Pilih baris proyek untuk membuka alat yang tersedia. Pencarian dan filter tetap berlaku saat kembali ke daftar selama halaman belum dimuat ulang.
+
+| Tujuan | Lokasi |
+|---|---|
+| Buat proyek dari video atau simpan referensi | [Proyek baru](http://localhost:5173/#new) → Tautan, File lokal atau Draf |
+| Pilih momen dan edit klip | Buka proyek → Buat klip → Cari highlight setelah transkrip tersedia. Untuk impor sebagian gunakan Edit klip. |
+| Transkripsikan, lanjutkan pekerjaan, fokuskan suara atau pulihkan dialog | Buka proyek → Transkrip |
+| Tinjau, unduh dan siapkan unggahan | Buka proyek → Hasil. Pilih Riwayat render untuk berpindah batch atau melihat render manual. |
+| Isi draf, ganti video lokal atau hapus proyek | Buka proyek → Sumber. Unduh hasil yang perlu disimpan sebelum mengganti atau menghapus sumber. |
+| Pantau pekerjaan dan atur CPU atau RAM | [Antrean](http://localhost:5173/#queue) |
+| Bandingkan laporan evaluasi | [Uji pembuka](http://localhost:5173/#review) |
+| Siapkan postingan dan kelola akun | [Media sosial](http://localhost:5173/#social) |
+
 ## Unggah file atau impor tautan
 
-Untuk menguji pembuka humor, centang **Uji Umum dan Humor tanpa melihat skor** di **Cari momen cepat**. Nilai cuplikan acak, periksa hasil per kriteria, lalu unduh laporan atau pilih klip yang ditandai layak. Pilihan render tetap mengikuti fokus utama. [Panduan uji pembuka](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor).
+Untuk menguji pembuka humor, centang **Uji Umum dan Humor tanpa melihat skor** di **Cari momen cepat → Opsi pencarian**. Nilai cuplikan acak, periksa hasil per kriteria, lalu unduh laporan atau pilih klip yang ditandai layak. Pilihan render tetap mengikuti fokus utama. [Panduan uji pembuka](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor).
 
-Untuk [validasi lintas episode](backend/QUICK_CLIPS.md#validasi-pembuka-lintas-episode), tandai **Uji independen** sebelum menilai episode baru. Unduh JSON setiap episode. Di halaman proyek, buka **Validasi pembuka lintas episode**, pilih beberapa laporan dan klik **Hitung hasil validasi**. Rekap ini tidak mengubah peringkat.
+Untuk [validasi lintas episode](backend/QUICK_CLIPS.md#validasi-pembuka-lintas-episode), tandai **Uji independen** sebelum menilai episode baru. Unduh JSON setiap episode. Buka **Uji pembuka → Validasi pembuka lintas episode**, pilih beberapa laporan dan klik **Hitung hasil validasi**. Rekap ini tidak mengubah peringkat.
 
 **Cari momen cepat** sekarang menyediakan pengaturan waktu per kandidat. Geser batas sambil mengunci durasi dan selaraskan subtitle sebelum render. Jika video lengkap sudah tersimpan, bandingkan audio lima kandidat teratas dan tinjau saran jeda. Untuk unduhan baru, tersedia opsi uji coba mengambil rentang terpilih saja dengan cadangan unduhan penuh. [Panduan peninjauan dan batas proyek parsial](backend/QUICK_CLIPS.md#meninjau-batas-dan-menyelaraskan-subtitle).
 Format MP4, MOV, MKV, WEBM, dan M4V. Batas ukuran 500 MB dan durasi maksimal 2 jam. Backend memeriksa stream dan durasi menggunakan FFprobe. File disimpan lokal di `backend/storage/projects/`.
 
-Di **Buat proyek baru**, tempel satu tautan YouTube publik atau tautan HTTPS langsung ke file video. Kosongkan nama proyek untuk memakai judul video, lalu pilih **Impor video**. Anda juga bisa memilih **Impor dari tautan** pada proyek kosong. Pantau kemajuan atau batalkan di antrean. Jika gagal, pilih **Coba lagi / edit tautan**. Lihat [format tautan, pengaturan dan API](backend/VIDEO_LINKS.md).
+Di **Proyek baru → Tautan**, tempel satu tautan YouTube publik atau tautan HTTPS langsung ke file video. Kosongkan nama proyek untuk memakai judul video, lalu pilih **Impor biasa · Whisper** untuk YouTube dan **Impor video**. Pada proyek kosong gunakan **Sumber → Tautan**. Pantau kemajuan atau batalkan di antrean. Jika gagal, buka proyek dan periksa tautan di **Sumber**. Lihat [format tautan, pengaturan dan API](backend/VIDEO_LINKS.md).
 
 Untuk YouTube, **Cari momen cepat** membaca takarir sebelum mengunduh video. Di **Durasi klip**, pilih **Tepat 60 detik** untuk klip satu menit. Tersedia juga 15 dan 30 detik. Pilihan **Fleksibel** mengikuti batas percakapan dan dapat berakhir jauh lebih cepat. Masukkan rentang atau kata kunci bila perlu, lalu klik **Cari momen**. Tinjau maksimal 30 kandidat dan pilih hingga 10 untuk dirender. Periksa durasi pada tombol **Impor & render**. Gunakan **Impor biasa · Whisper** untuk alur impor dan transkripsi lokal di atas. Lihat [cara memilih durasi](backend/QUICK_CLIPS.md#memilih-durasi).
 
 Untuk mencoba urutan baru, pilih **Humor · konteks dan punchline** dan centang **Utamakan batas dialog dan variasi topik**. Periksa takarir terakhir dan peringatan akhir klip. Jika ada salinan lokal, klik **Putar pembuka** atau **Putar penutup** untuk meninjau lima detik. Tanpa salinan lokal, gunakan **Cek penutup di YouTube**. Tandai **Cocok** atau **Kurang cocok**, lalu aktifkan **Dahulukan klip yang saya nilai cocok** saat mencari ulang video tersebut.
 
-Untuk mengunggah file lokal, kosongkan kolom tautan, beri nama proyek, lalu pilih **Upload video**. Untuk menyimpan alamat tanpa mengunduh, centang **Simpan tautan sebagai referensi saja**.
+Di **Proyek baru → File lokal**, pilih atau seret video. Nama file dipakai jika nama proyek kosong. Klik **Unggah video**. Jika unggahan gagal setelah proyek dibuat, buka kembali draf yang sama dan pilih **File lokal**. Gunakan **Draf** untuk menyimpan proyek kosong atau alamat referensi tanpa mengunduh.
 
 ## Klip otomatis dari unggahan
-Pada panel **Klip otomatis**, pilih hingga 10 klip dan tata letak **Vertikal** atau **Gaming**. Aktifkan **Proses otomatis setelah upload atau impor** lalu unggah file atau pilih **Impor dan buat klip**. Aplikasi akan mengantrekan transkripsi, memilih highlight yang berbeda, menghitung skor potensi viral, mengatur kamera dan merender MP4 9:16 dengan subtitle tertanam. Buka kartu hasil untuk meninjau video dan mengunduh MP4 serta SRT.
+Di **File lokal** atau impor biasa, buka **Klip otomatis** dan, pilih hingga 10 klip dan tata letak **Vertikal** atau **Gaming**. Aktifkan **Proses otomatis setelah unggah atau impor** lalu unggah file atau pilih **Impor dan buat klip**. Aplikasi akan mengantrekan transkripsi, memilih highlight yang berbeda, menghitung skor potensi viral, mengatur kamera dan merender MP4 9:16 dengan subtitle tertanam. Buka kartu hasil untuk meninjau video dan mengunduh MP4 serta SRT.
 
-Di **Klip otomatis** dan **Cari momen cepat**, tentukan gaya subtitle bersama lalu buka **Atur template per klip** jika ada klip yang perlu gaya berbeda. Mode **Hemat CPU dan RAM saat render** aktif secara bawaan. [Antrean](backend/JOB_QUEUE.md) memproses klip bergiliran dan menunggu RAM tersedia. Jika satu render gagal, pilih **Ulangi klip** pada kartu itu. Klip yang sudah berhasil tetap tersedia.
+Di **Klip otomatis** atau **Cari momen cepat → Pengaturan render**, tentukan gaya subtitle bersama lalu buka **Atur template per klip** jika ada klip yang perlu gaya berbeda. Mode **Hemat CPU dan RAM saat render** aktif secara bawaan. [Antrean](backend/JOB_QUEUE.md) memproses klip bergiliran dan menunggu RAM tersedia. Jika satu render gagal, pilih **Ulangi klip** pada kartu itu. Klip yang sudah berhasil tetap tersedia.
 
 Untuk video yang sudah ada, klik **Buat klip otomatis**. Transkrip aktif dan koreksi yang telah disimpan dapat dipakai kembali. Target awal tiga klip bisa menghasilkan lebih sedikit jika kandidat terbatas. Lihat [panduan klip otomatis](backend/AUTO_CLIPS.md).
 
 ## Siapkan unggahan
 
-1. Setelah render selesai, klik **Siapkan unggahan** di hasil klip otomatis, editor vertikal, atau **Antrean pekerjaan → Riwayat dan hasil MP4**.
+1. Setelah render selesai, klik **Siapkan unggahan** di hasil klip otomatis, editor vertikal, atau **Antrean → Riwayat dan hasil MP4 → Buka hasil**.
 2. Pilih bingkai video lalu atur teks thumbnail di atas, tengah, atau bawah. Kosongkan teks untuk memakai bingkai apa adanya. **Unduh JPG** menyimpan gambar vertikal 1080 × 1920 piksel.
 3. Bandingkan hingga tiga saran dari subtitle. **Pertanyaan**, **Kutipan**, **Tips**, dan **Simpan kejutan** muncul sesuai isi klip. Pilihan terakhir memakai pengantar sebelum kejutan dan membatasi kata kunci otomatis pada bagian itu. Periksa kembali kutipan dan pertanyaan untuk penonton. Tanpa kutipan yang sesuai, draf baru memakai judul proyek.
 4. Klik **Pakai judul** atau **Pakai 4 isian** untuk mengganti judul, deskripsi, hashtag, dan tag. **Urungkan** membatalkan penerapan terakhir sebelum Anda menyunting kolom terkait atau menyimpan. Klik kata kunci untuk menambah atau menghapusnya. Daftar pilihan mencakup akhir klip sehingga beberapa kata bisa membocorkan lelucon. Tambahkan kredit yang diperlukan dan periksa izin penggunaan. **Salin + hashtag** menyertakan hashtag di akhir deskripsi.
@@ -157,9 +172,9 @@ Saat seleksi berjalan di antrean, aplikasi memeriksa percakapan sebelum dan sete
 Untuk bantuan AI, jalankan Ollama dengan model `qwen2.5:1.5b` di komputer yang sama. Saat model tidak tersedia, penilaian tetap berjalan memakai aturan dialog dan sinyal multimodal. Gunakan `CLIP_CONTEXT_AI=0` di `backend/.env` untuk mematikan permintaan konteks otomatis ke Ollama. Lihat [cara pemilihan dan pengujian alur cerita](backend/STORY.md).
 
 ## Antrean pekerjaan
-Klik **Antrekan … video baru · Adaptif** untuk memproses semua video yang baru diunggah, atau mulai dari tiap kartu proyek. Transkripsi, Fokus streamer dan render MP4 berjalan bergantian sesuai urutan masuk. Di **Pengaturan CPU dan RAM**, pilih 1–4 thread per tahap dan batas minimum RAM tersedia sebelum pekerjaan berikutnya dimulai. Pengguna versi sebelumnya perlu memperbarui dependensi dari `backend/requirements.txt` untuk memasang `psutil`.
+Klik **Antrekan … video baru · Adaptif** untuk memproses semua video yang baru diunggah, atau mulai dari tab Transkrip dalam proyek. Transkripsi, Fokus streamer dan render MP4 berjalan bergantian sesuai urutan masuk. Di **Pengaturan CPU dan RAM**, pilih 1–4 thread per tahap dan batas minimum RAM tersedia sebelum pekerjaan berikutnya dimulai. Pengguna versi sebelumnya perlu memperbarui dependensi dari `backend/requirements.txt` untuk memasang `psutil`.
 
-Panel menampilkan estimasi waktu selesai, RAM backend dan RAM tersedia. Buka **Riwayat dan hasil MP4** untuk mengunduh hasil setelah memuat ulang halaman. Baca [panduan antrean, pemulihan dan pengujian](backend/JOB_QUEUE.md).
+Panel menampilkan estimasi waktu selesai, RAM backend dan RAM tersedia. Pilih **Riwayat dan hasil MP4 → Buka hasil** untuk mengunduh hasil setelah memuat ulang halaman. Baca [panduan antrean, pemulihan dan pengujian](backend/JOB_QUEUE.md).
 
 ## Transkripsi lokal
 Aplikasi memakai Faster-Whisper `small` pada CPU dengan `int8`, dua thread secara bawaan dan satu worker. Deteksi aktivitas suara (VAD) membagi audio di jeda sekitar 800 ms dengan batas sekitar 20 detik per rentang.
@@ -168,7 +183,7 @@ Mode bawaan **Adaptif · hemat CPU** memilih bahasa Indonesia atau Inggris per r
 
 Untuk segmen yang saling menutupi setidaknya separuh durasi segmen yang lebih pendek, layanan memilih kandidat dengan skor tertinggi. Skor memakai log probabilitas rata-rata dengan penalti untuk pengulangan dan kemungkinan hening. Jika kedua bahasa menghasilkan frasa sama yang panjangnya minimal dua kata dan satu rentang termuat secara unik dalam rentang lain, layanan memakai batas waktu yang lebih sempit. Ini membantu mencegah satu kandidat menghapus ujaran lain di awal atau akhir rentang.
 
-Progres transkripsi standar diperbarui otomatis. Klik **Jeda** untuk menyimpan rentang ucapan yang sedang diproses dan berhenti sebelum rentang berikutnya. Setelah jeda atau restart backend, pilih **Lanjutkan** pada kartu proyek. **Mulai ulang** membuang checkpoint dan menjalankan transkripsi dari awal. Lihat [panduan pemulihan dan hasil uji](backend/TRANSCRIPTION_RESUME.md).
+Progres transkripsi standar diperbarui otomatis. Klik **Jeda** untuk menyimpan rentang ucapan yang sedang diproses dan berhenti sebelum rentang berikutnya. Setelah jeda atau restart backend, pilih **Lanjutkan** di tab **Transkrip**. **Mulai ulang** membuang checkpoint dan menjalankan transkripsi dari awal. Lihat [panduan pemulihan dan hasil uji](backend/TRANSCRIPTION_RESUME.md).
 
 JSON menyimpan waktu asli, teks dan bahasa setiap segmen terpilih. `language_segment_counts` menghitung segmen per bahasa. Klik **Ulangi transkripsi** untuk menerapkan perubahan pada proyek lama. Lihat [hasil pengujian seleksi per segmen](backend/BILINGUAL_COMPARISON.md#seleksi-per-segmen).
 
@@ -222,10 +237,10 @@ Lihat [pola perintah dan batas pengaturan](backend/VERTICAL_RENDER.md#perintah-t
 Saat menyunting draf di **Pulihkan dialog**, centang kata yang perlu diingat. Whisper akan memakai hingga enam istilah sebagai petunjuk pada transkripsi berikutnya. Secara bawaan, istilah hanya berlaku di proyek yang sama. Buka **Kamus adaptif** untuk melihat, melupakan, atau menonaktifkan istilah. Lihat [cara kerja dan hasil uji](backend/ADAPTIVE_VOCABULARY.md).
 
 ## Pulihkan dialog
-Jika ada ucapan yang terlewat atau salah, buka **Pulihkan dialog** pada kartu proyek. Pilih celah atau segmen, lalu pilih gaya Indonesia informal, campuran Jawa, atau campuran Sunda. Klik **Buat pratinjau**, dengarkan audio dan koreksi draf sebelum menyimpannya. Fitur ini juga tersedia jika transkripsi awal gagal. Lihat [panduan dan hasil uji](backend/DIALOGUE_REVIEW.md).
+Jika ada ucapan yang terlewat atau salah, buka **Pulihkan dialog** di tab **Transkrip**. Pilih celah atau segmen, lalu pilih gaya Indonesia informal, campuran Jawa, atau campuran Sunda. Klik **Buat pratinjau**, dengarkan audio dan koreksi draf sebelum menyimpannya. Fitur ini juga tersedia jika transkripsi awal gagal. Lihat [panduan dan hasil uji](backend/DIALOGUE_REVIEW.md).
 
 ## Fokus streamer (uji coba)
-Untuk video dengan dialog game dan komentar berbahasa Indonesia, [siapkan Pyannote lokal](backend/STREAMER_FOCUS.md) lalu buka **Fokus streamer** pada kartu proyek. Masukkan waktu mulai dan akhir dalam detik saat hanya streamer yang berbicara. Klik **Transkripsi fokus**, lalu **Refresh** untuk melihat status dan **Lihat transkrip** setelah selesai.
+Untuk video dengan dialog game dan komentar berbahasa Indonesia, [siapkan Pyannote lokal](backend/STREAMER_FOCUS.md) lalu buka **Fokus streamer** di tab **Transkrip**. Masukkan waktu mulai dan akhir dalam detik saat hanya streamer yang berbicara. Klik **Transkripsi fokus**, lalu buka **Antrean** untuk melihat status dan **Lihat transkrip** setelah selesai.
 
 Transkripsi bilingual tetap menjadi pilihan standar. Hasil fokus disimpan terpisah dan menjadi transkrip aktif. Suara game yang bersamaan masih bisa ikut terbaca. Lihat [hasil pengujian dan kebutuhan memori](backend/STREAMER_FOCUS.md#hasil-pengujian) serta [eksperimen awal](backend/DIARIZATION_WER.md).
 

@@ -79,8 +79,8 @@ export default function EpisodeValidation() {
     }
   }
 
-  return <details className="quick-panel episode-validation">
-    <summary>Validasi pembuka lintas episode</summary>
+  return <section className="quick-panel episode-validation">
+    <h2>Validasi pembuka lintas episode</h2>
     <p>Pilih laporan JSON dari uji tanpa skor. Gunakan episode yang belum dipakai untuk pengembangan.
       Hindari unggahan ulang dari rekaman yang sama. Berkas dibaca di peramban ini.</p>
     <label>Pilih laporan uji pembuka
@@ -112,5 +112,5 @@ export default function EpisodeValidation() {
         <small>Peringkat aplikasi tetap. Hasil ini tidak mengukur retensi penonton.</small>
       </div>
     </div>}
-  </details>
+  </section>
 }

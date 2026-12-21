@@ -1,12 +1,8 @@
 import { useState } from 'react'
 import axios from 'axios'
 import './JobQueue.css'
-import ClipQuality from './ClipQuality'
-import PrepareUpload from './PrepareUpload'
-import Refinement from './Refinement'
 import { ImportProgress } from './VideoLink'
 import { automaticSettings } from './videoLinkUtils'
-import RetryRender from './RetryRender'
 
 const titles = { import: 'Impor video', transcribe: 'Transkripsi', render: 'Render MP4', focus: 'Fokus streamer', select: 'Seleksi dan skor highlight' }
 const states = { running: 'Berjalan', waiting: 'Menunggu', failed: 'Gagal', done: 'Selesai', paused: 'Dijeda', cancelled: 'Dibatalkan', cancelling: 'Membatalkan…' }
@@ -80,8 +76,6 @@ export default function JobQueue({ url, data, reload, videos, automation }) {
         {job.economy && <span>Mode hemat · 1 thread render</span>}
         {job.custom_template && <span>Template khusus</span>}
         {importing && <ImportProgress progress={job.progress} />}
-        <ClipQuality job={job} />
-        <Refinement job={job} url={url} />
         {job.error && <span className="work-error">{job.error}</span>}
       </div>
       {!importing && (waiting || job.state === 'running') && <span className="work-eta">
@@ -89,16 +83,14 @@ export default function JobQueue({ url, data, reload, videos, automation }) {
       </span>}
       {(waiting || importing) && <button disabled={busy} onClick={() => submit(() => axios.delete(`${url}/${job.id}`))}
         aria-label={importing ? `Batalkan impor ${job.title}` : `Keluarkan ${job.title} dari antrean`}>{importing ? 'Batalkan impor' : 'Keluarkan'}</button>}
-      {job.download && <a href={`${url}/${job.id}/video`}>↓ Unduh MP4</a>}
-      {job.download && job.has_subtitles && <a href={`${url}/${job.id}/subtitles.srt`}>↓ SRT</a>}
-      {job.download && <PrepareUpload job={job} url={url} />}
-      {job.kind === 'render' && job.state === 'failed' && <RetryRender job={job} url={url} reload={reload} />}
+      {job.kind === 'render' && !waiting && job.state !== 'running' &&
+        <a href={'#project/' + job.project_id + '/render/' + job.id}>{job.download ? 'Buka hasil →' : 'Periksa klip →'}</a>}
     </li>
   }
 
   return <section className="work-queue" aria-label="Antrean pekerjaan">
     <div className="work-heading">
-      <div><h2>Antrean pekerjaan <span>{active.length}</span></h2>
+      <div><h1>Antrean pekerjaan <span>{active.length}</span></h1>
         <p>{data.threads} thread · RAM backend {data.process_mb.toLocaleString('id-ID')} MiB · Tersedia {data.available_mb.toLocaleString('id-ID')} MiB</p>
       </div>
       {videos.length > 1 && <button disabled={busy} onClick={addVideos}>
@@ -106,6 +98,7 @@ export default function JobQueue({ url, data, reload, videos, automation }) {
       </button>}
     </div>
     {held && <p role="status">Pekerjaan berikutnya dimulai saat RAM tersedia mencapai {data.reserve_mb} MiB.</p>}
+    {!active.length && <p>Tidak ada pekerjaan aktif.</p>}
     {!!active.length && <ol>{active.map(row)}</ol>}
     {error && <p className="work-error" role="alert">{error}</p>}
     <details>

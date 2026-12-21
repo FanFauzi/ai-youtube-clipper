@@ -5,8 +5,8 @@ Gunakan video yang Anda miliki atau punya izin untuk diunduh dan diproses. Impor
 ## Mulai
 
 1. Di lingkungan Python backend, jalankan `python -m pip install -r requirements.txt`. Pastikan `node --version`, `ffmpeg -version` dan `ffprobe -version` berfungsi di terminal backend, lalu mulai ulang backend. Impor YouTube memakai `yt-dlp[default]` dengan Node.js untuk [dukungan JavaScript YouTube](https://github.com/yt-dlp/yt-dlp/wiki/EJS).
-2. Tempel tautan di **Buat proyek baru**. Kosongkan nama agar aplikasi memakai judul YouTube atau nama file. Pilih **Impor video**. Untuk membuat klip sekaligus, aktifkan **Proses otomatis setelah upload atau impor** dan pilih **Impor dan buat klip**.
-3. Untuk proyek kosong yang sudah ada, klik **Impor dari tautan**. Periksa alamat dan klik **Mulai impor**. Nama proyek lama dipertahankan. Impor tidak dapat mengganti video yang sudah ada.
+2. Tempel tautan di **Proyek baru → Tautan**. Kosongkan nama agar aplikasi memakai judul YouTube atau nama file. Untuk impor penuh YouTube pilih **Impor biasa · Whisper**. Klik **Impor video**. Untuk membuat klip sekaligus, buka **Klip otomatis**, aktifkan **Proses otomatis setelah unggah atau impor** dan pilih **Impor dan buat klip**.
+3. Untuk proyek kosong yang sudah ada, pilih **Sumber → Tautan**. Periksa alamat dan klik **Impor video** atau cari momen cepat pada tautan YouTube. Nama proyek lama dipertahankan. Impor tidak dapat mengganti video yang sudah ada.
 4. Pantau antrean atau kartu proyek. Saat ukuran diketahui, aplikasi menampilkan persentase. Bila ukuran belum diketahui, aplikasi menampilkan jumlah MB yang diterima. Setelah video lolos pemeriksaan, aplikasi dapat memulai transkripsi otomatis.
 
 ## Sumber dan batas
@@ -15,7 +15,7 @@ Gunakan video yang Anda miliki atau punya izin untuk diunduh dan diproses. Impor
 - **File langsung** memerlukan HTTPS pada port 443 dengan nama file berakhiran MP4, MOV, MKV, WebM atau M4V. Tautan halaman berbagi yang menampilkan pemutar HTML tidak dapat digunakan. Aplikasi memeriksa alamat IP publik dan sertifikat TLS untuk setiap tujuan, termasuk maksimal lima pengalihan.
 - Maksimal 500 MB dan dua jam per video. Batas waktu 30 menit diperiksa selama transfer. Sisakan ruang untuk file sementara dan penggabungan audio dengan FFmpeg. FFprobe memeriksa durasi dan keberadaan trek video sebelum file diterima.
 - Gunakan **Keluarkan** saat menunggu atau **Batalkan impor** saat berjalan. Pembatalan dapat menunggu operasi jaringan atau pemeriksaan media selesai. Jika backend terhenti, impor yang terputus masuk antrean lagi dari awal. Menutup tab tidak menghentikan backend.
-- Jika gagal, buka **Coba lagi / edit tautan**. Untuk tautan sementara, tempel ulang alamat lengkap yang masih berlaku. Saat impor, parameter kueri file HTTPS disimpan di pekerjaan aktif dalam database lokal dan dihapus dari pekerjaan setelah selesai, gagal atau dibatalkan. Mode **Simpan tautan sebagai referensi saja** menyimpan alamat lengkap di proyek. Hindari menyimpan tautan rahasia sebagai referensi.
+- Jika gagal, buka kembali **Sumber → Tautan**. Untuk tautan sementara, tempel ulang alamat lengkap yang masih berlaku. Saat impor, parameter kueri file HTTPS disimpan di pekerjaan aktif dalam database lokal dan dihapus dari pekerjaan setelah selesai, gagal atau dibatalkan. Mode **Proyek baru → Draf** menyimpan alamat lengkap di proyek. Hindari menyimpan tautan rahasia sebagai referensi.
 - Jika YouTube tidak menyediakan format yang sesuai atau akses publik gagal, gunakan unggahan file lokal yang berizin.
 
 ## API

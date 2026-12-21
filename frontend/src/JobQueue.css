@@ -1,7 +1,7 @@
 .work-queue { margin: 24px 0; padding: 20px; background: #181e18; border: 1px solid #324033; border-radius: 14px; color: #e6ece0; font-size: 12px; }
 .work-heading, .work-queue form { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
-.work-heading h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; }
-.work-heading h2 span, .work-index { color: #d7f36a; background: #2c3927; border-radius: 6px; padding: 4px 8px; font-size: 12px; }
+.work-heading h1 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; }
+.work-heading h1 span, .work-index { color: #d7f36a; background: #2c3927; border-radius: 6px; padding: 4px 8px; font-size: 12px; }
 .work-queue p { margin: 7px 0 0; color: #adbba9; line-height: 1.6; }
 .work-queue details { margin-top: 14px; border-top: 1px solid #334132; padding-top: 12px; }
 .work-queue summary { color: #d1dccd; font-weight: 600; cursor: pointer; }

@@ -4,15 +4,17 @@ import DialogueReview from './DialogueReview'
 import Highlights from './Highlights'
 import JobQueue from './JobQueue'
 import { AutoSettings, ClipResults } from './AutoClips'
-import VideoLink from './VideoLink'
-import QuickMoments from './QuickMoments'
+import VideoSource, { ImportProgress } from './VideoLink'
+import ProjectLibrary from './ProjectLibrary'
+import { isActive, projectSource, projectState } from './projectWorkspace'
 import EpisodeValidation from './EpisodeValidation'
-import { automaticSettings, linkSettings, linkError, normalizeLink, isYouTube } from './videoLinkUtils'
+import { automaticSettings } from './videoLinkUtils'
 import './App.css'
+import './ProjectWorkspace.css'
 
 const API = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
 const SocialPage = lazy(() => import('./SocialPage'))
-const isActive = job => ['waiting', 'running', 'cancelling'].includes(job.state)
+const base = API + '/api/v1'
 
 async function fetchWorkspace(signal, renderOnly) {
   const get = name => axios.get(`${API}/api/v1/${name}`, { signal })
@@ -103,10 +105,13 @@ function StreamerFocus({ duration, disabled, onStart }) {
 }
 
 function App() {
-  const [social, setSocial] = useState(window.location.hash === '#social')
+  const [route, setRoute] = useState(window.location.hash)
+  const social = route === '#social'
+  const [, projectId, renderId] = /^#project\/([^/]+)(?:\/render\/(\d+))?$/.exec(route) || []
+  const [filters, setFilters] = useState({ search: '', status: '' })
   useEffect(() => {
     const navigate = () => {
-      setSocial(window.location.hash === '#social')
+      setRoute(window.location.hash)
       window.scrollTo(0, 0)
     }
     window.addEventListener('hashchange', navigate)
@@ -115,17 +120,7 @@ function App() {
   const [projects, setProjects] = useState([])
   const [queue, setQueue] = useState(null)
   const [automation, setAutomation] = useState({ enabled: false, count: 3, layout: 'portrait', refine: true, economy: true })
-  const [title, setTitle] = useState('')
-  const [sourceUrl, setSourceUrl] = useState('')
-  const [referenceOnly, setReferenceOnly] = useState(false)
-  const [createError, setCreateError] = useState('')
-  const importing = Boolean(sourceUrl.trim()) && !referenceOnly
-  const [quick, setQuick] = useState(true)
-  const youtube = importing && isYouTube(sourceUrl)
-  const previewFirst = youtube && quick
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [uploadingId, setUploadingId] = useState('')
   const [transcribingId, setTranscribingId] = useState('')
   const [error, setError] = useState('')
 
@@ -175,57 +170,10 @@ function App() {
     loadProjects()
   }
 
-  async function handleCreate(choice = null) {
-    if (!title.trim() && !importing) return
-    setSaving(true)
-    setCreateError('')
-    setError('')
-    try {
-      await axios.post(`${API}/api/v1/projects`, {
-        title: title.trim(),
-        source_url: normalizeLink(sourceUrl) || null,
-        import_video: importing,
-        automatic: importing && !choice ? linkSettings(automation) : null,
-        quick: choice,
-      })
-      setTitle('')
-      setSourceUrl('')
-      setReferenceOnly(false)
-      await loadProjects()
-    } catch (err) {
-      setCreateError(linkError(err))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function handleUpload(id, file) {
-    if (!file) return
-    if (projects.find(p => p.id === id)?.transcription_progress &&
-        !window.confirm('Ganti video dan hapus progres transkripsi yang tersimpan?')) return
-    const formData = new FormData()
-    formData.append('file', file)
-    if (automation.enabled) {
-      const { captions, render_plan } = automaticSettings(automation)
-      if (captions) formData.append('captions', JSON.stringify(captions))
-      formData.append('render_plan', JSON.stringify(render_plan))
-    }
-    setUploadingId(id)
-    setError('')
-    try {
-      await axios.post(`${API}/api/v1/projects/${id}/video`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-        params: automation.enabled ? {
-          auto_clips_count: automation.count, layout: automation.layout, refine: automation.refine,
-        } : {},
-      })
-      await loadProjects()
-    } catch (err) {
-      const detail = err.response?.data?.detail
-      setError(typeof detail === 'string' ? detail : 'Video gagal diunggah. Pastikan FFmpeg/FFprobe sudah terpasang.')
-    } finally {
-      setUploadingId('')
-    }
+  async function sourceSaved(id, origin, message = '') {
+    await loadProjects()
+    if (origin === '#new' && window.location.hash === origin) window.location.hash = '#project/' + id
+    if (message) setError(message)
   }
 
   async function handleAutomatic(project) {
@@ -275,157 +223,176 @@ function App() {
   }
 
   async function handleDelete(id) {
-    if (!window.confirm('Hapus proyek ini?')) return
+    if (!window.confirm('Hapus proyek beserta video lokal, transkrip dan hasil render?')) return
     try {
       await axios.delete(`${API}/api/v1/projects/${id}`)
-      setProjects((items) => items.filter((project) => project.id !== id))
+      setProjects(items => items.filter(project => project.id !== id))
+      if (window.location.hash.split('/')[1] === id) window.location.hash = '#projects'
+      await loadProjects()
     } catch {
       setError('Proyek gagal dihapus. Coba lagi.')
     }
   }
 
+  const project = projects.find(item => item.id === projectId)
+  const sourceProps = { base, automation, configure: setAutomation, onSaved: sourceSaved }
+  const jobs = queue?.jobs || []
+  const library = !['#queue', '#review'].includes(route)
+
   return (
-    <main className="app-shell">
+    <main className={social ? "app-shell" : "app-shell studio-shell"}>
       <aside className="sidebar">
         <a className="brand" href="/" aria-label="Clipforge home">
           <span className="brand-mark">C</span>
           <span>clipforge<span className="brand-dot">.</span></span>
         </a>
-        <div className="side-label">WORKSPACE</div>
-        <a className={'nav-item' + (social ? '' : ' active')} href="#projects"><span>▦</span> Projects</a>
-        <a className={'nav-item' + (social ? ' active' : '')} href="#social"><span>↗</span> Media sosial</a>
-        <div className="sidebar-note">
-          <span className="status-dot" /> LOCAL MODE
-          <p>Draf disimpan lokal. Video dikirim ke media sosial setelah Anda mengonfirmasi pengiriman.</p>
-        </div>
-        <div className="sidebar-bottom">AI VIDEO WORKSPACE<br /><span>VERSION 0.2.0</span></div>
+        {social ? <>
+          <div className="side-label">WORKSPACE</div>
+          <a className="nav-item" href="#projects"><span>▦</span> Projects</a>
+          <a className="nav-item active" href="#social"><span>↗</span> Media sosial</a>
+          <div className="sidebar-note">
+            <span className="status-dot" /> LOCAL MODE
+            <p>Draf disimpan lokal. Video dikirim ke media sosial setelah Anda mengonfirmasi pengiriman.</p>
+          </div>
+          <div className="sidebar-bottom">AI VIDEO WORKSPACE<br /><span>VERSION 0.2.0</span></div>
+        </> : <>
+            <nav className="studio-nav" aria-label="Navigasi proyek">
+              <a href="#projects" aria-current={library ? 'page' : undefined}>Proyek</a>
+              <a href="#queue" aria-current={route === '#queue' ? 'page' : undefined}>Antrean {!!active.length && <b>{active.length}</b>}</a>
+              <a href="#review" aria-current={route === '#review' ? 'page' : undefined}>Uji pembuka</a>
+              <a href="#social">Media sosial</a>
+            </nav>
+          <span className="local-pill"><span className="status-dot" />Lokal</span>
+        </>}
       </aside>
 
       <section className="main-area">
-        <header className="topbar">
-          <span className="breadcrumb">Workspace <span>/</span> {social ? 'Media sosial' : 'Projects'}</span>
+        {social && <header className="topbar">
+          <span className="breadcrumb">Workspace <span>/</span> Media sosial</span>
           <span className="local-pill"><span className="status-dot" /> Local environment</span>
-        </header>
+        </header>}
 
         {social ? <Suspense fallback={<p role="status">Memuat media sosial…</p>}>
           <SocialPage api={API} />
-        </Suspense> : <div className="content">
-          <div className="page-heading">
-            <div>
-              <div className="eyebrow">YOUR CREATIVE WORKSPACE</div>
-              <h1>Video projects<span>.</span></h1>
-              <p>Ubah video panjang menjadi potongan pendek yang siap ditinjau.</p>
-            </div>
-            <div className="project-count"><strong>{projects.length.toString().padStart(2, '0')}</strong><span>PROJECTS</span></div>
-          </div>
-
-          <section className="create-panel">
-            <div className="panel-heading">
-              <div className="step-number">01</div>
-              <div><h2>Buat proyek baru</h2><p>Tempel tautan video atau buat proyek untuk mengunggah file lokal.</p></div>
-            </div>
-            <form onSubmit={e => { e.preventDefault(); if (!previewFirst) handleCreate() }}>
-              <label htmlFor="source-url">TAUTAN VIDEO <span>OPSIONAL</span></label>
-              <input id="source-url" type="text" inputMode="url" autoComplete="off" maxLength={2083}
-                value={sourceUrl} onChange={e => { setSourceUrl(e.target.value); setCreateError('') }}
-                placeholder="https://youtu.be/… atau https://…/video.mp4" aria-describedby="link-help" />
-              <p className="link-hint" id="link-help">Satu video YouTube publik, Shorts, atau tautan HTTPS langsung ke MP4, MOV, MKV, WebM dan M4V.</p>
-              {sourceUrl.trim() && <label className="reference-switch">
-                <input type="checkbox" checked={referenceOnly} onChange={e => setReferenceOnly(e.target.checked)} />
-                Simpan tautan sebagai referensi saja
-              </label>}
-              <label htmlFor="project-title">NAMA PROYEK {importing && <span>OPSIONAL</span>}</label>
-              <input id="project-title" value={title} onChange={(e) => setTitle(e.target.value)}
-                placeholder={importing ? 'Gunakan judul video' : 'Contoh: Podcast episode 01'} maxLength={120} required={!importing} />
-              {createError && <div className="error-banner" role="alert">{createError}</div>}
-              {youtube && <div className="quick-switch" role="group" aria-label="Cara memproses YouTube">
-                <button type="button" aria-pressed={quick} disabled={saving} onClick={() => setQuick(true)}>Cari momen cepat</button>
-                <button type="button" aria-pressed={!quick} disabled={saving} onClick={() => setQuick(false)}>Impor biasa · Whisper</button>
-              </div>}
-              {!previewFirst && <div className="form-footer">
-                <p>Gunakan video milik sendiri atau yang boleh Anda unduh dan proses. Maksimal 2 jam dan 500 MB.</p>
-                <button type="submit" disabled={saving || (!title.trim() && !importing)}>{saving ? 'Menyimpan…'
-                  : importing ? (automation.enabled ? 'Impor dan buat klip' : 'Impor video') : '＋ Buat proyek'}</button>
-              </div>}
-            </form>
-            {previewFirst && <QuickMoments key={normalizeLink(sourceUrl)} link={sourceUrl} base={API + '/api/v1'}
-              saving={saving} onImport={handleCreate} initialLayout={automation.layout} />}
-          </section>
-
-          {error && <div className="error-banner" role="alert">{error}</div>}
-
-          <EpisodeValidation />
-          <AutoSettings config={automation} onChange={setAutomation} />
-          <JobQueue url={`${API}/api/v1/queue`} data={queue} reload={loadProjects} automation={automation}
-            videos={projects.filter(project => project.status === 'video_uploaded')} />
-
-          <section className="projects-section" id="projects">
-            <div className="section-heading"><div><div className="eyebrow">LIBRARY</div><h2>Proyek kamu</h2></div><button className="refresh-button" onClick={refreshProjects} disabled={loading}>↻ Refresh</button></div>
-            {loading ? <div className="empty-state">Memuat daftar proyek...</div> : projects.length === 0 ? (
-              <div className="empty-state"><div className="empty-icon">▤</div><h3>Belum ada proyek</h3><p>Proyek yang kamu buat akan muncul di sini.</p></div>
-            ) : (
-              <div className="project-list">
-                {projects.map((project) => (
-                  <article className="project-card" key={project.id}>
-                    <div className="project-icon">▶</div>
-                    <div className="project-info"><h3>{project.title}</h3><p>{project.video_filename ? project.video_filename + ' · ' + project.video_duration_seconds + 's · ' + (project.video_size_bytes / (1024 * 1024)).toFixed(1) + ' MB' : (project.source_url || 'Belum ada video yang diunggah')}</p></div>
-                    <label className="upload-button">
-                      {uploadingId === project.id ? 'Memproses...' : project.video_filename ? 'Ganti video' : 'Upload video'}
-                      <input type="file" accept=".mp4,.mov,.mkv,.webm,.m4v,video/*" disabled={!!uploadingId || active.some(job => job.project_id === project.id) || ['transcribing','importing'].includes(project.status)} onChange={(event) => { handleUpload(project.id, event.target.files?.[0]); event.target.value = '' }} />
-                    </label>
-                    {project.ranges_only && <small>Impor sebagian · hanya klip terpilih</small>}
-                    {project.video_filename && !project.ranges_only && project.status !== 'transcribing' && (
-                      <TranscriptionControls project={project} onStart={handleTranscribe}
-                        starting={transcribingId === project.id} disabled={!!transcribingId || !!uploadingId} />
-                    )}
-                    {!project.ranges_only && ['video_uploaded', 'transcribed'].includes(project.status) &&
-                      <button className="transcribe-button auto-start" onClick={() => handleAutomatic(project)}
-                        disabled={!!transcribingId || !!uploadingId || active.some(job => job.project_id === project.id)}>
-                        Buat klip otomatis · maks. {automation.count}
-                      </button>}
-                    {(project.status === 'transcribing' || project.transcription_progress) &&
-                      <TranscriptionProgress project={project} onPause={handlePause} pending={!!transcribingId}
-                        waiting={active.some(job => job.project_id === project.id && job.state === 'waiting')} />}
-                    {project.status === 'transcribed' && <a className="transcript-link" href={`${API}/api/v1/projects/${project.id}/transcript`} target="_blank" rel="noreferrer">100% · Lihat transkrip ↗</a>}
-                    {project.status === 'transcription_failed' && <span className="failed-tag" title={project.transcription_error || ''}>TRANSKRIPSI GAGAL</span>}
-                    {!project.video_filename && <span className="draft-tag">{project.status === 'importing' ? 'IMPOR' : 'DRAFT'}</span>}
-                    <button className="delete-button" disabled={['transcribing','importing'].includes(project.status) || active.some(job => job.project_id === project.id)} onClick={() => handleDelete(project.id)} aria-label={`Hapus ${project.title}`}>×</button>
-                    {!project.video_filename && <VideoLink project={project} jobs={queue?.jobs} automation={automation}
-                      base={`${API}/api/v1`} reload={loadProjects} />}
-                    {project.video_filename && !project.ranges_only && project.status !== 'transcribing' && (
-                      <StreamerFocus
-                        key={project.video_filename}
-                        duration={project.video_duration_seconds}
-                        disabled={!!transcribingId || !!uploadingId}
-                        onStart={(anchor) => handleTranscribe(project.id, anchor)}
-                      />
-                    )}
-                    {project.transcription_error && <p className="transcript-error" role="alert">{project.transcription_error}</p>}
-                    <ClipResults jobs={queue?.jobs.filter(job => job.project_id === project.id) || []}
-                      url={`${API}/api/v1/queue`} reload={loadProjects} />
-                    {project.status === 'transcribed' && (
-                      <Highlights key={`clips-${project.updated_at}`} url={`${API}/api/v1/projects/${project.id}/highlights`}
-                        jobs={queue?.jobs} queueUrl={`${API}/api/v1/queue`} reload={loadProjects} />
-                    )}
-                    {project.video_filename && !project.ranges_only && project.status !== 'transcribing' && (
-                      <DialogueReview
-                        key={project.updated_at}
-                        hasCheckpoint={!!project.transcription_progress}
-                        dictionaryEnabled={project.dictionary_enabled}
-                        projectUrl={`${API}/api/v1/projects/${project.id}`}
-                        onSaved={updated => setProjects(items => items.map(p => p.id === updated.id ? updated : p))}
-                      />
-                    )}
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-          <footer className="page-footer">BUILT FOR CREATORS <span>•</span> LOCAL-FIRST VIDEO TOOL</footer>
+        </Suspense> : <div className="content studio">
+          {error && <div className="error-banner" role="alert">{error}
+            <button className="studio-button" onClick={refreshProjects} disabled={loading}>Muat ulang</button>
+          </div>}
+          {route === '#new' ? <>
+            <a className="studio-back" href="#projects">← Semua proyek</a>
+            <header className="studio-heading"><h1>Proyek baru</h1></header>
+            <div className="studio-panel"><VideoSource {...sourceProps} /></div>
+          </> : route === '#queue' ? <>
+            <JobQueue url={base + '/queue'} data={queue} reload={loadProjects} automation={automation}
+              videos={projects.filter(item => item.status === 'video_uploaded')} />
+            <details className="studio-fold">
+              <summary>Pengaturan klip otomatis · {automation.enabled ? 'aktif' : 'nonaktif'}</summary>
+              <AutoSettings config={automation} onChange={setAutomation} />
+            </details>
+          </> : route === '#review' ? <>
+            <header className="studio-heading"><h1>Uji pembuka</h1></header>
+            <p>Untuk menilai episode baru, pilih <a href="#new">Proyek baru</a>, tempel tautan YouTube dan buka opsi pencarian.</p>
+            <EpisodeValidation />
+          </> : projectId ? <>
+            <a className="studio-back" href="#projects">← Semua proyek</a>
+            {project ? <ProjectDetail key={route} project={project} renderId={renderId} jobs={jobs.filter(job => job.project_id === project.id)}
+              sourceProps={sourceProps} reload={loadProjects} pending={transcribingId}
+              transcribe={handleTranscribe} pause={handlePause} automatic={handleAutomatic} remove={handleDelete}
+              update={updated => setProjects(items => items.map(p => p.id === updated.id ? updated : p))} />
+              : <p role="status">{loading ? 'Memuat proyek…' : 'Proyek tidak ditemukan.'}</p>}
+          </> : <ProjectLibrary projects={projects} jobs={jobs} loading={loading} refresh={refreshProjects}
+            filters={filters} change={setFilters} />}
         </div>}
       </section>
     </main>
   )
+}
+
+function ProjectDetail({ project, renderId, jobs, sourceProps, reload, pending, transcribe, pause, automatic, remove, update }) {
+  const { automation, configure } = sourceProps
+  const { label, state, ready, running } = projectState(project, jobs)
+  const [tab, setTab] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const video = !!project.video_filename
+  const transcribed = project.status === 'transcribed'
+  const transcribing = project.status === 'transcribing'
+  const hasResults = jobs.some(job => job.kind === 'render' || (job.kind === 'select' && job.automatic))
+  const tabs = {
+    ...(video && !project.ranges_only && { clips: 'Buat klip', speech: 'Transkrip' }),
+    ...(project.ranges_only && transcribed && { clips: 'Edit klip' }),
+    ...(hasResults && { results: 'Hasil (' + ready + ')' }),
+    source: 'Sumber',
+  }
+  const selected = tabs[tab] ? tab : !video ? 'source' : hasResults ? 'results'
+    : transcribing || project.transcription_progress ? 'speech' : tabs.clips ? 'clips' : 'source'
+  const current = jobs.find(isActive)
+  const url = base + '/projects/' + project.id
+  const disabled = !!pending || running || uploading
+  function select(next) {
+    document.querySelectorAll('.studio-panel video, .studio-panel audio').forEach(media => media.pause())
+    setTab(next)
+  }
+  return <>
+    <header className="studio-heading detail-heading">
+      <div><h1>{project.title}</h1><p>{projectSource(project)}</p></div>
+      <span className={'studio-status ' + state}>{label}</span>
+    </header>
+    {running && <div className="studio-running">
+      {project.status === 'importing' ? <ImportProgress progress={current?.progress} />
+        : transcribing ? <TranscriptionProgress project={project} pending={!!pending} onPause={pause}
+          waiting={current?.state === 'waiting'} /> : <span>{current?.state === 'waiting' ? 'Menunggu giliran' : 'Memproses proyek…'}</span>}
+      <a href="#queue">Buka antrean →</a>
+    </div>}
+    {project.transcription_error && <p className="transcript-error" role="alert">{project.transcription_error}</p>}
+    {Object.keys(tabs).length > 1 && <div className="studio-tabs" role="group" aria-label="Alat proyek">
+      {Object.entries(tabs).map(([id, title]) => <button key={id} type="button"
+        aria-pressed={selected === id} onClick={() => select(id)}>{title}</button>)}
+    </div>}
+    {tabs.clips && <section className="studio-panel" hidden={selected !== 'clips'}>
+      {!project.ranges_only && <>
+        <div className="studio-line">
+          <div><h2>Klip otomatis</h2><p>{transcribed ? 'Gunakan transkrip aktif.' : 'Transkripsikan video dan pilih momen terbaik.'}</p></div>
+          <button className="studio-primary" disabled={disabled || !['video_uploaded', 'transcribed'].includes(project.status)}
+            onClick={() => automatic(project)}>Buat hingga {automation.count} klip</button>
+        </div>
+        <details className="studio-fold">
+          <summary>Atur jumlah, tata letak dan gaya</summary>
+          <AutoSettings config={automation} onChange={configure} manual />
+        </details>
+      </>}
+      {transcribed ? <Highlights key={project.updated_at} url={url + '/highlights'} jobs={jobs}
+        queueUrl={base + '/queue'} reload={reload} />
+        : !project.ranges_only && <div className="studio-line">
+          <div><h2>Pilih momen sendiri</h2><p>Siapkan transkrip untuk mencari dan menyunting klip.</p></div>
+          <button className="studio-button" onClick={() => select('speech')}>Buka transkrip →</button>
+        </div>}
+    </section>}
+    {tabs.speech && <section className="studio-panel" hidden={selected !== 'speech'}>
+      <div className="studio-line"><h2>Transkrip</h2>
+        {transcribed && <a className="transcript-link" href={url + '/transcript'} target="_blank" rel="noreferrer">Lihat transkrip ↗</a>}
+      </div>
+      {!transcribing && <>
+        {project.transcription_progress && <TranscriptionProgress project={project} onPause={pause} />}
+        <TranscriptionControls project={project} onStart={transcribe} starting={pending === project.id} disabled={disabled} />
+        <StreamerFocus key={project.video_filename} duration={project.video_duration_seconds} disabled={disabled}
+          onStart={anchor => transcribe(project.id, anchor)} />
+        <DialogueReview key={project.updated_at} hasCheckpoint={!!project.transcription_progress}
+          dictionaryEnabled={project.dictionary_enabled} projectUrl={url} onSaved={update} />
+      </>}
+    </section>}
+    {hasResults && <section className="studio-panel" hidden={selected !== 'results'}>
+      <ClipResults renderId={renderId} jobs={jobs} url={base + '/queue'} reload={reload} />
+    </section>}
+    <section className="studio-panel" hidden={selected !== 'source'}>
+      {video && <div className="studio-line"><h2>{project.video_filename}</h2>
+        {project.ranges_only && transcribed && <a href={url + '/transcript'} target="_blank" rel="noreferrer">Lihat transkrip ↗</a>}</div>}
+      {project.status === 'import_failed' && <p role="alert">{jobs.find(job => job.kind === 'import')?.error || 'Impor gagal. Coba lagi.'}</p>}
+      {!running && <VideoSource key={project.video_filename || 'draft'} project={project} onBusy={setUploading} {...sourceProps} />}
+      <div className="studio-danger">
+        <button type="button" className="studio-button" disabled={disabled} onClick={() => remove(project.id)}>Hapus proyek</button>
+      </div>
+    </section>
+  </>
 }
 
 export default App

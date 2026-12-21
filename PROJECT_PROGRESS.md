@@ -10,7 +10,8 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
 | Acuan sebelum uji pembuka | [`cb28b31`](https://github.com/FanFauzi/ai-youtube-clipper/commit/cb28b31) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
-| Perubahan terakhir pada aplikasi | [Validasi pembuka lintas episode](backend/QUICK_CLIPS.md#validasi-pembuka-lintas-episode), [uji pembuka tanpa skor](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor) dan editor teks bersama untuk unggahan proyek dan sosial. [Waktu kalimat pada klip satu menit](backend/QUICK_CLIPS.md#mempertahankan-satu-menit) dan [pencocokan lima font Windows](backend/VERTICAL_RENDER.md#gaya-referensi). Periksa penutup klip dan nama font sebelum render. |
+| Navigasi proyek | [Panduan ruang kerja](README.md#ruang-kerja-proyek). Daftar proyek, impor, editor per proyek, antrean dan validasi memakai halaman terpisah. Halaman Media sosial tetap di `#social`. |
+| Fitur unggahan dan evaluasi | [Validasi pembuka lintas episode](backend/QUICK_CLIPS.md#validasi-pembuka-lintas-episode), [uji pembuka tanpa skor](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor) dan editor teks bersama untuk unggahan proyek dan sosial. [Waktu kalimat pada klip satu menit](backend/QUICK_CLIPS.md#mempertahankan-satu-menit) dan [pencocokan lima font Windows](backend/VERTICAL_RENDER.md#gaya-referensi). Periksa penutup klip dan nama font sebelum render. |
 | Pekerjaan berikut yang disarankan | Kumpulkan laporan pengguna dari episode independen, bandingkan kelayakan dan urutan per fokus, lalu uji usulan peringkat pada data terpisah. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
@@ -102,7 +103,7 @@ Hasil yang diharapkan adalah `{"status":"ok"}` dan HTTP 200. Gunakan Ctrl+C sete
 
 | Area | Berkas utama | Perilaku dan batas |
 |---|---|---|
-| Dashboard | `frontend/src/App.jsx`, `VideoLink.jsx`, `AutoClips.jsx` | Proyek, unggahan, tautan, transkripsi dan navigasi berbasis hash. Vite membaca `VITE_API_BASE_URL` tanpa akhiran `/api/v1`. |
+| Dashboard | `frontend/src/App.jsx`, `ProjectLibrary.jsx`, `projectWorkspace.js`, `VideoLink.jsx`, `AutoClips.jsx` | Proyek, unggahan, tautan, transkripsi dan navigasi berbasis hash. Vite membaca `VITE_API_BASE_URL` tanpa akhiran `/api/v1`. |
 | API dan data | `backend/main.py`, `database_models.py`, `video_service.py` | FastAPI, SQLAlchemy, SQLite, pembuatan tabel dan penambahan kolom saat mulai. Validasi FFprobe, 500 MiB dan 7.200 detik per sumber. |
 | Impor | `video_links.py`, `link_import.py` | YouTube publik dan tautan HTTPS langsung. Periksa asal dan batas berkas. Impor cepat dapat menyalin sumber lokal yang cocok atau mengunduh hingga 480p, 720p atau 1080p. [Panduan](backend/VIDEO_LINKS.md). |
 | Pencarian cepat | `QuickMoments.jsx`, `quick_clips.py`, `humor_hooks.py` | Takarir atau SRT → kandidat → pilihan → impor → render. Tidak menjalankan Whisper, Ollama, analisis multimodal penuh atau perbaikan render otomatis. [Panduan](backend/QUICK_CLIPS.md). |
@@ -210,6 +211,12 @@ Buka [Media sosial](http://localhost:5173/#social) melalui `localhost` dan gunak
 4. Uji pemulihan di lingkungan terisolasi tanpa pengiriman eksternal. Hindari menyalakan dua backend dengan akun dan jadwal yang sama. Periksa proyek, transkrip aktif, hasil render dan draf. Tinjau ulang jadwal dan akun sebelum melanjutkan pengiriman. Jangan menimpa cadangan awal dengan basis data hasil uji.
 
 ## Verifikasi
+
+### Perombakan navigasi proyek pada 21 Desember 2026
+
+Halaman utama hanya memuat daftar dan filter proyek. `#new` serta tab Sumber memakai satu formulir untuk tautan dan unggahan lokal. Pembuatan dari file memanggil API pembuatan draf lalu API unggah. Jika unggahan gagal, buka kembali draf yang sudah dibuat. **Buat klip** dan **Transkrip** mengelompokkan pengaturan yang sebelumnya muncul di setiap kartu. **Hasil** menyatukan batch dan render manual. `#queue` menyediakan kontrol antrean dan tautan langsung `#project/{id}/render/{id_render}`. **Uji pembuka** ada di `#review`. API, penyimpanan proyek, pemeringkatan dan fitur Media sosial tetap sama.
+
+Sebanyak 376 tes backend dengan SQLite terisolasi, 44 tes frontend, ESLint dan build Vite lulus. Chrome pada lebar 1366 dan 390 piksel memeriksa pencarian, impor cepat tepat 60 detik, draf, unggahan, perpindahan tab, pilihan batch, tautan riwayat, evaluasi dan kesamaan empat kolom unggahan dengan Media sosial. Simulasi mencakup pemulihan setelah gagal unggah dan impor Whisper dari draf lama. Pemeriksaan baca saja pada aplikasi lokal menemukan 3 proyek dan tautan ke 18 dari 18 hasil render di kedua ukuran layar. Pengujian ini tidak mengirim postingan atau merender ulang video pengguna.
 
 ### Validasi lintas episode pada 21 Desember 2026
 
