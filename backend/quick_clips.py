@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
 import batch_render
 import clip_timing
+import editorial_rank
 import highlights
 import humor_hooks
 import subtitles
@@ -47,7 +48,7 @@ class Search(BaseModel):
     start: int = Field(0, ge=0, lt=MAX_VIDEO_SECONDS)
     end: int | None = Field(None, gt=0, le=MAX_VIDEO_SECONDS)
     seconds: Literal[15, 30, 60] = 30
-    duration_mode: Literal["fixed", "flexible"] = "fixed"
+    duration_mode: Literal["fixed", "flexible", "quality"] = "fixed"
     topic: str = Field("", max_length=100)
     hook: Literal["general", "auto", "humor"] = "general"
     refine_hooks: bool = False
@@ -215,6 +216,8 @@ def youtube_source(url):
 
 
 def humor_mode(query):
+    if query.duration_mode == "quality":
+        return False
     return query.hook == "humor" or (query.hook == "auto" and
                                     bool(humor_hooks.TOPICS.intersection(highlights.WORD.findall(query.topic.casefold()))))
 
@@ -225,10 +228,10 @@ def search_source(source, query):
     original = source.get("original", source["segments"])
     precise = (humor_mode(query) and query.refine_hooks and query.duration_mode == "fixed"
                and query.seconds == 60)
-    return dict(source, original=original, segments=source["sentences"] if precise else original)
+    return dict(source, original=original, segments=source["sentences"] if precise or query.duration_mode == "quality" else original)
 
 
-def candidates(source, query):
+def candidates(source, query, *, model=None):
     source = search_source(source, query)
     left = query.start
     right = min(query.end or source["duration"], source["duration"])
@@ -248,7 +251,21 @@ def candidates(source, query):
         raise HTTPException(422, f"Rentang atau bab yang tersedia kurang dari {target} detik. "
                                  "Perluas rentang, kurangi durasi, atau pilih durasi fleksibel.")
     groups = highlights._groups(source["segments"], source["duration"])
-    if humor_mode(query):
+    quality = query.duration_mode == "quality"
+    if quality:
+        if not any(round(b*1000)-round(a*1000) >= 60000 for a, b in zip([left] + cuts, cuts)):
+            raise HTTPException(422, "Pilih rentang dengan minimal 60 detik dalam satu bab.")
+        weights, _ = model or editorial_rank.load_model()
+        targets = [INTENTS.get(term, {term}) for term in terms]
+        windows = editorial_rank.windows(groups, cuts, left, targets, weights)
+        clips = select_clips(groups, windows, None)
+        positions = {g["start"]: i for i, g in enumerate(groups)}
+        for clip in clips:
+            clip["editorial"] = True
+            clip["intro"] = editorial_rank.first_seconds(groups, positions[round(clip["start"]*1000)])
+            clip["reasons"] = [r for r in clip["reasons"] if r.startswith("Kata kunci:")] + [
+                f"{label} {points}" for label, points in clip["potential"]["factors"].items()]
+    elif humor_mode(query):
         # Keep discovery on the original captions. Finer boundaries only affect placement.
         original = source.get("original", source["segments"])
         dialogue = groups if original is source["segments"] else highlights._groups(original, source["duration"])
@@ -273,17 +290,18 @@ def candidates(source, query):
         targets = [INTENTS.get(term, {term}) for term in terms]
         windows = general_windows(groups, cuts, left, right, target, targets, fixed, query.refine_hooks)
         clips = select_clips(groups, windows, target if fixed else None, query.refine_hooks, terms)
-    # Merged groups can include later speakers. Quote only original cues in the first five seconds.
+    # Quality already quotes the estimated first three seconds. Keep the other modes at five.
     timeline = sorted(clips, key=lambda c: c["start"])
     ends = [c["end"] for c in timeline]
     for clip in clips:
-        clip["intro"] = ""
+        if not quality:
+            clip["intro"] = ""
         clip["closing"] = ""
     for cue in sorted(source["segments"], key=lambda row: row["start"]):
         i = bisect_right(ends, cue["start"])
         while i < len(timeline) and timeline[i]["start"] < cue["end"]:
             clip = timeline[i]
-            if cue["start"] < clip["start"] + 5 and len(clip["intro"]) < 240:
+            if not quality and cue["start"] < clip["start"] + 5 and len(clip["intro"]) < 240:
                 clip["intro"] = (clip["intro"] + " " + cue["text"]).strip()[:240]
             if max(clip["start"], clip["end"] - 5) < cue["end"] <= clip["end"]:
                 clip["closing"] = (clip["closing"] + " " + cue["text"]).strip()[-240:]
@@ -450,8 +468,9 @@ def preview(query):
     url, kind, title = video_links.parse(str(query.source_url))
     if kind != "youtube":
         raise HTTPException(422, "Cari momen cepat membutuhkan tautan YouTube.")
+    model = editorial_rank.load_model() if query.duration_mode == "quality" else None
     key = (url, sha256(query.srt.encode()).digest() if query.srt is not None else None,
-           query.model_dump(exclude={"source_url", "srt"}))
+           query.model_dump(exclude={"source_url", "srt"}), model[1] if model else None)
     with _lock:
         now = time.monotonic()
         for ticket in list(_previews):
@@ -478,7 +497,7 @@ def preview(query):
                 else:
                     source = youtube_source(url)
             source = search_source(source, query)
-            clips = candidates(source, query)
+            clips = candidates(source, query, model=model)
             clip_timing.limits(clips, source, query)
         finally:
             _slots.release()
@@ -488,7 +507,7 @@ def preview(query):
             del _previews[next(iter(_previews))]
         _previews[ticket] = time.monotonic() + TTL, key, source, clips
     return dict(ticket=ticket, clips=deepcopy(clips), cached=cached, ranked_cached=ranked,
-                humor=humor_mode(query), url=url, title=source["title"],
+                editorial=model is not None, humor=humor_mode(query), url=url, title=source["title"],
                 source=source["source"], language=source["language"], duration=source["duration"])
 
 
@@ -549,6 +568,7 @@ def resolve(url, choice):
 def check_interval(clip, target):
     start, end = round(clip["start"] * 1000), round(clip["end"] * 1000)
     if (clip["id"] != f"{start}-{end}" or clip.get("fixed_seconds") != target
+            or (clip.get("editorial") and not 60000 <= end-start <= 120000)
             or (target and end - start != target * 1000)):
         raise HTTPException(409, "Rentang klip berbeda dari durasi yang dipilih. Cari momen lagi.")
 

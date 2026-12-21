@@ -2,6 +2,23 @@
 
 Mode ini memadukan daftar kandidat dan pemilihan banyak klip dari [demo Nalarka](https://www.youtube.com/watch?v=Xu7Y6bV_ZOM&t=169s) dengan [rentang dan SRT](https://www.youtube.com/watch?v=Y7J3vRb-NRU&t=809s), [pencarian momen](https://www.youtube.com/watch?v=Y7J3vRb-NRU&t=993s) dan [pilihan tampilan](https://www.youtube.com/watch?v=Y7J3vRb-NRU&t=1131s) dari Maliki Saputra.
 
+## Model lokal untuk klip 60–120 detik
+
+Pilih **Durasi klip → Hook dan konteks · 60–120 detik (uji coba)**. Pencarian cepat menggunakan takarir Indonesia dari YouTube atau SRT. Tinjau pembuka dan penutup pada video asli sebelum render. Skor ini belum memprediksi retensi. Mode Tepat, Fleksibel dan Humor tetap terpisah.
+
+Latih dari akar repositori di Git Bash pada Windows. Model yang dihasilkan hanya berisi bobot, nama fitur dan jumlah contoh. Pelatihan ulang mengganti model lokal. Pratinjau baru akan memakai bobot baru tanpa mengunduh ulang takarir yang masih tersedia di memori.
+
+```bash
+(cd backend && source .venv312/Scripts/activate && python train_editorial.py "$HOME/Downloads/dataset-klip.jsonl" "$HOME/Downloads/review-klip.csv")
+```
+
+- CSV dan JSONL dicocokkan lewat ID, identitas video, pasangan, waktu dan skor. Setiap pasangan memerlukan dua alternatif berdurasi 60–120 detik. Skor hook, nilai dan konteks masing-masing 0–2. Label usulan positif memerlukan tiga skor 2. Label manusia 0 atau 1 menggantikan usulan setelah verifikasi waktu. Jangan gabungkan alternatif dari dua video menjadi satu pasangan.
+- `train_editorial.py` melatih regresi logistik berpasangan dengan regularisasi L2. Fitur diambil dari `input.transkrip_asr` saja. Judul, waktu, urutan, bukti editorial dan ID tidak menjadi fitur. Dengan satu video, pengujian menyisihkan satu pasangan bergantian. Dengan beberapa video, seluruh pasangan dari satu video disisihkan sekaligus. Angka keluaran tiap metode berurutan menang, seri, kalah. Pembanding adalah skor dialog lama pada teks yang sama dengan durasi dan cakupan yang disamakan.
+- `editorial_rank.py` memakai enam kata awal selama pelatihan. Saat mencari, gunakan takarir yang mulai dalam tiga detik, perkirakan porsi teks yang beririsan dan nilai kalimat pertama. Takarir panjang atau pengenalan ucapan yang salah mengurangi presisi. Sistem belum menilai ekspresi wajah atau memverifikasi isi ucapan.
+- Kandidat harus tetap dalam satu bab dan rentang pilihan. Pembuka perlu pemantik dan istilah spesifik. Cari tanda reaksi atau penjelasan, akhir kalimat dan indikasi kembali ke topik atau simpulan. Periksa hingga empat penutup per pembuka. Bobot maksimum pembuka 30, nilai 25, konteks 20 dan model 25 poin. Pencarian membatasi hasil ke 30 rentang terpisah. Kata kunci dapat mengubah urutan. Jika tidak ada hasil, perluas rentang atau gunakan mode lain.
+- Penyesuaian waktu manual dan usulan jeda menjaga durasi 60–120 detik. Saat batas berubah, skor kembali ke skor dialog umum. Klip panjang meningkatkan waktu encoding dan ukuran berkas. Untuk jalur Reels aplikasi saat ini pilih maksimal 90 detik.
+- Simpan berkas masukan dan `backend/models/editorial-pairs.json` di komputer lokal. Git tidak menyertakan bobot yang dilatih maupun data pribadi. Setelah memasang kode baru, mulai ulang backend bila masih memakai versi lama dan antrean sudah kosong.
+
 ## Uji pembuka tanpa skor
 
 Di **Cari momen cepat**, pilih fokus yang ingin dipakai untuk render dan buka **Opsi pencarian**, centang **Uji Umum dan Humor tanpa melihat skor**. Tekan **Cari momen**. Jika memilih Otomatis, aplikasi menentukan fokus utama dari kata kunci. Uji ini membantu memilih klip humor dengan konteks dan punchline.

@@ -45,8 +45,9 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [duration, setDuration] = useState('30')
-  const flexible = duration.startsWith('flexible-')
-  const target = Number(duration.split('-').at(-1))
+  const quality = duration === 'quality'
+  const flexible = quality || duration.startsWith('flexible-')
+  const target = quality ? 60 : Number(duration.split('-').at(-1))
   const [ids, setIds] = useState([])
   const [batch, setBatch] = useState({ economy: true, overrides: {} })
   const [reuse, setReuse] = useState(false)
@@ -130,8 +131,8 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
       const before = performance.now()
       const query = {
         source_url: normalizeLink(link), seconds: target,
-        duration_mode: flexible ? 'flexible' : 'fixed', refine_hooks: fields.has('refine_hooks'),
-        start, end, topic: fields.get('topic'), hook: fields.get('hook'), srt,
+        duration_mode: quality ? 'quality' : flexible ? 'flexible' : 'fixed', refine_hooks: fields.has('refine_hooks'),
+        start, end, topic: fields.get('topic'), hook: quality ? 'general' : fields.get('hook'), srt,
       }
       const preview = async hook => (await axios.post(base + '/moments/preview', { ...query, hook },
         { signal: controller.signal })).data
@@ -139,7 +140,8 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
       const video = new URL(primary.url).searchParams.get('v')
       const clips = preferRated ? byRating(primary.clips, ratings, video) : primary.clips
       const fixedSeconds = flexible ? null : target
-      checkIntervals(clips, fixedSeconds)
+      checkIntervals(clips, fixedSeconds, quality)
+      if (quality && !primary.editorial) throw Error('Backend belum mendukung model klip 60–120 detik.')
       let review = null
       if (fields.has('compare_hooks')) {
         try {
@@ -160,7 +162,10 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
       setRanges(false)
       setIds(clips.filter(clip => !clip.hook?.inferred).slice(0, Number(fields.get('count'))).map(clip => clip.id))
     } catch (err) {
-      if (!axios.isCancel(err)) setError(axios.isAxiosError(err) ? linkError(err) : err.message)
+      const detail = err.response?.data?.detail
+      if (quality && Array.isArray(detail) && detail.some(item => item.loc?.includes('duration_mode'))) {
+        setError('Backend belum mengenali mode 60–120 detik. Mulai ulang backend setelah antrean selesai.')
+      } else if (!axios.isCancel(err)) setError(axios.isAxiosError(err) ? linkError(err) : err.message)
     } finally {
       setBusy(false)
     }
@@ -175,6 +180,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
         </label>
         <label>Durasi klip
           <select name="duration" value={duration} onChange={e => setDuration(e.target.value)}>
+            <option value="quality">Hook dan konteks · 60–120 detik (uji coba)</option>
             <optgroup label="Durasi tetap">
               {[15, 30, 60].map(n => <option key={n} value={n}>Tepat {n} detik</option>)}
             </optgroup>
@@ -188,24 +194,24 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
         <label>Pilih teratas
           <select name="count" defaultValue="3">{ranks(maxBatch).map(n => <option key={n} value={n}>{n} klip</option>)}</select>
         </label>
-        <label className="quick-topic">Fokus pembuka
+        {!quality && <label className="quick-topic">Fokus pembuka
           <select name="hook" defaultValue="auto">
             <option value="auto">Otomatis dari kata kunci</option>
             <option value="humor">Humor · konteks dan punchline</option>
             <option value="general">Umum</option>
           </select>
-        </label>
+        </label>}
         <details className="quick-advanced">
           <summary>Opsi pencarian · waktu, SRT dan uji pembuka</summary>
           <div className="quick-extra">
         <label>Mulai<input name="start" placeholder="00:00" maxLength={8} /></label>
         <label>Sampai<input name="end" placeholder="Akhir" maxLength={8} /></label>
         <label className="quick-file">SRT sendiri · opsional<input name="srt" type="file" accept=".srt" /></label>
-        <label className="quick-check quick-topic"><input name="refine_hooks" type="checkbox" />
-          Utamakan batas dialog dan variasi topik · uji coba</label>
+        {!quality && <label className="quick-check quick-topic"><input name="refine_hooks" type="checkbox" />
+          Utamakan batas dialog dan variasi topik · uji coba</label>}
         <label className="quick-check quick-topic"><input type="checkbox" checked={preferRated}
           onChange={e => setPreferRated(e.target.checked)} />Dahulukan klip yang saya nilai cocok</label>
-        <label className="quick-check quick-topic"><input name="compare_hooks" type="checkbox" checked={compare} onChange={e => setCompare(e.target.checked)} />
+        {!quality && <><label className="quick-check quick-topic"><input name="compare_hooks" type="checkbox" checked={compare} onChange={e => setCompare(e.target.checked)} />
           Uji Umum dan Humor tanpa melihat skor</label>
         <p className="quick-topic">Dua pencarian pada takarir yang sama. Nilai hingga lima klip per fokus.
           Hanya fokus pilihan Anda yang masuk daftar render.</p>
@@ -215,13 +221,16 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           <p className="quick-topic">Centang sebelum menilai untuk menyertakan kode episode dalam laporan.
             Kode yang sama membantu mengenali video yang diuji berulang.</p>
         </>}
+        </>}
           </div>
         </details>
       </fieldset>
+      {quality ? <p>Model lokal menilai pembuka 3 detik, emosi atau manfaat, serta keutuhan cerita dari takarir.
+        Durasi mengikuti dialog dalam 60–120 detik. Periksa ekspresi dan penutup di video asli.</p> :
       <p className={flexible ? 'quick-warning' : undefined}>{flexible
         ? 'Fleksibel mengikuti dialog. ' + target + ' detik hanya acuan pencarian. Lelucon dapat berakhir jauh lebih cepat.'
         : 'Setiap klip akan berdurasi tepat ' + target + ' detik, termasuk pada fokus Humor. Dialog bisa terpotong.'}
-        {' '}Kata “lucu” mengaktifkan fokus humor.</p>
+        {' '}Kata “lucu” mengaktifkan fokus humor.</p>}
       <div className="form-footer">
         <p>Gunakan video yang boleh Anda proses. Batas 2 jam dan 500 MB. Waktu boleh diisi dalam menit:detik.</p>
         {busy ? <button type="button" onClick={() => request.current?.abort()}>Batalkan</button> :
@@ -242,6 +251,8 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
         {data.requestedEnd > data.duration && <> Bagian setelahnya hingga {timestamp(data.requestedEnd)} belum dicari.
           Gunakan SRT lengkap, kosongkan pilihan SRT untuk mencoba takarir YouTube, atau pilih impor biasa dengan Whisper.</>}
       </p>}
+      {data.editorial && <p>Uji coba dengan label usulan. Skor membantu memilih klip dan belum mengukur retensi.
+        Untuk Facebook Reels, pilih klip maksimal 90 detik.</p>}
       {data.humor && (data.clips[0]?.hook?.inferred
         ? <p className="quick-warning">Belum ada kandidat humor yang kuat. Berikut percakapan dengan perubahan arah
           tanpa penanda tawa. Tinjau konteks dan punchline, lalu centang klip yang cocok.</p>
@@ -284,7 +295,8 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
             <a href={data.url + '&t=' + Math.floor(clip.start)} target="_blank" rel="noreferrer">
               {timestamp(clip.start)} – {timestamp(clip.end)} ↗
             </a>
-            <small>{clip.intro ? 'Takarir pada 5 detik pertama' : 'Tidak ada takarir pada 5 detik pertama'}</small>
+            <small>{clip.editorial ? (clip.intro ? 'Perkiraan 3 detik pertama dari takarir' : 'Periksa pembuka setelah perubahan waktu')
+              : clip.intro ? 'Takarir pada 5 detik pertama' : 'Tidak ada takarir pada 5 detik pertama'}</small>
             {reviewed?.some(row => row.interval_ms === clip.id && row.passed) &&
               <small><b>Layak menurut uji Anda · 4/4</b></small>}
             <PerformanceEvidence result={report?.scores[clip.id]} />
@@ -375,7 +387,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
               ...(!reuse && ranges && { ranges_only: true }),
               render_plan: renderPlan(ids, batch.overrides, batch.economy, batch.resolution, batch.effects) })}>
             {saving ? 'Menyimpan…' : 'Impor & render ' + ids.length + ' klip' +
-              (data.fixedSeconds ? ' × ' + data.fixedSeconds + ' dtk' : ' · fleksibel')}
+              (data.editorial ? ' · 60–120 dtk' : data.fixedSeconds ? ' × ' + data.fixedSeconds + ' dtk' : ' · fleksibel')}
           </button>
         </div>
       </>}

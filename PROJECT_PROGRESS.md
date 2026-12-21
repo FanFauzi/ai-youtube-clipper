@@ -12,6 +12,7 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Acuan sebelum uji pembuka | [`cb28b31`](https://github.com/FanFauzi/ai-youtube-clipper/commit/cb28b31) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
 | Navigasi proyek | [Panduan ruang kerja](README.md#ruang-kerja-proyek). Daftar proyek, impor, editor per proyek, antrean dan validasi memakai halaman terpisah. [Media sosial](README.md#media-sosial) memakai navigasi yang sama di `#social`. |
 | Fitur unggahan dan evaluasi | [Validasi pembuka lintas episode](backend/QUICK_CLIPS.md#validasi-pembuka-lintas-episode), [uji pembuka tanpa skor](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor) dan editor teks bersama untuk unggahan proyek dan sosial. [Waktu kalimat pada klip satu menit](backend/QUICK_CLIPS.md#mempertahankan-satu-menit) dan [pencocokan lima font Windows](backend/VERTICAL_RENDER.md#gaya-referensi). Periksa penutup klip dan nama font sebelum render. |
+| Pemeringkatan lokal | [Hook dan konteks 60–120 detik](backend/QUICK_CLIPS.md#model-lokal-untuk-klip-60120-detik) tersedia sebagai pilihan uji coba. Latih ulang pada instalasi baru. Bobot lokal dikecualikan dari Git. |
 | Pekerjaan berikut yang disarankan | Kumpulkan laporan pengguna dari episode independen, bandingkan kelayakan dan urutan per fokus, lalu uji usulan peringkat pada data terpisah. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
@@ -378,3 +379,20 @@ Setelah milestone berikutnya, catat commit implementasi, perubahan pada alur pen
 Pilih Postingan baru lalu Klip proyek atau File lokal. Dari kalender, gunakan tombol pada tanggal pilihan. Editor menyediakan Kelola akun di bagian tujuan dan peringatan jika meninggalkan perubahan yang belum disimpan. Tidak ada perubahan API, penyimpanan, izin OAuth atau antrean backend.
 
 Lulus 376 tes backend dengan SQLite terisolasi, 46 tes frontend, ESLint dan build Vite. Di Chrome, uji simulasi pada lebar 1366, 390 dan 320 piksel memeriksa navigasi, filter, kalender, statistik dan kartu akun. Pada lebar 1366 dan 390 piksel, uji juga mencakup draf klip proyek dan MP4 lokal, penyalinan teks, pembatalan perubahan, serta peringatan sebelum meninggalkan editor. Simulasi MP4 sintetis di desktop mencakup penolakan konfirmasi, penyimpanan jadwal dan pembatalan kembali ke draf. Pemeriksaan aplikasi lokal hanya membaca daftar dan membuka keempat tab. Tidak ada login OAuth atau pengiriman nyata.
+
+## Model editorial berpasangan · 21 Desember 2026
+
+Pelatihan lokal menggunakan lima pasangan dari satu episode. Seluruh label masih berupa usulan. Versi awal dan skor dialog lama sama-sama memilih 4/5. Sesudah penyesuaian fitur kalimat pertama dan kesinambungan topik, model memilih 5/5 saat tiap pasangan disisihkan bergantian. Angka ini dapat terlalu optimistis karena desain juga memakai pengamatan pada episode tersebut. Satu episode pembanding tanpa label dipakai untuk memeriksa jalur pencarian dan waktu proses saja.
+
+Untuk mengulang pemeriksaan, jalankan [pelatihan](backend/QUICK_CLIPS.md#model-lokal-untuk-klip-60120-detik). Dari backend panggil `quick_clips.youtube_source` sekali per video, lalu `quick_clips.candidates` tiga kali pada takarir yang sama, tanpa topik. Bandingkan `Search(seconds=60, duration_mode="quality", source_url=...)` dan `fixed` menggunakan median `time.process_time()` dan `time.monotonic()`. Waktu tidak mencakup jaringan, pemuatan aplikasi atau render.
+
+| Episode | Mode | Kandidat | CPU | Waktu berlalu |
+| --- | --- | ---: | ---: | ---: |
+| Pengembangan | Hook dan konteks | 30 | 0,828 dtk | 0,906 dtk |
+| Pengembangan | Tepat 60 | 30 | 0,484 dtk | 0,500 dtk |
+| Pembanding | Hook dan konteks | 22 | 0,625 dtk | 0,625 dtk |
+| Pembanding | Tepat 60 | 30 | 0,359 dtk | 0,344 dtk |
+
+Dalam 30 hasil episode pengembangan, tiga dari lima pembuka usulan berada dalam toleransi ±5 detik, dibanding satu pada Tepat 60. Ini hanya kecocokan waktu mulai dengan usulan kasar. Kedua metode memiliki batas durasi yang berbeda. Periksa pembuka tiga detik, emosi atau manfaat serta konteks hingga akhir pada episode baru dengan penilai manusia sebelum mempertimbangkan perubahan bawaan.
+
+Lulus 383 tes backend terisolasi, 47 tes frontend, ESLint dan build. Chrome pada 1366 dan 390 piksel menampilkan hasil pratinjau dan dapat beralih kembali ke Tepat 60. Ekspor sintetis 720p menghasilkan 3.600 frame, video dan audio 120 detik serta SRT lokal 0–120 detik. Pemeriksaan API terisolasi mencakup pengambilan takarir, cache dan pencarian ulang Tepat 60.

@@ -12,8 +12,10 @@ export default function ClipTiming({ base, data, clip, saving, lock, apply }) {
   const [message, setMessage] = useState('')
   const { left, right, latest, earliest } = clip.timing
   const fixed = Boolean(clip.fixed_seconds)
-  const min = fixed ? Math.max(left, earliest - (b-a)) : Math.max(left, end-60000)
-  const max = fixed ? Math.min(latest, right - (b-a)) : Math.min(latest, end-5000)
+  const minimum = clip.editorial ? 60000 : 5000
+  const maximum = clip.editorial ? 120000 : 60000
+  const min = fixed ? Math.max(left, earliest - (b-a)) : Math.max(left, end-maximum)
+  const max = fixed ? Math.min(latest, right - (b-a)) : Math.min(latest, end-minimum)
   async function request(audio) {
     setBusy(true)
     lock(true)
@@ -54,8 +56,8 @@ export default function ClipTiming({ base, data, clip, saving, lock, apply }) {
           if (fixed) setEnd(value + b-a)
           setMessage('')
         }} /></label>
-      {!fixed && <label>Akhir<input type="range" min={Math.max(earliest, start+5000)}
-        max={Math.min(right, start+60000)} step="1" value={end}
+      {!fixed && <label>Akhir<input type="range" min={Math.max(earliest, start+minimum)}
+        max={Math.min(right, start+maximum)} step="1" value={end}
         onChange={e => { setEnd(Number(e.target.value)); setMessage('') }} /></label>}
       <label>Geser subtitle · {shift} ms<input type="range" min="-2000" max="2000" step="10"
         value={shift} onChange={e => setShift(Number(e.target.value))} /></label>

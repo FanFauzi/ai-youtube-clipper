@@ -5,10 +5,10 @@ export const questions = {
   ending: 'Penutupnya tuntas?',
 }
 
-export function checkIntervals(clips, fixedSeconds) {
+export function checkIntervals(clips, fixedSeconds, quality = false) {
   for (const clip of clips) {
     const a = Math.round(clip.start * 1000), b = Math.round(clip.end * 1000)
-    if (clip.id !== a + '-' + b || b <= a || (clip.fixed_seconds ?? null) !== fixedSeconds ||
+    if ((quality && (!clip.editorial || b-a < 60000 || b-a > 120000)) || clip.id !== a + '-' + b || b <= a || (clip.fixed_seconds ?? null) !== fixedSeconds ||
         (fixedSeconds && b - a !== fixedSeconds * 1000)) {
       throw Error('Rentang kandidat berbeda dari pilihan durasi. Cari momen lagi.')
     }

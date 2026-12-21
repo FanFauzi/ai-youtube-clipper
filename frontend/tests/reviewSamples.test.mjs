@@ -59,3 +59,12 @@ test('reject stale or mismatched sources and invalid duration before comparison'
   assert.throws(() => checkIntervals([{ ...clip(0), end: 59, id: '0-59000' }], 60))
   checkIntervals([{ id: '1500-17500', start: 1.5, end: 17.5 }], null)
 })
+
+test('editorial preview checks the mode and both inclusive duration limits', () => {
+  for (const length of [59999, 60000, 120000, 120001]) {
+    const clip = { id: '101-' + (101+length), start: .101, end: (101+length)/1000, editorial: true }
+    if (length < 60000 || length > 120000) assert.throws(() => checkIntervals([clip], null, true))
+    else checkIntervals([clip], null, true)
+    assert.throws(() => checkIntervals([{ ...clip, editorial: false }], null, true))
+  }
+})

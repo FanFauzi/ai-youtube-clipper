@@ -55,6 +55,8 @@ Buka URL Vite, biasanya http://localhost:5173.
 
 ## Unggah file atau impor tautan
 
+Untuk mencari percakapan utuh, buka **Proyek baru → Cari momen cepat → Durasi klip → Hook dan konteks · 60–120 detik (uji coba)**. Model lokal menilai perkiraan tiga detik pertama, emosi atau manfaat dan penutup dari takarir Indonesia. Periksa sendiri awal dan akhir sebelum render. Instalasi baru memerlukan [pelatihan lokal dari pasangan klip](backend/QUICK_CLIPS.md#model-lokal-untuk-klip-60120-detik).
+
 Untuk menguji pembuka humor, centang **Uji Umum dan Humor tanpa melihat skor** di **Cari momen cepat → Opsi pencarian**. Nilai cuplikan acak, periksa hasil per kriteria, lalu unduh laporan atau pilih klip yang ditandai layak. Pilihan render tetap mengikuti fokus utama. [Panduan uji pembuka](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor).
 
 Untuk [validasi lintas episode](backend/QUICK_CLIPS.md#validasi-pembuka-lintas-episode), tandai **Uji independen** sebelum menilai episode baru. Unduh JSON setiap episode. Buka **Uji pembuka → Validasi pembuka lintas episode**, pilih beberapa laporan dan klik **Hitung hasil validasi**. Rekap ini tidak mengubah peringkat.

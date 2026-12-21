@@ -38,12 +38,17 @@ def limits(clips, source, query):
         clip["timing"] = dict(left=left, right=right, latest=latest, earliest=earliest)
 
 
+def duration_bounds(clip):
+    return (60000, 120000) if clip.get("editorial") else (5000, 60000)
+
+
 def edited(clip, source, change, others):
     a, b = change.start_ms, change.end_ms
     bounds = clip["timing"]
     fixed = clip.get("fixed_seconds")
+    minimum, maximum = duration_bounds(clip)
     if (not bounds["left"] <= a <= bounds["latest"] or not bounds["earliest"] <= b <= bounds["right"]
-            or not 5000 <= b-a <= 60000 or (fixed and b-a != fixed*1000)):
+            or not minimum <= b-a <= maximum or (fixed and b-a != fixed*1000)):
         raise HTTPException(422, "Periksa durasi, batas bab, pengantar dan reaksi.")
     if any(c["id"] != clip["id"] and c["id"] == f"{a}-{b}" for c in others):
         raise HTTPException(422, "Rentang ini sudah dipakai kandidat lain.")
@@ -54,12 +59,18 @@ def edited(clip, source, change, others):
                   subtitle_ms=change.subtitle_ms, cuts_caption=any(s["end"] > b/1000 for s in segments),
                   intro=" ".join(s["text"] for s in segments if s["start"] < a/1000+5)[:240],
                   closing=" ".join(s["text"] for s in segments if b/1000-5 < s["end"] <= b/1000)[-240:])
+    if clip.get("editorial"):
+        import editorial_rank
+        groups = highlights._groups(segments, source["duration"])
+        result["intro"] = editorial_rank.first_seconds(groups, 0) if groups and groups[0]["start"] == a else ""
     cues = subtitles.cues(segments, result)
     if not text or not cues:
         raise HTTPException(422, "Tidak ada takarir yang tersisa. Kurangi pergeseran.")
     if not clip.get("hook") and result["id"] != clip["id"]:
         result["potential"] = highlights.potential(result, segments)
         result["reasons"] = ["Waktu disunting", *list(result["potential"]["factors"])[:2]]
+        if clip.get("editorial"):
+            result["reasons"] = ["Waktu disunting · skor dialog umum, periksa ulang pembuka dan penutup"]
     return result, subtitles.render(cues, "vtt")
 
 
@@ -111,8 +122,9 @@ def suggest(clip, opening, closing, reaction=None):
 
     starts = [t for t in range(-600, 601, 20) if bounds["left"] <= a+t <= bounds["latest"]]
     ends = [t for t in range(-600, 601, 20) if bounds["earliest"] <= b+t <= bounds["right"]]
+    minimum, maximum = duration_bounds(clip)
     pairs = [(t, t) for t in starts if t in ends] if clip.get("fixed_seconds") else [
-        (x, y) for x in starts for y in ends if 5000 <= b+y-a-x <= 60000]
+        (x, y) for x in starts for y in ends if minimum <= b+y-a-x <= maximum]
     if not pairs:
         raise HTTPException(422, "Tidak ada jeda yang sesuai dengan batas klip.")
     if clip.get("fixed_seconds"):
