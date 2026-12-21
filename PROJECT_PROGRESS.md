@@ -1,6 +1,6 @@
 # Serah terima Clipforge — AI YouTube Video Clipper
 
-**21 Desember 2026** · [Repositori](https://github.com/FanFauzi/ai-youtube-clipper) · [Panduan kerja](AGENTS.md) · [Roadmap](ROADMAP.md) · [Panduan fitur](README.md)
+**22 Desember 2026** · [Repositori](https://github.com/FanFauzi/ai-youtube-clipper) · [Panduan kerja](AGENTS.md) · [Roadmap](ROADMAP.md) · [Panduan fitur](README.md)
 
 ## Mulai di sini
 
@@ -8,7 +8,7 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 
 | Pemeriksaan | Keadaan saat serah terima |
 |---|---|
-| Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
+| Cabang pengembangan | [`feat/automated-motion-ass`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/automated-motion-ass) dibuat dari `feat/social-oauth-calendar-insights` di `e15a83b`. Pengembangan dan pengujian grafis terpisah dari `main`. |
 | Acuan sebelum uji pembuka | [`cb28b31`](https://github.com/FanFauzi/ai-youtube-clipper/commit/cb28b31) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
 | Navigasi proyek | [Panduan ruang kerja](README.md#ruang-kerja-proyek). Daftar proyek, impor, editor per proyek, antrean dan validasi memakai halaman terpisah. [Media sosial](README.md#media-sosial) memakai navigasi yang sama di `#social`. |
 | Fitur unggahan dan evaluasi | [Validasi pembuka lintas episode](backend/QUICK_CLIPS.md#validasi-pembuka-lintas-episode), [uji pembuka tanpa skor](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor) dan editor teks bersama untuk unggahan proyek dan sosial. [Waktu kalimat pada klip satu menit](backend/QUICK_CLIPS.md#mempertahankan-satu-menit) dan [pencocokan lima font Windows](backend/VERTICAL_RENDER.md#gaya-referensi). Periksa penutup klip dan nama font sebelum render. |
@@ -16,6 +16,14 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pemeringkatan lokal | [Hook dan konteks 60–120 detik](backend/QUICK_CLIPS.md#model-lokal-untuk-klip-60120-detik) tersedia sebagai pilihan uji coba. Latih ulang pada instalasi baru. Bobot lokal dikecualikan dari Git. |
 | Pekerjaan berikut yang disarankan | Nilai pasangan klip di episode latihan, lalu uji [urutan pribadi](backend/QUICK_CLIPS.md#urutan-pribadi-dari-pilihan-klip) dengan laporan v2 dari episode terpisah. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
+
+### Grafis otomatis FFmpeg dan ASS · 22 Desember 2026
+
+[Pengaturan dan alur penggunaan](backend/VERTICAL_RENDER.md#grafis-otomatis) mencakup preset lokal, pengaturan per kelompok atau per klip, perencana berbasis transkrip, empat gaya dan animasi teks serta label. Fitur mati secara bawaan. Tidak diperlukan migrasi data, panggilan AI tambahan atau layanan baru.
+
+- Sebanyak 400 tes backend dan 64 tes frontend lulus. Pemeriksaan lain mencakup lint, build dan simulasi Chrome pada lebar 390 dan 1366 piksel. Uji unggah dan pemilihan cepat menggunakan antrean simulasi hingga 10 slot. Uji render nyata mencakup JPEG, sampel MP4, MP4 720p dan 1080p berdurasi 60 detik dengan 1.800 bingkai dan audio AAC, serta pemeriksaan isi SRT.
+- [Pembandingan terpisah](backend/VERTICAL_RENDER.md#pengukuran-grafis) pada sumber sintetis 12 detik, satu thread per tahap, tiga pasangan 720p. Median waktu tunggu 9,73 detik untuk kedua mode. Estimasi median CPU naik dari 12,58 ke 13,44 detik dan estimasi median puncak RSS dari 229,73 ke 235,25 MiB untuk Komedi dengan tiga grafis. Angka ini hanya berlaku untuk mesin dan contoh tersebut.
+- Canvas ditunda. Sebelum mempertimbangkan lapisan tambahan, ukur pada rekaman podcast dan gameplay nyata dengan gerak kamera, resolusi 1080p serta beberapa klip berurutan. Nilai apakah tambahan visual sepadan dengan waktu tunggu dan memori. Periksa keterbacaan judul, ketepatan sorotan dan wajah kecil. Tidak ada klaim peningkatan retensi.
 
 Nama cabang dan angka di atas adalah catatan pada tanggal tersebut. Periksa Git untuk perubahan sesudahnya. Dokumen ini merangkum kode dan keputusan yang dapat ditelusuri. Riwayat percakapan akun lama, media dan kredensial pribadi tidak diperlukan untuk membaca panduan.
 

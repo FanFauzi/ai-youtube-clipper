@@ -1,0 +1,37 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { preset, savedStyles } from '../src/motionPresets.js'
+import { renderPlan, retimeBatch } from '../src/batchPlan.js'
+import { automaticSettings } from '../src/videoLinkUtils.js'
+import { graphicsProblem } from '../src/motionGraphics.js'
+
+test('graphics inherit by rank, explicitly disable and trim to selection', () => {
+  const motion = preset('podcast')
+  const motions = { 2: 'off', 10: preset('comedy') }
+  const { render_plan } = automaticSettings({ count: 10, motion, motions })
+  assert.deepEqual(render_plan.motion, motion)
+  assert.equal(render_plan.motions.length, 10)
+  assert.deepEqual(render_plan.motions.slice(0, 3), [null, 'off', null])
+  assert.deepEqual(render_plan.motions[9], preset('comedy'))
+  assert.deepEqual(automaticSettings({ count: 3, motions }).render_plan.motions, [null, 'off'])
+  assert.deepEqual(renderPlan([]), { economy: true, resolution: 720, templates: [] })
+})
+
+test('graphics follow retimed and reordered intervals independently from subtitles', () => {
+  const original = { overrides: { a: { style: 'pop' } }, motions: { a: 'off', b: preset('gaming') } }
+  const changed = retimeBatch(original, 'a', 'c')
+  const plan = renderPlan(['b', 'c'], changed.overrides, true, 1080, null, null, changed.motions)
+  assert.deepEqual(plan.motions, [preset('gaming'), 'off'])
+  assert.deepEqual(plan.templates, [null, { style: 'pop' }])
+  assert.equal(original.motions.a, 'off')
+  assert.equal(changed.motions.a, undefined)
+})
+
+test('automatic mode supports manual timed labels and tolerates missing local storage', () => {
+  const graphic = { automatic: preset('education'), labels: [] }
+  assert.equal(graphicsProblem(graphic, 120), '')
+  graphic.labels.push({ name: 'A', start: 91, end: 94 })
+  assert.equal(graphicsProblem(graphic, 120), '')
+  assert.ok(graphicsProblem(graphic, 90))
+  assert.deepEqual(savedStyles(), [])
+})

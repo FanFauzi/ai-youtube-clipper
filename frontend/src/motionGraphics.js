@@ -26,7 +26,7 @@ export function newLabel(at, duration) {
 
 export function graphicsProblem(g, duration) {
   if (!g) return ''
-  const terms = g.keywords.split(',').map(s => s.trim()).filter(Boolean)
+  const terms = (g.keywords ?? '').split(',').map(s => s.trim()).filter(Boolean)
   if (terms.length > 8 || terms.some(t => t.length > 28 || !/[\p{L}\p{N}]/u.test(t))) {
     return 'Pilih maksimal 8 kata atau frasa, masing-masing hingga 28 karakter.'
   }

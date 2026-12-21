@@ -362,8 +362,11 @@ async def upload_project_video(
     if project.status == "transcribing":
         raise HTTPException(status_code=409, detail="Tunggu transkripsi selesai sebelum mengganti video.")
     queue.assert_unlocked(db, project_id)
-    if render_plan and len(render_plan.templates) > auto_clips_count:
-        raise HTTPException(422, "Nomor klip untuk template melebihi jumlah klip.")
+    if render_plan:
+        try:
+            render_plan.check_count(auto_clips_count)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
     saved_path, original_name, duration, size = await save_upload(file, project_id)
     old_path = Path(project.video_path) if project.video_path else None
     parts = list(old_path.parent.glob(old_path.stem[:-1] + "[0-9].mp4")) if project.ranges_only else []

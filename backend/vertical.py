@@ -404,16 +404,20 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
         if settings.graphics:
             g = settings.graphics
             samples = camera.samples
-            if not samples and (g.title or g.labels or g.terms):
+            requests = motion_graphics.requests_for(g, clip, segments)
+            if not samples and requests:
                 # Manual, split and full-screen layouts normally bypass camera tracking.
                 samples = analyze(path, revision, media_start, clip["end"] - clip["start"]).samples
-            events, hidden = motion_graphics.plan(settings, clip, segments, items, camera, samples, appearance)
+            events, hidden = motion_graphics.plan(settings, clip, segments, items, camera, samples,
+                                                   appearance, requests=requests)
             if graphics_report is not None:
                 graphics_report.update(hidden=hidden, faces=any(boxes for _, boxes in samples),
                                        events=[dict(kind=e["kind"], at=e["start"]/1000,
-                                                    end=e["end"]/1000) for e in events])
-            text = subtitles.styled(items, settings.style, origin, appearance, animate=g.animate)
-            text += motion_graphics.dialogue(events, g.accent)
+                                                    end=e["end"]/1000, text=" ".join(e["rows"])) for e in events])
+            animate = g.automatic.animate if g.automatic else g.animate
+            accent = g.automatic.color if g.automatic else g.accent
+            text = subtitles.styled(items, settings.style, origin, appearance, animate=animate)
+            text += motion_graphics.dialogue(events, accent, g.automatic)
             Path(directory, "captions.ass").write_text(text, encoding="utf-8")
         elif settings.burn:
             if settings.style == "clean" and not settings.subtitle:

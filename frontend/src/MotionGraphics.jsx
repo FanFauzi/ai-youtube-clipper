@@ -1,5 +1,7 @@
 import { useMemo } from 'react'
 import { newLabel, suggestions } from './motionGraphics'
+import MotionOptions from './MotionOptions'
+import { preset } from './motionPresets'
 import { termChoice } from './uploadCopy'
 import './MotionGraphics.css'
 
@@ -16,9 +18,12 @@ export default function MotionGraphics({ value, text, duration, at, change, burn
     <summary>Grafis bergerak · {value ? 'Aktif' : 'Nonaktif'}</summary>
     {!value ? <>
       <p>Tambahkan judul, label pembicara dan sorotan dari dialog. Posisi disesuaikan dengan subtitle dan wajah yang terdeteksi.</p>
+      <button type="button" onClick={() => change({ automatic: preset('podcast'), labels: [] })}>Grafis otomatis</button>
       <button type="button" onClick={() => change({ title: ideas.title, title_seconds: 2.5,
-        labels: [], keywords: '', animate: true, accent: 'lime' })}>Aktifkan grafis</button>
+        labels: [], keywords: '', animate: true, accent: 'lime' })}>Atur manual</button>
     </> : <div className="motion-fields">
+      {value.automatic ? <MotionOptions single burn={burn} labels={!!value.labels.length}
+        value={value.automatic} change={automatic => update({ automatic })} /> : <>
       <label>Judul pembuka
         <input value={value.title} maxLength={64} placeholder="Kosongkan untuk melewati judul"
           onChange={e => update({ title: e.target.value })} />
@@ -31,6 +36,7 @@ export default function MotionGraphics({ value, text, duration, at, change, burn
         {Object.entries(accents).map(([key, name]) => <button type="button" key={key} className={'mg-' + key}
           aria-pressed={value.accent === key} onClick={() => update({ accent: key })}>{name}</button>)}
       </div>
+      </>}
       <strong>Label pembicara · {value.labels.length}/8</strong>
       {value.labels.map((item, i) => <div className="motion-label" key={i}>
         <label>Nama {i+1}<input value={item.name} maxLength={32} placeholder="Nama pembicara"
@@ -44,6 +50,7 @@ export default function MotionGraphics({ value, text, duration, at, change, burn
       </div>)}
       <button type="button" disabled={value.labels.length >= 8 || duration < .5}
         onClick={() => update({ labels: [...value.labels, newLabel(at, duration)] })}>+ Label pada {at} dtk</button>
+      {!value.automatic && <>
       <label>Kata penting · pisahkan dengan koma
         <input value={value.keywords} maxLength={180} placeholder="Contoh: kopi hitam, olahraga"
           onChange={e => update({ keywords: e.target.value })} />
@@ -58,6 +65,7 @@ export default function MotionGraphics({ value, text, duration, at, change, burn
       </div>
       {burn && <label className="motion-check"><input type="checkbox" checked={value.animate}
         onChange={e => update({ animate: e.target.checked })} />Animasikan subtitle mengikuti dialog</label>}
+      </>}
       <p>Waktu sorotan diperkirakan jika waktu kata tidak tersedia. Pilih Cek bingkai untuk melihat waktu tampil dan grafis yang dilewati. Periksa posisi saat adegan berganti.</p>
       {problem && <p role="alert">{problem}</p>}
       <div className="crop-actions">
@@ -68,12 +76,12 @@ export default function MotionGraphics({ value, text, duration, at, change, burn
         <strong>Waktu grafis · {report.events.length} tampil</strong>
         {report.hidden > 0 && <p>{report.hidden} grafis dilewati karena area penuh.</p>}
         {!report.faces && <p>Wajah tidak terdeteksi. Periksa bingkai secara manual.</p>}
-        {value.keywords.trim() && !report.events.some(e => e.kind === 'keyword') &&
+        {value.keywords?.trim() && !report.events.some(e => e.kind === 'keyword') &&
           <p>Sorotan belum tampil. Periksa kata di dialog dan ruang yang tersedia.</p>}
         <div className="crop-modes">{report.events.map((e, i) =>
           <button key={i} type="button" disabled={queueActive}
             onClick={() => show('preview', Math.round((e.at+e.end)*5)/10)}>
-            {kinds[e.kind]} · {e.at.toFixed(1)} dtk
+            {kinds[e.kind]} · {e.at.toFixed(1)} dtk{e.text && ' · ' + e.text}
           </button>)}</div>
       </div>}
       <button type="button" onClick={() => change(null)}>Matikan grafis</button>

@@ -5,14 +5,15 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+import motion_planner
 import subtitles
 
 
 class Label(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, allow_inf_nan=False)
     name: str = Field(min_length=1, max_length=32, pattern=r"^[^\x00-\x1f]+$")
-    start: float = Field(ge=0, lt=60)
-    end: float = Field(gt=0, le=60)
+    start: float = Field(ge=0, lt=120)
+    end: float = Field(gt=0, le=120)
 
     @model_validator(mode="after")
     def interval(self):
@@ -23,6 +24,7 @@ class Label(BaseModel):
 
 class Graphics(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, allow_inf_nan=False)
+    automatic: motion_planner.Automation | None = None
     title: str = Field("", max_length=64, pattern=r"^[^\x00-\x1f]*$")
     title_seconds: float = Field(2.5, ge=1, le=5)
     labels: list[Label] = Field(default_factory=list, max_length=8)
@@ -36,6 +38,8 @@ class Graphics(BaseModel):
 
     @model_validator(mode="after")
     def bounded_terms(self):
+        if self.automatic and (self.title or self.keywords):
+            raise ValueError("Pilih judul dan kata penting manual atau otomatis.")
         if len(self.terms) > 8 or any(len(t) > 28 or not tokens(t) for t in self.terms):
             raise ValueError("Gunakan hingga delapan kata atau frasa pendek.")
         return self
@@ -86,7 +90,7 @@ def protected_faces(samples, camera, settings):
     """Project all sampled faces into vertical bands. Reserve the full width for safety."""
     gaming = settings.layout == "gaming"
     if gaming:
-        yield 0, 60000, 0, 410
+        yield 0, 120000, 0, 410
     for i, (aspect, faces) in enumerate(samples):
         # Include both adjacent observations during a camera pan.
         start, end = max(0, i * 1000 - 500), (i + 1) * 1000 + 500
@@ -132,9 +136,9 @@ def _layout(kind, text):
     return rows, size, scale, round(min(550, width) / 2 + 26), round(size * len(rows) * .68 + 18)
 
 
-def plan(settings, clip, segments, items, camera, samples, appearance):
-    """Choose one stable position per event; omit it if no free band exists."""
-    g = settings.graphics
+def requests_for(g, clip, segments):
+    if g.automatic:
+        return motion_planner.requests(g.automatic, segments, clip, g.labels)
     origin = round(clip["start"] * 1000)
     duration = round(clip["end"] * 1000) - origin
     requests = []
@@ -143,6 +147,14 @@ def plan(settings, clip, segments, items, camera, samples, appearance):
     requests.extend((round(l.start * 1000), round(l.end * 1000), "label", l.name) for l in g.labels)
     if g.terms:
         requests.extend(accents(segments, clip, g.terms))
+    return requests
+
+
+def plan(settings, clip, segments, items, camera, samples, appearance, *, requests=None):
+    """Choose one stable position per event. Omit it if no free band exists."""
+    if requests is None:
+        requests = requests_for(settings.graphics, clip, segments)
+    origin = round(clip["start"] * 1000)
     bands = list(protected_faces(samples, camera, settings))
     if items:
         y = round(1280 * appearance.position / 100)
@@ -163,7 +175,7 @@ def plan(settings, clip, segments, items, camera, samples, appearance):
     return events, len(requests) - len(events)
 
 
-def dialogue(events, accent):
+def dialogue(events, accent, automatic=None):
     """Draw a plate, accent rule and text using only trusted ASS formatting."""
     color = {"lime": "&H6AF3D7&", "gold": "&H57E4FF&", "sky": "&HFFDB66&"}[accent]
     lines = []
@@ -175,8 +187,18 @@ def dialogue(events, accent):
         x = 54 + w if label else 360
         dx, dy = (-16, 0) if label else (0, 14)
 
+        travel, fade = 160, 85
+        if automatic:
+            travel, distance = {"minimal": (220, 5), "balanced": (160, 14),
+                                "dynamic": (110, 22)}[automatic.intensity]
+            dx, dy = (-distance, 0) if label else (0, distance)
+            if automatic.preset == "gaming":
+                dx, dy, fade = -distance, 0, 45
+            elif automatic.preset == "education":
+                travel, fade = travel + 60, 115
+
         def layer(order, x, y, tags, body):
-            move = rf"\move({x+dx},{y+dy},{x},{y},0,160)\fad(85,110)"
+            move = rf"\move({x+dx},{y+dy},{x},{y},0,{travel})\fad({fade},110)"
             lines.append(f"Dialogue: {order},{start},{end},Main,,0,0,0,,"
                          + r"{\bord0\shad0" + move + tags + "}" + body)
 
@@ -186,11 +208,16 @@ def dialogue(events, accent):
 
         dark = "&H181410&"
         plate(1, x-w, y-h, 2*w, 2*h, color if label else dark)
+        if label and automatic:
+            plate(2, x-w, y-h, 6, 2*h, "&HFFFFFF&")
         if not label:
             plate(2, x-w, y-h, 7, 2*h, color)
         ink = dark if label else color if kind == "keyword" else "&HFFFFFF&"
         tags = rf"\an5\q2\fnArial\b1\fs{size}\1c{ink}\fscx{scale}"
-        if kind == "keyword":
-            tags += rf"\fscx{round(scale*.85)}\fscy85\t(0,130,\fscx{scale}\fscy100)"
+        if kind == "keyword" or (automatic and kind == "title"):
+            initial = {"minimal": 96, "balanced": 88, "dynamic": 78}[automatic.intensity] if automatic else 85
+            tags += rf"\fscx{round(scale*initial/100)}\fscy{initial}\t(0,130,\fscx{scale}\fscy100)"
+            if automatic and automatic.preset == "comedy" and automatic.intensity != "minimal":
+                tags += rf"\t(130,205,\fscx{round(scale*.94)}\fscy94)\t(205,285,\fscx{scale}\fscy100)"
         layer(3, x, y, tags, r"\N".join(subtitles.ass_text(row) for row in event["rows"]))
     return "\n".join(lines) + "\n"

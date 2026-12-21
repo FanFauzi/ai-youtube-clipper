@@ -70,6 +70,19 @@ class AutomaticClipTests(ProjectTestCase):
             self.assertEqual((settings.style, settings.progress_bar), ("karaoke", True))
             self.assertEqual((settings.subtitle.font, settings.subtitle.position), ("Georgia", 60))
 
+    def test_upload_motion_rank_and_bounds_checked_before_saving(self):
+        fields = dict(motion=dict(preset="education"), motions=["off", None])
+        def upload(count):
+            return self.client.post(self.base + "/video", params={"auto_clips_count": count},
+                                    files={"file": ("sample.mp4", b"file")},
+                                    data={"render_plan": json.dumps(fields)})
+        self.assertEqual(upload(1).status_code, 422)
+        main.save_upload.assert_not_called()
+        upload(2).raise_for_status()
+        first, second = self.render.call_args_list
+        self.assertIsNone(first.args[4].graphics)
+        self.assertEqual(second.args[4].graphics.automatic.preset, "education")
+
     def test_upload_to_two_ranked_videos_and_matching_srt(self):
         result = self.upload(auto_clips_count=2, layout="gaming")
         self.assertEqual(result.status_code, 200, result.text)

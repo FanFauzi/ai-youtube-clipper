@@ -13,7 +13,7 @@ import { checkIntervals, prepareReview } from './reviewSamples'
 import { HookReview, ReviewResults } from './HookReview'
 import ClipPreview from './ClipPreview'
 import ClipTiming from './ClipTiming'
-import { maxBatch, ranks, renderPlan } from './batchPlan'
+import { maxBatch, ranks, renderPlan, retimeBatch } from './batchPlan'
 import './QuickMoments.css'
 
 function timestamp(seconds) {
@@ -115,13 +115,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
     setData(old => old?.ticket !== data.ticket ? old : ({ ...old, ticket, performance: null, audio: null, personal: false, profile: null,
       clips: old.clips.map(c => c.id === previous ? { ...clip, track } : c) }))
     setIds(old => old.map(id => id === previous ? clip.id : id))
-    setBatch(old => {
-      if (previous === clip.id) return old
-      const overrides = { ...old.overrides }
-      if (overrides[previous]) overrides[clip.id] = overrides[previous]
-      delete overrides[previous]
-      return { ...old, overrides }
-    })
+    setBatch(old => retimeBatch(old, previous, clip.id))
   }
 
   async function search(event) {
@@ -132,7 +126,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
     setBusy(true)
     setData(null)
     setPlaying(null)
-    setBatch(old => ({ ...old, overrides: {} }))
+    setBatch(old => ({ ...old, overrides: {}, motions: {} }))
     setError('')
     try {
       const start = seconds(fields.get('start')) ?? 0
@@ -384,7 +378,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           Transkripsi dan analisis ulang memerlukan video lengkap. Jika pengambilan sebagian tidak didukung
           atau rentang terlalu luas, aplikasi akan mencoba unduhan penuh.</p>}
         <details className="studio-fold">
-          <summary>Pengaturan render · tata letak, subtitle dan efek</summary>
+          <summary>Pengaturan render · tata letak, subtitle, grafis dan efek</summary>
         <fieldset disabled={saving} className="quick-options">
           {!reuse && <label>Unduhan
             <select value={settings.max_resolution} onChange={e => change({ max_resolution: Number(e.target.value) })}>
@@ -424,7 +418,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           <button type="button" disabled={!ids.length || saving || editing || reviewing}
             onClick={() => onImport({ ticket: data.ticket, ids, fixed_seconds: data.fixedSeconds, ...settings, reuse_project: reuse ? data.local.id : null,
               ...(!reuse && ranges && { ranges_only: true }),
-              render_plan: renderPlan(ids, batch.overrides, batch.economy, batch.resolution, batch.effects) })}>
+              render_plan: renderPlan(ids, batch.overrides, batch.economy, batch.resolution, batch.effects, batch.motion, batch.motions) })}>
             {saving ? 'Menyimpan…' : 'Impor & render ' + ids.length + ' klip' +
               (data.editorial ? ' · 60–120 dtk' : data.fixedSeconds ? ' × ' + data.fixedSeconds + ' dtk' : ' · fleksibel')}
           </button>

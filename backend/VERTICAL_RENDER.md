@@ -69,7 +69,40 @@ Endpoint `POST /api/v1/projects/{project_id}/highlights/{clip_id}/vertical/refer
 
 ## Grafis bergerak
 
-Fitur ini opsional dan berlaku untuk satu highlight tersimpan. Di **Grafis bergerak**, klik **Aktifkan grafis**. Saran judul dan kata berasal dari teks klip yang tersedia. Editor memakai kalimat pertama, frekuensi kata dan singkatan. Pemrosesan berlangsung lokal tanpa memanggil Whisper atau layanan generatif.
+Fitur ini opsional dan mati secara bawaan. FFmpeg menggambar pelat, aksen, teks dan takarir dalam satu filter ASS. Video tetap menggunakan waktu sumber. Tidak ada layanan AI tambahan untuk grafis.
+
+### Grafis otomatis
+
+Di **Cari momen cepat → Pengaturan render** atau **Klip otomatis**, pilih gaya untuk kelompok. Buka **Atur template dan grafis per klip** untuk mengganti gaya atau mematikannya pada klip tertentu. Pilihan cepat mengikuti ID interval, termasuk saat waktu disunting. Pada pemilihan otomatis, nomor mengikuti urutan awal. Pekerja antrean memproses maksimal 10 klip bergiliran. Biarkan **Hemat CPU dan RAM saat render** aktif bila perlu membatasi thread.
+
+| Gaya | Gerak dan tempo | Contoh prioritas kata |
+| --- | --- | --- |
+| Podcast | Masuk lembut, judul 2,7 dtk | cerita, pengalaman |
+| Komedi | Pantulan singkat, judul 2,05 dtk | kaget, absurd |
+| Gaming | Geser cepat, judul 1,8 dtk | clutch, level |
+| Edukasi | Masuk bertahap, judul 3 dtk | rumus, solusi |
+
+- Perencana lokal membaca transkrip pada batas akhir klip. Judul mengutip hingga delapan kata dari awal giliran pertama dalam tiga detik pertama, maksimal 54 karakter sebelum elipsis. Bila kutipan terlalu pendek atau terlambat, judul dilewati.
+- Sorotan mengikuti waktu kata atau estimasi dari panjang kata dalam segmen. Urutan prioritas mempertimbangkan istilah preset, singkatan, persentase, frekuensi dan panjang kata. Setiap istilah tampil paling banyak sekali. Minimal, Seimbang dan Dinamis membatasi jumlah ke 3, 5 dan 8 sorotan dengan jarak awal minimal 14, 8 dan 4,5 detik. Sorotan menghindari judul dan label.
+- Nama kanal opsional tampil sekali. Label pembicara manual di editor menggantikan nama kanal. Tidak ada penebakan identitas. **Simpan gaya di peramban** menyimpan maksimal 12 gaya termasuk nama kanal. Nama dan waktu pembicara tidak ikut tersimpan.
+- Untuk pratinjau satu highlight, pilih **Grafis bergerak → Grafis otomatis**, terapkan gaya yang sama dan klik **Cek bingkai** atau **Pembuka 4 dtk**. Daftar menampilkan waktu dan teks. Pratinjau tersedia setelah sumber video disimpan.
+- API batch menggunakan `render_plan.motion` untuk gaya kelompok dan `render_plan.motions` untuk pilihan setiap klip. Nilai `null` mengikuti kelompok, `"off"` mematikan grafis, dan objek menggantikan gaya kelompok. Editor tunggal memakai `graphics.automatic`. Permintaan lama tetap didukung.
+
+### Pengukuran grafis
+
+Dari akar proyek dengan Git Bash untuk Windows, jalankan saat antrean dan pengujian lain sudah selesai.
+
+```bash
+(cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python benchmark_motion.py)
+```
+
+Skrip membuat sumber sintetis 640×360 30 fps dengan audio di direktori sementara dan menghapus hasil setelah pengujian. Setiap pasangan memakai klip, takarir, tata letak vertikal, satu thread per tahap dan resolusi yang sama. Urutan mati dan Komedi dibalik pada pengulangan berikutnya. Setiap ekspor memakai kunci cache kamera baru. Skrip memeriksa durasi MP4, jumlah bingkai, resolusi, audio AAC, kesamaan SRT dan kemunculan grafis.
+
+Bawaan menguji tiga pasang klip 12 detik pada 720p. Tambahkan `--seconds 60 --resolution 1080 --repeats 3` untuk pengujian yang lebih berat. Kolom `wall_s` mencatat waktu nyata, `cpu_s_est` memperkirakan total detik CPU Python dan FFmpeg, dan `rss_mib_est` memperkirakan puncak gabungan memori proses dalam MiB. Pengambilan sampel setiap 100 ms bisa melewatkan lonjakan singkat dan sebagian waktu CPU. Durasi tidak mencakup unduhan, Whisper atau antrean. Hasil sintetis tidak mewakili semua rekaman.
+
+### Grafis manual
+
+Di **Grafis bergerak**, klik **Atur manual**. Saran judul dan kata berasal dari teks klip yang tersedia. Editor memakai kalimat pertama, frekuensi kata dan singkatan. Pemrosesan berlangsung lokal tanpa memanggil Whisper atau layanan generatif.
 
 - **Judul pembuka** masuk dengan gerakan pendek dan memudar di akhir. Ubah judul hingga 64 karakter, atur durasi 1–5 detik, atau kosongkan untuk melewatinya. Warna limau, emas atau biru berlaku untuk semua grafis.
 - **Label pembicara** masuk dari kiri. Geser waktu pratinjau, klik **+ Label**, lalu isi nama hingga 32 karakter dan rentang dalam detik sejak awal klip. Maksimal delapan label, masing-masing minimal 0,5 detik. Nama dan waktunya ditentukan pengguna. Deteksi wajah hanya membantu memilih posisi.
@@ -78,7 +111,7 @@ Fitur ini opsional dan berlaku untuk satu highlight tersimpan. Di **Grafis berge
 
 **Cek bingkai** membuat satu JPEG dan daftar waktu. Klik waktu untuk meninjau pertengahan grafis. **Pembuka 4 dtk** membuat MP4 720p dari awal hingga empat detik atau sepanjang sisa klip. Untuk adegan lain gunakan pratinjau dari waktu yang dipilih. Setelah mengubah pengaturan, perbarui pratinjau. **Matikan grafis** menghapus pilihan grafis di editor.
 
-Backend memakai satu filter ASS untuk grafis dan subtitle. Posisi tetap sepanjang satu kemunculan. Urutan penempatan dimulai dari judul, lalu label dan sorotan. Area subtitle aktif, wajah yang terdeteksi, panel kamera gaming dan grafis sebelumnya disisihkan. Jika ruang habis, grafis dilewati. Coba geser waktu label, pendekkan judul, atau ubah posisi subtitle. Pelacakan memakai sampel kecil satu kali per detik yang digunakan kembali dari cache kamera. Pada mode manual, Podcast dan Layar utuh, pemeriksaan pertama dapat menambah waktu tunggu. Wajah kecil, gerakan cepat, pergantian adegan dan elemen antarmuka game tetap perlu diperiksa manual.
+Backend memakai satu filter ASS untuk grafis dan subtitle. Posisi tetap sepanjang satu kemunculan. Mode manual menempatkan judul, label, lalu sorotan. Mode otomatis mengurutkan kejadian berdasarkan waktu. Area subtitle aktif, wajah yang terdeteksi, panel kamera gaming dan grafis sebelumnya disisihkan. Jika ruang habis, grafis dilewati. Coba geser waktu label, pendekkan judul, atau ubah posisi subtitle. Pelacakan memakai sampel kecil satu kali per detik yang digunakan kembali dari cache kamera. Pada mode manual, Podcast dan Layar utuh, pemeriksaan pertama dapat menambah waktu tunggu. Wajah kecil, gerakan cepat, pergantian adegan dan elemen antarmuka game tetap perlu diperiksa manual.
 
 Contoh nilai `graphics` di badan permintaan `vertical/preview`, `sample`, `queue` atau `render` berikut memakai waktu relatif klip. Untuk menonaktifkan fitur, hilangkan properti ini atau kirim `null`.
 

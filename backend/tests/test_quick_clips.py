@@ -451,7 +451,9 @@ class QuickFlowTests(ProjectTestCase):
         part = self.client.get(url + "Y7J3vRb-NRU", headers={"Range": "bytes=0-1"})
         self.assertEqual((part.status_code, part.content), (206, b"ol"))
         quick_choice = dict(ticket=result["ticket"], ids=[r["id"] for r in result["clips"]], reuse_project="demo",
-                            render_plan=dict(economy=True, resolution=1080, templates=[None, dict(style="clean")]),
+                            render_plan=dict(economy=True, resolution=1080, templates=[None, dict(style="clean")],
+                                             motion=dict(preset="podcast"),
+                                             motions=[None, "off"] + [None]*7 + [dict(preset="gaming")]),
                             style="pop", subtitle=dict(font="Impact", size=54, position=34, color="#FF7722"))
         body = dict(source_url=URL, import_video=True, quick=quick_choice)
         with patch("video_service.inspect_video", return_value=(160, 3)), \
@@ -463,6 +465,11 @@ class QuickFlowTests(ProjectTestCase):
                 self.assertTrue(call.args[3]["economy"])
                 self.assertEqual(settings["resolution"], 1080)
                 self.assertEqual(call.args[3]["clip_id"], quick_choice["ids"][number-1])
+                if number == 2:
+                    self.assertIsNone(settings["graphics"])
+                else:
+                    self.assertEqual(settings["graphics"]["automatic"]["preset"],
+                                     "gaming" if number == 10 else "podcast")
                 self.assertEqual(settings["style"], "clean" if number == 2 else "pop")
                 if number != 2:
                     self.assertEqual(settings["subtitle"]["color"], "#FF7722")
