@@ -10,8 +10,8 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
 | Acuan sebelum uji pembuka | [`cb28b31`](https://github.com/FanFauzi/ai-youtube-clipper/commit/cb28b31) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
-| Perubahan terakhir pada aplikasi | [Uji pembuka tanpa skor](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor) dan editor teks bersama untuk unggahan proyek dan sosial. [Waktu kalimat pada klip satu menit](backend/QUICK_CLIPS.md#mempertahankan-satu-menit) dan [pencocokan lima font Windows](backend/VERTICAL_RENDER.md#gaya-referensi). Periksa penutup klip dan nama font sebelum render. |
-| Pekerjaan berikut yang disarankan | Uji usulan peringkat pada episode baru dengan riwayat terukur. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
+| Perubahan terakhir pada aplikasi | [Validasi pembuka lintas episode](backend/QUICK_CLIPS.md#validasi-pembuka-lintas-episode), [uji pembuka tanpa skor](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor) dan editor teks bersama untuk unggahan proyek dan sosial. [Waktu kalimat pada klip satu menit](backend/QUICK_CLIPS.md#mempertahankan-satu-menit) dan [pencocokan lima font Windows](backend/VERTICAL_RENDER.md#gaya-referensi). Periksa penutup klip dan nama font sebelum render. |
+| Pekerjaan berikut yang disarankan | Kumpulkan laporan pengguna dari episode independen, bandingkan kelayakan dan urutan per fokus, lalu uji usulan peringkat pada data terpisah. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
 Nama cabang dan angka di atas adalah catatan pada tanggal tersebut. Periksa Git untuk perubahan sesudahnya. Dokumen ini merangkum kode dan keputusan yang dapat ditelusuri. Riwayat percakapan akun lama, media dan kredensial pribadi tidak diperlukan untuk membaca panduan.
@@ -210,6 +210,14 @@ Buka [Media sosial](http://localhost:5173/#social) melalui `localhost` dan gunak
 4. Uji pemulihan di lingkungan terisolasi tanpa pengiriman eksternal. Hindari menyalakan dua backend dengan akun dan jadwal yang sama. Periksa proyek, transkrip aktif, hasil render dan draf. Tinjau ulang jadwal dan akun sebelum melanjutkan pengiriman. Jangan menimpa cadangan awal dengan basis data hasil uji.
 
 ## Verifikasi
+
+### Validasi lintas episode pada 21 Desember 2026
+
+**Status bukti pengguna.** Belum tersedia laporan pengguna dengan episode independen yang dapat dikonfirmasi pada sesi ini. Jangan menganggap hasil uji simulasi sebagai peningkatan akurasi. Algoritma dan pilihan render tidak berubah.
+
+[Prosedur](backend/QUICK_CLIPS.md#validasi-pembuka-lintas-episode) memakai penandaan sebelum pencarian, pemeriksaan jawaban, pengelompokan setelan dan satu laporan per episode dalam tiap kelompok. Laporan lama memerlukan ID video dan konfirmasi manual. Lihat `frontend/src/EpisodeValidation.jsx` dan `episodeEvaluation.js`. Jalankan `(cd frontend && node --test tests/episodeEvaluation.test.mjs)` di Git Bash untuk mengulang uji logika. Tidak perlu memulai layanan tambahan.
+
+Sebanyak 41 tes frontend, ESLint dan build Vite lulus. Chrome dengan data sintetis di lebar 1366 dan 390 piksel memeriksa penandaan, ekspor, pembacaan laporan lama, duplikat, berkas rusak, pembersihan panel dan pengiriman simulasi dengan tiket awal. Dua episode sintetis dengan tiga rentang unik masing-masing tetap menghasilkan enam rentang setelah duplikat dibuang. Rekap yang diunduh tidak menyertakan ID atau kode episode.
 
 ### Uji pembuka pada 21 Desember 2026
 

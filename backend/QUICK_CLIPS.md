@@ -14,6 +14,21 @@ Di **Cari momen cepat**, pilih fokus yang ingin dipakai untuk render dan centang
 
 Gunakan episode yang berbeda dari data pengembangan. Pisahkan laporan durasi Tepat dan Fleksibel. Catat secara terpisah bila beberapa rentang mengulang topik yang sama. Jumlah klip layak mengukur penilaian editorial pribadi. Dampak terhadap penonton memerlukan [data publikasi](HOOK_PERFORMANCE.md).
 
+## Validasi pembuka lintas episode
+
+Pilih episode sebelum melihat hasil. Gunakan episode baru dari beberapa pembicara, masing-masing dengan tautan asli. Singkirkan materi yang pernah dipakai untuk menyetel aturan atau diunggah ulang. Gunakan setelan pencarian yang sama untuk tiap episode, termasuk kata kunci yang sebanding. Simpan juga catatan percobaan tanpa kandidat di kedua fokus karena percobaan tersebut tidak menghasilkan laporan.
+
+1. Di **Cari momen cepat**, centang **Uji Umum dan Humor tanpa melihat skor** lalu **Uji independen** sebelum mencari. Selesaikan penilaian dan unduh JSON untuk tiap episode. Laporan uji biasa tetap terpisah.
+2. Di halaman proyek, buka **Validasi pembuka lintas episode**. Pilih semua laporan yang hendak dibandingkan sekaligus, maksimal 50 berkas JSON berukuran hingga 64 KB per berkas. Untuk laporan versi awal tanpa kode episode, isi ID YouTube 11 karakter dan konfirmasikan bahwa penilaiannya independen. Abaikan berkas yang tidak diketahui asalnya.
+3. Klik **Hitung hasil validasi**. Periksa berkas tidak valid dan konflik. Pilih **Unduh rekap JSON** untuk menyimpan ringkasan lokal. **Bersihkan** menghapus pilihan dari panel. Membaca laporan tidak memerlukan jaringan, pemrosesan video atau Whisper.
+4. Periksa jumlah episode dengan kandidat per fokus, proporsi klip layak, dan perbandingan di episode yang memiliki kedua fokus. Ulangi dengan episode terpisah setelah perubahan algoritma. Jangan memasukkan kembali episode yang sudah dipakai untuk menyetel algoritma sebagai uji independen berikutnya.
+
+**Cara membaca angka.** Klip layak memenuhi keempat kriteria. Jumlah klip layak dan tersedia dijumlahkan per fokus. Perbandingan berpasangan memakai selisih proporsi layak Humor dikurangi Umum di setiap episode dengan kedua fokus, kemudian merata-ratakannya dengan bobot sama per episode. Jika hanya satu fokus memiliki kandidat, episode tetap masuk hitungan cakupan. Rentang yang sama pada kedua fokus dihitung sekali dalam jumlah rentang unik dan masuk ke kedua daftar dengan jawaban yang sama.
+
+**Urutan tepat** mengukur urutan awal sebelum pengaruh audio, preferensi pribadi dan statistik. Dalam tiap daftar, pasangkan setiap klip layak dengan setiap klip yang gagal. Hitung bagian pasangan yang menempatkan klip layak lebih tinggi. Rata-ratakan antar-episode yang punya kedua jenis klip. Daftar dengan semua klip layak atau semua gagal tidak memberi informasi tentang urutan. Ukuran ini hanya menilai lima teratas yang sudah dipilih, bukan semua kandidat yang terlewat.
+
+**Batas validasi.** Mode Tepat dan Fleksibel, target durasi dan opsi batas dialog dipisahkan. Dalam satu kelompok, laporan identik per sumber dihitung sekali. Dua hasil berbeda dari satu sumber mengeluarkan sumber itu dari kelompok. Kode episode memakai SHA-256 dari ID video dengan awalan tetap di peramban pada localhost atau HTTPS. Kode ini bisa dicocokkan jika ID sudah diketahui. Kode tidak membuktikan kebaruan materi, mengenali unggahan ulang, atau mengidentifikasi penilai. Rekap tidak memuat kode, nama berkas, tautan atau transkrip. Penilaian ini bersifat deskriptif dan tidak mengaktifkan perubahan peringkat otomatis.
+
 ## Meninjau batas dan menyelaraskan subtitle
 
 1. Jalankan **Cari momen**. Jika ada sumber lokal lengkap, pilih **Bandingkan audio 5 teratas** untuk memeriksa potongan pendek satu per satu. Aplikasi memeriksa volume di batas klip, detik pertama dan sekitar reaksi yang dikenali pada teks. Kenaikan volume juga bisa berasal dari musik atau suara game. Dengarkan pembuka dan penutup sebelum memutuskan.

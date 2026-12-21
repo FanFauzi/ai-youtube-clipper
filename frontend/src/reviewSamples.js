@@ -45,7 +45,7 @@ export function complete(answer) {
   return Object.keys(questions).every(key => typeof answer?.[key] === 'boolean')
 }
 
-export function summarizeReview({ groups, samples, settings }, answers) {
+export function summarizeReview({ groups, samples, settings, episode }, answers) {
   if (!samples.length || !samples.every(({ id }) => complete(answers[id]))) return null
   const criteria = Object.keys(questions)
   const results = {}
@@ -61,5 +61,5 @@ export function summarizeReview({ groups, samples, settings }, answers) {
       rows,
     }
   }
-  return { settings, reviewed: samples.length, results }
+  return { settings, episode, reviewed: samples.length, results }
 }

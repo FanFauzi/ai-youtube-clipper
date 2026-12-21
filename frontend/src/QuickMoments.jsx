@@ -7,6 +7,7 @@ import { performanceOrder } from './performanceOrder'
 import SubtitleOptions from './SubtitleOptions'
 import { defaults } from './subtitleTemplates'
 import BatchOptions from './BatchOptions'
+import { episodeKey } from './episodeEvaluation'
 import { checkIntervals, prepareReview } from './reviewSamples'
 import { HookReview, ReviewResults } from './HookReview'
 import ClipPreview from './ClipPreview'
@@ -55,6 +56,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
   const [editing, setEditing] = useState(false)
   const [ratings, setRatings] = useState(readRatings)
   const [saved, setSaved] = useState(true)
+  const [compare, setCompare] = useState(false)
   const [preferRated, setPreferRated] = useState(false)
   const reviewed = data?.reviewReport?.results[data.humor ? 'humor' : 'general'].rows
   const report = data?.performance
@@ -143,6 +145,8 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
         try {
           const other = await preview(primary.humor ? 'general' : 'humor')
           const comparison = prepareReview(primary, other, query)
+          const independent = fields.has('independent')
+          comparison.episode = independent ? { independent, key: await episodeKey(video) } : { independent }
           if (comparison.samples.length) review = comparison
           else setError('Kedua fokus belum menemukan kandidat untuk dinilai.')
         } catch (err) {
@@ -198,10 +202,16 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           Utamakan batas dialog dan variasi topik · uji coba</label>
         <label className="quick-check quick-topic"><input type="checkbox" checked={preferRated}
           onChange={e => setPreferRated(e.target.checked)} />Dahulukan klip yang saya nilai cocok</label>
-        <label className="quick-check quick-topic"><input name="compare_hooks" type="checkbox" />
+        <label className="quick-check quick-topic"><input name="compare_hooks" type="checkbox" checked={compare} onChange={e => setCompare(e.target.checked)} />
           Uji Umum dan Humor tanpa melihat skor</label>
         <p className="quick-topic">Dua pencarian pada takarir yang sama. Nilai hingga lima klip per fokus.
           Hanya fokus pilihan Anda yang masuk daftar render.</p>
+        {compare && <>
+          <label className="quick-check quick-topic"><input name="independent" type="checkbox" />
+            Uji independen · episode ini belum dipakai untuk pengembangan</label>
+          <p className="quick-topic">Centang sebelum menilai untuk menyertakan kode episode dalam laporan.
+            Kode yang sama membantu mengenali video yang diuji berulang.</p>
+        </>}
       </fieldset>
       <p className={flexible ? 'quick-warning' : undefined}>{flexible
         ? 'Fleksibel mengikuti dialog. ' + target + ' detik hanya acuan pencarian. Lelucon dapat berakhir jauh lebih cepat.'

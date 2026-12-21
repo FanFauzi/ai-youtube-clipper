@@ -61,6 +61,9 @@ export function ReviewResults({ report }) {
   const metrics = { intro: 'Pembuka', context: 'Konteks', payoff: 'Punchline', ending: 'Penutup', passed: 'Layak' }
   return <section className="hook-review" aria-label="Hasil uji pembuka">
     <strong>Hasil uji pembuka · {report.reviewed} rentang unik</strong>
+    <p>{report.episode?.independent
+      ? 'Uji independen. Unduh JSON dan pilih bersama laporan lain di Validasi pembuka lintas episode.'
+      : 'Uji biasa. Laporan ini tidak masuk validasi lintas episode.'}</p>
     <table>
       <thead><tr><th>Kriteria</th><th>Umum</th><th>Humor</th></tr></thead>
       <tbody>{Object.entries(metrics).map(([key, label]) => <tr key={key}>

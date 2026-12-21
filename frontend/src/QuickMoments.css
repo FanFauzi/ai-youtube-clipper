@@ -62,3 +62,10 @@
 .hook-review table { border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
 .hook-review :is(th, td) { border-bottom: 1px solid #394832; padding: 6px; }
 .hook-review tbody tr:last-child { color: #d7f36a; background: #202b1a; }
+.episode-validation { padding: 14px 18px; border: 1px solid #394832; border-radius: 12px; background: #191f19; overflow-wrap: anywhere; }
+.episode-validation > summary { color: #d7f36a; cursor: pointer; font-weight: 600; }
+.episode-validation form { display: grid; grid-template-columns: minmax(0, 1fr); margin: 12px 0; gap: 10px; }
+.episode-validation .hook-review { margin-top: 16px; }
+.episode-validation .quick-actions { margin-top: 6px; }
+.episode-validation .quick-actions label { max-width: 100%; }
+.episode-validation .quick-check input { flex-shrink: 0; }

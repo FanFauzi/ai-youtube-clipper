@@ -6,6 +6,7 @@ import JobQueue from './JobQueue'
 import { AutoSettings, ClipResults } from './AutoClips'
 import VideoLink from './VideoLink'
 import QuickMoments from './QuickMoments'
+import EpisodeValidation from './EpisodeValidation'
 import { automaticSettings, linkSettings, linkError, normalizeLink, isYouTube } from './videoLinkUtils'
 import './App.css'
 
@@ -353,6 +354,7 @@ function App() {
 
           {error && <div className="error-banner" role="alert">{error}</div>}
 
+          <EpisodeValidation />
           <AutoSettings config={automation} onChange={setAutomation} />
           <JobQueue url={`${API}/api/v1/queue`} data={queue} reload={loadProjects} automation={automation}
             videos={projects.filter(project => project.status === 'video_uploaded')} />

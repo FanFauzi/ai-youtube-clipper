@@ -1,0 +1,116 @@
+import { useState } from 'react'
+import { episodeKey, evaluateEpisodes, readReview } from './episodeEvaluation'
+import { download } from './uploadPackage'
+
+const percent = value => value === null ? '—' : (value * 100).toFixed(1).replace('.', ',') + '%'
+
+function Result({ group }) {
+  const { cohort, episodes, conflicts, paired, general, humor, delta } = group
+  return <section className="hook-review">
+    <strong>{cohort}</strong>
+    {conflicts > 0 && <p className="quick-warning">{conflicts} episode dengan laporan berbeda dikeluarkan.
+      Pilih satu uji yang ditetapkan sebelumnya per episode.</p>}
+    {episodes > 0 && <>
+      <p>{episodes} episode unik · {group.unique} rentang dinilai · {paired} episode menyediakan kedua fokus</p>
+      <table>
+        <thead><tr><th>Ukuran</th><th>Umum</th><th>Humor</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Episode dengan kandidat</th><td>{general.covered}</td><td>{humor.covered}</td></tr>
+          <tr><th scope="row">Klip layak</th>{[general, humor].map((mode, i) =>
+            <td key={i}>{mode.available ? mode.passed + '/' + mode.available : '—'}</td>)}</tr>
+          <tr><th scope="row">Urutan tepat</th>{[general, humor].map((mode, i) =>
+            <td key={i}>{percent(mode.order)} ({mode.informative} ep.)</td>)}</tr>
+        </tbody>
+      </table>
+      {paired ? <p>Pada episode dengan kedua fokus, proporsi layak lebih tinggi untuk Humor di {group.humorWins} episode,
+        untuk Umum di {group.generalWins} episode, dan seri di {group.ties} episode.
+        Selisih rata-rata Humor dikurangi Umum sebesar {(delta * 100).toFixed(1).replace('.', ',')} poin persentase.</p>
+        : <p>Belum ada episode dengan kedua fokus untuk dibandingkan.</p>}
+    </>}
+  </section>
+}
+
+export default function EpisodeValidation() {
+  const [files, setFiles] = useState([])
+  const [groups, setGroups] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function load(input) {
+    const selected = Array.from(input.files)
+    input.value = ''
+    setError('')
+    setGroups(null)
+    setFiles([])
+    if (selected.length > 50) return setError('Pilih maksimal 50 laporan sekaligus.')
+    setBusy(true)
+    const items = await Promise.all(selected.map(async file => {
+      try {
+        if (file.size > 65536) throw Error('Laporan melebihi 64 KB.')
+        return { name: file.name, report: readReview(JSON.parse(await file.text())) }
+      } catch (e) {
+        return { name: file.name, error: e instanceof SyntaxError ? 'JSON tidak valid.' : e.message }
+      }
+    }))
+    setFiles(items)
+    setBusy(false)
+  }
+
+  async function evaluate(event) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    setBusy(true)
+    setError('')
+    try {
+      const selected = []
+      for (const [i, file] of files.entries()) {
+        if (file.report?.episode) selected.push(file.report)
+        if (file.report?.legacy && fields.has('new-' + i)) {
+          const key = await episodeKey(fields.get('video-' + i).trim())
+          selected.push({ ...file.report, episode: key })
+        }
+      }
+      if (!selected.length) throw Error('Belum ada laporan episode independen yang dikonfirmasi.')
+      setGroups(evaluateEpisodes(selected))
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <details className="quick-panel episode-validation">
+    <summary>Validasi pembuka lintas episode</summary>
+    <p>Pilih laporan JSON dari uji tanpa skor. Gunakan episode yang belum dipakai untuk pengembangan.
+      Hindari unggahan ulang dari rekaman yang sama. Berkas dibaca di peramban ini.</p>
+    <label>Pilih laporan uji pembuka
+      <input type="file" multiple accept=".json,application/json" disabled={busy} onChange={e => load(e.target)} />
+    </label>
+    {files.length > 0 && <form onSubmit={evaluate} onChange={() => { setGroups(null); setError('') }}>
+      {files.map(({ name, report, error }, i) => <div key={i}>
+        <b>{name}</b> · {error || (report.episode ? 'Independen' : report.legacy ? 'Laporan lama' : 'Di luar uji independen')}
+        {report?.legacy && <div className="quick-actions">
+          <label>ID video YouTube<input disabled={busy} name={'video-' + i} maxLength={11} placeholder="11 karakter" /></label>
+          <label className="quick-check"><input type="checkbox" name={'new-' + i} disabled={busy} />
+            Saya menilai episode ini secara independen sebelum dipakai untuk pengembangan</label>
+        </div>}
+      </div>)}
+      <div className="quick-actions">
+        <button type="submit" disabled={busy}>Hitung hasil validasi</button>
+        <button type="button" disabled={busy} onClick={() => { setGroups(null); setFiles([]); setError('') }}>Bersihkan</button>
+      </div>
+    </form>}
+    {error && <p role="alert" className="quick-warning">{error}</p>}
+    {groups && <div aria-live="polite">
+      <p>Satu suara per episode untuk tiap setelan. Laporan duplikat dihitung sekali.
+        Urutan tepat mengukur seberapa sering klip layak berada di atas klip yang gagal pada daftar yang sama.
+        Tanda — berarti tidak ada pasangan yang bisa dinilai.</p>
+      {groups.map(group => <Result key={group.cohort} group={group} />)}
+      <div className="quick-actions">
+        <button type="button" onClick={() => download(new Blob([JSON.stringify(groups, null, 2)],
+          { type: 'application/json' }), 'validasi-episode.json')}>Unduh rekap JSON</button>
+        <small>Peringkat aplikasi tetap. Hasil ini tidak mengukur retensi penonton.</small>
+      </div>
+    </div>}
+  </details>
+}

@@ -4,7 +4,7 @@ Diperbarui 21 Desember 2026. [Progres dan cara menjalankan](PROJECT_PROGRESS.md)
 
 **Kesembilan tahap memiliki implementasi inti.** [Hasil uji teknis](PROJECT_PROGRESS.md#uji-prioritas-utama-pada-20-desember-2026) mencakup audio, impor rentang, ketepatan waktu, ekspor 1080p, dua mode antrean dan pemulihan gaya. Berikutnya nilai kelayakan lima pembuka teratas pada episode baru, cek font video luar dan kumpulkan statistik penonton pada umur kiriman yang sebanding. Pertahankan pembanding opsional sampai buktinya cukup.
 
-**21 Desember.** [Uji pembuka tanpa skor](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor) tersedia di Cari momen cepat. Perbandingan acak Umum dan Humor mencatat hasil per kriteria sebelum penyesuaian peringkat. Berikutnya kumpulkan penilaian pada episode independen dan tinjau topik berulang. Urutan utama tetap berlaku.
+**21 Desember.** [Uji pembuka tanpa skor](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor) tersedia di Cari momen cepat. Perbandingan acak Umum dan Humor mencatat hasil per kriteria sebelum penyesuaian peringkat. Panel [validasi lintas episode](backend/QUICK_CLIPS.md#validasi-pembuka-lintas-episode) membandingkan laporan tanpa mengubah peringkat. Berikutnya kumpulkan penilaian pengguna pada episode independen dan tinjau topik berulang. Urutan utama tetap berlaku.
 
 ## Urutan pengembangan
 
