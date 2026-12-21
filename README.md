@@ -95,10 +95,20 @@ Paket dibuat di browser. Anda bisa mengunggahnya secara manual atau menggunakan 
 **Siapkan unggahan** dan **Media sosial → Postingan baru → Klip proyek** memakai draf yang sama. Untuk draf baru, Clipforge mendahulukan saran berikut bila tersedia. Draf yang disimpan dan postingan yang sudah dibuat tidak ditimpa.
 
 - **Contoh Anda** menggunakan teks yang disediakan bila video YouTube, rentang hasil render dan subtitle cocok. Periksa kembali nama dan detail karena batas waktu contoh dapat berupa perkiraan.
-- **Model lokal** memilih pertanyaan pembuka dan kalimat terkait dari subtitle Indonesia. Ajakan memakai pola pertanyaan lokal dan hashtag mengikuti topik. Baca ulang ejaan dan konteks, terutama jika subtitle berasal dari pengenalan suara otomatis. Hashtag disimpan terpisah dan muncul sekali di paragraf terakhir saat disalin.
+- **Model lokal** memilih kalimat pembuka dan isi dari subtitle Indonesia. Model v2 juga menerima pembuka naratif. Jika isi sudah diakhiri pertanyaan atau tidak ada ajakan yang sesuai, ajakan dapat kosong. Hashtag mengikuti topik. Baca ulang ejaan dan konteks, terutama jika subtitle berasal dari pengenalan suara otomatis. Hashtag disimpan terpisah dan muncul sekali di paragraf terakhir saat disalin.
 - Bila tidak ada model atau pasangan kalimat yang sesuai, saran standar tetap tersedia. Jalur gaming, bahasa Inggris dan Simpan kejutan mempertahankan aturan khusus. MP4 mandiri di Media sosial tidak memiliki subtitle proyek.
 
-Untuk melatih ulang dari akar repositori di Git Bash Windows, letakkan `deskripsi-klip.csv`, `deskripsi-klip.jsonl` dan `dataset-klip.jsonl` dalam satu folder. Kedua berkas deskripsi harus memuat contoh yang sama. Gunakan ID video, ID klip dan waktu yang sesuai dengan transkrip. Sertakan contoh lama bila ingin mempertahankannya.
+**Pelatihan v2** memakai `deskripsi-klip-v2.csv`, `deskripsi-klip-v2.jsonl` dan `latih-deskripsi.jsonl` dalam satu folder. CSV dan JSONL harus berisi deskripsi yang sama. Untuk setiap video, siapkan takarir Indonesia dengan waktu relatif terhadap awal video di `backend/storage/experiments/<video_id>.srt`. Jika tersedia, pelatih mengutamakan cache `<video_id>.source.json` dari `quick_clips.youtube_source` di folder itu. Pelatihan berlangsung lokal tanpa mengunduh video.
+
+Dari akar repositori di Git Bash Windows, jalankan perintah berikut.
+
+```bash
+(cd backend && source .venv312/Scripts/activate && python train_descriptions.py "$HOME/Downloads" --captions storage/experiments)
+```
+
+Untuk membandingkan dengan versi sebelumnya, sediakan juga ketiga berkas v1 dan tambahkan `--review "$HOME/Downloads/review-v2.csv"` sebelum tanda kurung tutup. Pilih nama berkas baru agar penilaian lama tetap tersimpan. CSV berisi acuan, hasil, tautan waktu dan kolom `pilihan_pengguna` serta `catatan`. Isi pilihan dengan v1, v2, setara atau perlu ditulis ulang. Kolom ini untuk tinjauan manual. Pengujian v2 menyisihkan satu video utuh bergiliran dan menonaktifkan penggunaan ulang acuan. Hasil v1 dikosongkan pada video yang dipakai melatih v1. F1 mengukur irisan kosakata pembuka dan isi, tanpa ajakan dan hashtag. Periksa juga relevansi topik, kejelasan bahasa dan kebenaran informasi.
+
+**Pelatihan v1** masih tersedia. Untuk kembali ke model tersebut, letakkan `deskripsi-klip.csv`, `deskripsi-klip.jsonl` dan `dataset-klip.jsonl` dalam satu folder. Kedua berkas deskripsi harus memuat contoh yang sama. Gunakan ID video, ID klip dan waktu yang sesuai dengan transkrip. Sertakan contoh lama bila ingin mempertahankannya.
 
 ```bash
 (cd backend && source .venv312/Scripts/activate && python train_descriptions.py "$HOME/Downloads")
