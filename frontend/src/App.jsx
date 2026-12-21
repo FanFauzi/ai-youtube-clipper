@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import DialogueReview from './DialogueReview'
 import Highlights from './Highlights'
@@ -107,10 +107,15 @@ function StreamerFocus({ duration, disabled, onStart }) {
 function App() {
   const [route, setRoute] = useState(window.location.hash)
   const social = route === '#social'
+  const confirmLeaveRef = useRef(null)
   const [, projectId, renderId] = /^#project\/([^/]+)(?:\/render\/(\d+))?$/.exec(route) || []
   const [filters, setFilters] = useState({ search: '', status: '' })
   useEffect(() => {
     const navigate = () => {
+      if (confirmLeaveRef.current && !confirmLeaveRef.current()) {
+        window.history.replaceState(window.history.state, '', '#social')
+        return
+      }
       setRoute(window.location.hash)
       window.scrollTo(0, 0)
     }
@@ -237,43 +242,27 @@ function App() {
   const project = projects.find(item => item.id === projectId)
   const sourceProps = { base, automation, configure: setAutomation, onSaved: sourceSaved }
   const jobs = queue?.jobs || []
-  const library = !['#queue', '#review'].includes(route)
+  const library = !social && !['#queue', '#review'].includes(route)
 
   return (
-    <main className={social ? "app-shell" : "app-shell studio-shell"}>
+    <main className="app-shell studio-shell">
       <aside className="sidebar">
         <a className="brand" href="/" aria-label="Clipforge home">
           <span className="brand-mark">C</span>
           <span>clipforge<span className="brand-dot">.</span></span>
         </a>
-        {social ? <>
-          <div className="side-label">WORKSPACE</div>
-          <a className="nav-item" href="#projects"><span>▦</span> Projects</a>
-          <a className="nav-item active" href="#social"><span>↗</span> Media sosial</a>
-          <div className="sidebar-note">
-            <span className="status-dot" /> LOCAL MODE
-            <p>Draf disimpan lokal. Video dikirim ke media sosial setelah Anda mengonfirmasi pengiriman.</p>
-          </div>
-          <div className="sidebar-bottom">AI VIDEO WORKSPACE<br /><span>VERSION 0.2.0</span></div>
-        </> : <>
-            <nav className="studio-nav" aria-label="Navigasi proyek">
-              <a href="#projects" aria-current={library ? 'page' : undefined}>Proyek</a>
-              <a href="#queue" aria-current={route === '#queue' ? 'page' : undefined}>Antrean {!!active.length && <b>{active.length}</b>}</a>
-              <a href="#review" aria-current={route === '#review' ? 'page' : undefined}>Uji pembuka</a>
-              <a href="#social">Media sosial</a>
-            </nav>
-          <span className="local-pill"><span className="status-dot" />Lokal</span>
-        </>}
+        <nav className="studio-nav" aria-label="Navigasi utama">
+          <a href="#projects" aria-current={library ? 'page' : undefined}>Proyek</a>
+          <a href="#queue" aria-current={route === '#queue' ? 'page' : undefined}>Antrean {!!active.length && <b>{active.length}</b>}</a>
+          <a href="#review" aria-current={route === '#review' ? 'page' : undefined}>Uji pembuka</a>
+          <a href="#social" aria-current={social ? 'page' : undefined}>Media sosial</a>
+        </nav>
+        <span className="local-pill"><span className="status-dot" />Lokal</span>
       </aside>
 
       <section className="main-area">
-        {social && <header className="topbar">
-          <span className="breadcrumb">Workspace <span>/</span> Media sosial</span>
-          <span className="local-pill"><span className="status-dot" /> Local environment</span>
-        </header>}
-
         {social ? <Suspense fallback={<p role="status">Memuat media sosial…</p>}>
-          <SocialPage api={API} />
+          <SocialPage api={API} confirmLeaveRef={confirmLeaveRef} />
         </Suspense> : <div className="content studio">
           {error && <div className="error-banner" role="alert">{error}
             <button className="studio-button" onClick={refreshProjects} disabled={loading}>Muat ulang</button>

@@ -10,7 +10,7 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 |---|---|
 | Cabang pengembangan | [`feat/social-oauth-calendar-insights`](https://github.com/FanFauzi/ai-youtube-clipper/tree/feat/social-oauth-calendar-insights) juga berisi impor cepat, humor, dan perbaikan durasi. |
 | Acuan sebelum uji pembuka | [`cb28b31`](https://github.com/FanFauzi/ai-youtube-clipper/commit/cb28b31) pada cabang fitur. Cabang lokal `main` berada di `6a04e78`. |
-| Navigasi proyek | [Panduan ruang kerja](README.md#ruang-kerja-proyek). Daftar proyek, impor, editor per proyek, antrean dan validasi memakai halaman terpisah. Halaman Media sosial tetap di `#social`. |
+| Navigasi proyek | [Panduan ruang kerja](README.md#ruang-kerja-proyek). Daftar proyek, impor, editor per proyek, antrean dan validasi memakai halaman terpisah. [Media sosial](README.md#media-sosial) memakai navigasi yang sama di `#social`. |
 | Fitur unggahan dan evaluasi | [Validasi pembuka lintas episode](backend/QUICK_CLIPS.md#validasi-pembuka-lintas-episode), [uji pembuka tanpa skor](backend/QUICK_CLIPS.md#uji-pembuka-tanpa-skor) dan editor teks bersama untuk unggahan proyek dan sosial. [Waktu kalimat pada klip satu menit](backend/QUICK_CLIPS.md#mempertahankan-satu-menit) dan [pencocokan lima font Windows](backend/VERTICAL_RENDER.md#gaya-referensi). Periksa penutup klip dan nama font sebelum render. |
 | Pekerjaan berikut yang disarankan | Kumpulkan laporan pengguna dari episode independen, bandingkan kelayakan dan urutan per fokus, lalu uji usulan peringkat pada data terpisah. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
@@ -186,7 +186,7 @@ Gunakan [nama variabel contoh](backend/.env.example). Nilai efektif dapat berasa
 | Fokus | Periksa `FOCUS_LONG_CONTEXT`, `FOCUS_GAMING_HINTS`, `FOCUS_SMART_RETRY`, `FOCUS_GAP_RECOVERY`, `FOCUS_LOCAL_REPAIR` dan `FOCUS_ADAPTIVE_SHADOW` bila hasil antar mesin berbeda. `FOCUS_CROSS_TURN` bawaan `off`. Mode `pilot` memakai daftar `FOCUS_CROSS_TURN_PROJECTS`. |
 | OAuth | `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`. Pasang hanya untuk tujuan yang dipakai. `SOCIAL_TOKEN_KEY` diperlukan untuk memulihkan token OAuth tersimpan. |
 
-Buka [Media sosial](http://localhost:5173/#social) melalui `localhost` dan gunakan **Hubungkan Akun**. Callback proyek adalah `http://localhost:5173/oauth.html`. Membuka alamat itu secara langsung hanya menunjukkan kesiapan konfigurasi. Aktifkan pop-up dan selesaikan pemilihan akun di tab aplikasi. Detail izin yang diminta kode ada di [README](README.md#konfigurasi-oauth) dan `social_platforms.py`.
+Buka [Media sosial](http://localhost:5173/#social) melalui `localhost`, pilih **Akun** lalu kartu platform dan gunakan **Hubungkan Akun**. Callback proyek adalah `http://localhost:5173/oauth.html`. Membuka alamat itu secara langsung hanya menunjukkan kesiapan konfigurasi. Aktifkan pop-up dan selesaikan pemilihan akun di tab aplikasi. Detail izin yang diminta kode ada di [README](README.md#konfigurasi-oauth) dan `social_platforms.py`.
 
 - **Facebook.** Tautkan Halaman saja untuk draf. Terbitkan Reels menambahkan akses baca keterlibatan dan kelola postingan. Reels dan statistik meminta izin tambahan. Jika muncul Invalid Scopes, periksa izin pada aplikasi Meta, pilih tingkat yang tersedia dan hubungkan ulang. Setelah memilih Halaman, daftar pilihan memang ditutup. Periksa nama Halaman dan hak akses aktual. Status tertaut saja tidak menjamin pengiriman atau statistik.
 - **YouTube.** Periksa channel, penonton, visibilitas dan status pemrosesan. **TikTok.** Alur saat ini mengirim ke kotak masuk kreator. Pengguna menyelesaikan penerbitan di TikTok.
@@ -370,3 +370,11 @@ Pada [uji pencarian cepat](backend/QUICK_CLIPS.md) video berdurasi 22:46 menghas
 ## Memperbarui serah terima
 
 Setelah milestone berikutnya, catat commit implementasi, perubahan pada alur pengguna, status pengujian dan keterbatasan yang tersisa. Perbarui [roadmap](ROADMAP.md) dan tautan panduan yang berubah. Hindari menyalin seluruh percakapan ke repositori.
+
+## Media sosial dalam ruang kerja yang sama · 21 Desember 2026
+
+[Media sosial](README.md#media-sosial) memakai navigasi utama dan pola daftar Proyek. Di `#social` gunakan tab Postingan, Kalender, Statistik dan Akun. Pencarian judul atau sumber dan filter status berjalan di browser. Filter Perlu diperiksa mencakup kiriman selesai yang setidaknya satu tujuannya gagal, ditolak atau belum pasti. Tombol kirim ulang tetap khusus tujuan yang gagal.
+
+Pilih Postingan baru lalu Klip proyek atau File lokal. Dari kalender, gunakan tombol pada tanggal pilihan. Editor menyediakan Kelola akun di bagian tujuan dan peringatan jika meninggalkan perubahan yang belum disimpan. Tidak ada perubahan API, penyimpanan, izin OAuth atau antrean backend.
+
+Lulus 376 tes backend dengan SQLite terisolasi, 46 tes frontend, ESLint dan build Vite. Di Chrome, uji simulasi pada lebar 1366, 390 dan 320 piksel memeriksa navigasi, filter, kalender, statistik dan kartu akun. Pada lebar 1366 dan 390 piksel, uji juga mencakup draf klip proyek dan MP4 lokal, penyalinan teks, pembatalan perubahan, serta peringatan sebelum meninggalkan editor. Simulasi MP4 sintetis di desktop mencakup penolakan konfirmasi, penyimpanan jadwal dan pembatalan kembali ke draf. Pemeriksaan aplikasi lokal hanya membaca daftar dan membuka keempat tab. Tidak ada login OAuth atau pengiriman nyata.

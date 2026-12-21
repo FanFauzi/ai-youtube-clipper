@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import axios from 'axios'
+import Icon from './StudioIcon'
+import { filterPosts, needsReview } from './socialWorkspace'
 import SocialLogin from './SocialLogin'
 import { Calendar, Insights } from './SocialReports'
 import UploadDetails from './UploadDetails'
@@ -15,7 +17,7 @@ const channels = {
     help: 'https://developers.tiktok.com/doc/content-posting-api-get-started-upload-content' },
 }
 const labels = {
-  draft: 'Draf', queued: 'Terjadwal', sending: 'Mengirim', finished: 'Riwayat', waiting: 'Antre',
+  draft: 'Draf', queued: 'Terjadwal', sending: 'Mengirim', finished: 'Riwayat', review: 'Perlu diperiksa', waiting: 'Antre',
   failed: 'Gagal', published: 'Terbit', private: 'Pribadi', unlisted: 'Tidak publik', public: 'Publik',
   posted: 'Diposting di TikTok', processing: 'Diproses platform', inbox: 'Lanjutkan di TikTok',
   uncertain: 'Periksa di platform', rejected: 'Ditolak platform',
@@ -86,7 +88,7 @@ function plannedTime(post, planned) {
   return planned + (new Date(planned + 'T18:00') > new Date() ? 'T18:00' : 'T23:59')
 }
 
-function Editor({ post, base, uploadUrl, accounts, run, close, busy, planned }) {
+function Editor({ post, base, uploadUrl, accounts, run, close, busy, planned, settings, confirmLeaveRef, back, feedback }) {
   const [content, setContent] = useState(() => socialDraft(post.content))
   const [upload, setUpload] = useState({})
   const [revision, setRevision] = useState(post.revision)
@@ -100,6 +102,22 @@ function Editor({ post, base, uploadUrl, accounts, run, close, busy, planned }) 
       .catch(e => { if (!axios.isCancel(e)) setUpload({ unavailable: true }) })
     return () => controller.abort()
   }, [uploadUrl])
+
+  const dirty = JSON.stringify(socialDraft(post.content)) !== JSON.stringify(content) || schedule !== plannedTime(post, '')
+  const canClose = useCallback(() => !dirty || window.confirm('Tutup tanpa menyimpan perubahan?'), [dirty])
+  useEffect(() => {
+    if (!dirty) return
+    confirmLeaveRef.current = canClose
+    function warn(event) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      confirmLeaveRef.current = null
+      window.removeEventListener('beforeunload', warn)
+    }
+  }, [canClose, confirmLeaveRef, dirty])
 
   const url = base + '/posts/' + post.id
   const targets = content.targets
@@ -130,14 +148,10 @@ function Editor({ post, base, uploadUrl, accounts, run, close, busy, planned }) 
       }
     }, send ? (due ? 'Jadwal disimpan.' : 'Video masuk antrean pengiriman.') : 'Draf disimpan.')
   }
-  return <section className="sm-panel sm-editor">
-    <div className="sm-row"><h2>Edit postingan</h2>
-      <button type="button" disabled={busy} onClick={() => {
-        const saved = JSON.stringify(socialDraft(post.content)) === JSON.stringify(content) && schedule === plannedTime(post, '')
-        if (saved || window.confirm('Tutup tanpa menyimpan perubahan?')) close()
-      }}>Tutup</button>
-    </div>
-    <div className="sm-compose">
+  return <>
+    <button className="studio-back sm-back" disabled={busy} onClick={() => { if (canClose()) close() }}>← {back}</button>
+    <header className="studio-heading"><h1>Edit postingan</h1></header>
+    <section className="social studio-panel sm-compose">
       <div className="sm-preview">
         <video key={url} src={url + '/video'} controls playsInline preload="metadata" onError={() => setMissing(true)} />
         <small>{missing ? 'Video tidak tersedia.' : post.source}</small>
@@ -149,13 +163,18 @@ function Editor({ post, base, uploadUrl, accounts, run, close, busy, planned }) 
           <UploadDetails draft={content} data={upload} edit={edit} saved={revision} fromProject />
           {problem && <p className="sm-warn" role="alert">{problem}</p>}
         </div>
+        <h3>Tujuan pengiriman</h3>
         <div className="sm-row sm-targets">{Object.keys(channels).map(key => <button type="button" key={key}
           aria-pressed={targets.includes(key)}
           onClick={() => change('targets', targets.includes(key) ? targets.filter(t => t !== key) : [...targets, key])}>
           <Brand platform={key} />{channels[key].name}{targets.includes(key) && ' ✓'}
         </button>)}</div>
-        {disconnected && <p className="sm-warn">Hubungkan akun tujuan di atas sebelum mengirim. Draf tetap bisa disimpan.</p>}
-        {needsPermission && <p className="sm-warn">Untuk mengirim ke Facebook, buka kartu Facebook dan hubungkan ulang dengan akses Terbitkan Reels.</p>}
+        {disconnected && <p className="sm-warn">Buka Kelola akun untuk menghubungkan tujuan sebelum mengirim. Draf tetap bisa disimpan.</p>}
+        {needsPermission && <p className="sm-warn">Untuk mengirim ke Facebook, buka Kelola akun → Facebook dan hubungkan ulang dengan akses Terbitkan Reels.</p>}
+        <details className="sm-manage">
+          <summary>Kelola akun</summary>
+          <Accounts base={base} accounts={accounts} settings={settings} busy={busy} run={run} />
+        </details>
         {stale && !busy && <p className="sm-warn">Draf berubah di tempat lain. Salin perubahan yang ingin dipertahankan, lalu tutup dan buka kembali draf.</p>}
         {targets.includes('youtube') && <>
           <div className="sm-fields">
@@ -170,6 +189,7 @@ function Editor({ post, base, uploadUrl, accounts, run, close, busy, planned }) 
         </>}
         {targets.includes('facebook') && <p>Reels akan diterbitkan secara <strong>publik</strong> di Halaman Facebook. Gunakan video 9:16 berdurasi 3–90 detik.</p>}
         {targets.includes('tiktok') && <p>Hanya video dikirim ke kotak masuk TikTok. Buka notifikasi TikTok untuk menambahkan teks dan menerbitkan. Dengan memposting, Anda menyetujui <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noreferrer">konfirmasi penggunaan musik TikTok</a>.</p>}
+        <h3>Waktu pengiriman</h3>
         <label>Jadwal lokal · kosongkan untuk langsung kirim<input type="datetime-local" value={schedule} onChange={e => setSchedule(e.target.value)} /></label>
         {schedule && <p>Simpan draf untuk mencatat rencana di kalender. Klik Jadwalkan untuk mengaktifkan pengiriman dan biarkan backend tetap aktif.</p>}
         <div className="sm-row">
@@ -177,9 +197,10 @@ function Editor({ post, base, uploadUrl, accounts, run, close, busy, planned }) 
           <button className="sm-primary" disabled={invalid} onClick={() => save(true)}>
             {due ? 'Jadwalkan' : 'Kirim sekarang'} {targets.length > 0 && '· ' + targets.length + ' tujuan'}</button>
         </div>
+        {feedback}
       </fieldset>
-    </div>
-  </section>
+    </section>
+  </>
 }
 
 function PostRow({ post, base, accounts, open, run, busy }) {
@@ -193,12 +214,23 @@ function PostRow({ post, base, accounts, open, run, busy }) {
         destinations: Object.fromEntries(failed.map(p => [p, accounts[p].id])) }, config), 'Tujuan yang gagal masuk antrean.')
     }
   }
+  const state = needsReview(post) ? 'review' : post.state
+  const status = { review: 'error', draft: 'editing', queued: 'running', sending: 'running' }[state] || ''
   return <article className="sm-post" id={'post-' + post.id}>
-    <div className="sm-row">
+    <div className="sm-post-info">
       <strong>{post.content.title || post.source}</strong>
-      <small>{labels[post.state]} · {post.state === 'draft' && post.due ? 'Rencana ' : ''}{dateText(post.due || post.updated)}</small>
+      <small>{post.state === 'draft' && post.due ? 'Rencana · ' : ''}{dateText(post.due || post.updated)}</small>
     </div>
-    <div className="sm-row sm-badges">
+    <span className={'studio-status ' + status}>{labels[state]}</span>
+    <fieldset disabled={busy} className="sm-row sm-actions">
+      {post.state === 'draft' && <button onClick={() => open(post.id)}>Edit draf</button>}
+      {post.state === 'queued' && <button onClick={() => run(() => axios.post(url + '/cancel' + revision, {}, config), 'Jadwal dibatalkan. Video kembali ke draf.')}>Batalkan jadwal</button>}
+      {post.state === 'finished' && results.some(([,d]) => ['processing', 'inbox'].includes(d.state)) &&
+        <button onClick={() => run(() => axios.post(url + '/check', {}, config), 'Status diperiksa.')}>Periksa status</button>}
+      {post.state === 'finished' && failed.length > 0 &&
+        <button disabled={failed.some(p => !accounts[p] || accounts[p].expired || accounts[p].can_publish === false)} onClick={retry}>Coba lagi · {failed.length} gagal</button>}
+    </fieldset>
+    {!!post.content.targets.length && <div className="sm-row sm-badges">
       {post.content.targets.map(key => {
         const item = post.deliveries[key]
         return <span key={key} className={'sm-badge ' + (item?.state || '')}>
@@ -208,39 +240,69 @@ function PostRow({ post, base, accounts, open, run, busy }) {
           {item?.remote && key === 'facebook' && <a href={'https://www.facebook.com/reel/' + encodeURIComponent(item.remote)} target="_blank" rel="noreferrer">Buka ↗</a>}
         </span>
       })}
-    </div>
+    </div>}
     <details><summary>Detail postingan</summary><p>{post.source}</p><p className="sm-caption">{post.content.caption}</p>
       {results.map(([key, item]) => item.remote && <small key={key}>{channels[key].name} · ID {item.remote}</small>)}
+      <fieldset disabled={busy} className="sm-row sm-actions">
+        {post.content.caption && <button onClick={() => run(() => navigator.clipboard.writeText(post.content.caption), 'Deskripsi disalin.')}>Salin deskripsi</button>}
+        {['draft', 'finished'].includes(post.state) && <button className="sm-delete" onClick={() => {
+          if (window.confirm('Hapus catatan dan salinan MP4 lokal postingan ini? Klip proyek dan postingan di platform tetap ada.')) {
+            run(() => axios.delete(url + revision, config), 'Catatan lokal dihapus.')
+          }
+        }}>Hapus lokal</button>}
+      </fieldset>
     </details>
-    <fieldset disabled={busy} className="sm-row sm-actions">
-      {post.state === 'draft' && <button onClick={() => open(post.id)}>Edit draf</button>}
-      {post.state === 'queued' && <button onClick={() => run(() => axios.post(url + '/cancel' + revision, {}, config), 'Jadwal dibatalkan. Video kembali ke draf.')}>Batalkan jadwal</button>}
-      {post.state === 'finished' && results.some(([,d]) => ['processing', 'inbox'].includes(d.state)) &&
-        <button onClick={() => run(() => axios.post(url + '/check', {}, config), 'Status diperiksa.')}>Periksa status</button>}
-      {post.state === 'finished' && failed.length > 0 &&
-        <button disabled={failed.some(p => !accounts[p] || accounts[p].expired || accounts[p].can_publish === false)} onClick={retry}>Coba lagi · {failed.length} gagal</button>}
-      {post.content.caption && <button onClick={() => run(() => navigator.clipboard.writeText(post.content.caption), 'Deskripsi disalin.')}>Salin deskripsi</button>}
-      {['draft', 'finished'].includes(post.state) && <button className="sm-delete" onClick={() => {
-        if (window.confirm('Hapus catatan dan salinan MP4 lokal postingan ini? Klip proyek dan postingan di platform tetap ada.')) {
-          run(() => axios.delete(url + revision, config), 'Catatan lokal dihapus.')
-        }
-      }}>Hapus lokal</button>}
-    </fieldset>
   </article>
 }
 
-export default function SocialPage({ api }) {
+function NewPost({ clips, planned, clearDate, create, busy, back, close }) {
+  const [clip, setClip] = useState('')
+  const [local, setLocal] = useState(!clips.length)
+  return <>
+    <button className="studio-back sm-back" disabled={busy} onClick={close}>← {back}</button>
+    <header className="studio-heading"><h1>Postingan baru</h1></header>
+    <section className="studio-panel">
+      {planned && <div className="studio-running">
+        Rencana · {new Date(planned + 'T00:00').toLocaleDateString('id-ID', { dateStyle: 'long' })}
+        <button className="studio-button" disabled={busy} onClick={clearDate}>Hapus tanggal</button>
+      </div>}
+      <div className="studio-tabs" role="group" aria-label="Sumber video">
+        <button disabled={busy} aria-pressed={!local} onClick={() => setLocal(false)}>Klip proyek</button>
+        <button disabled={busy} aria-pressed={local} onClick={() => setLocal(true)}>File lokal</button>
+      </div>
+      {local ? <div className="source-fields">
+        <label className="studio-file"><strong>Pilih MP4</strong>Maksimal 500 MB
+          <input type="file" disabled={busy} accept=".mp4,video/mp4" onChange={e => {
+            if (e.target.files[0]) create(e.target.files[0])
+            e.target.value = ''
+          }} />
+        </label>
+      </div> : clips.length ? <div className="result-select sm-create">
+        <select aria-label="Klip hasil render" disabled={busy} value={clip} onChange={e => setClip(e.target.value)}>
+          <option value="">Pilih hasil render…</option>
+          {clips.map(item => <option key={item.id} value={item.id}>{item.title} · {item.rank ? 'Klip ' + item.rank + ' · ' : ''}#{item.id}</option>)}
+        </select>
+        <button className="studio-primary" disabled={busy || !clip} onClick={() => create(null, clip)}>Gunakan klip</button>
+      </div> : <p>Belum ada hasil render. Buat klip di <a href="#projects">Proyek</a> atau pilih File lokal.</p>}
+      <div className="studio-line"><p>Video akan disimpan sebagai draf lokal. Pengiriman memerlukan konfirmasi Anda.</p></div>
+    </section>
+  </>
+}
+
+const tabs = { posts: 'Postingan', calendar: 'Kalender', stats: 'Statistik', accounts: 'Akun' }
+
+export default function SocialPage({ api, confirmLeaveRef }) {
   const base = api + '/api/v1/social'
   const [data, setData] = useState({ clips: [], posts: [], accounts: {}, loading: true })
   const [active, setActive] = useState(null)
-  const [clip, setClip] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('')
   const [tab, setTab] = useState('posts')
   const [planned, setPlanned] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
-  const upload = useRef(null)
   const latest = useRef(0)
   const reload = useCallback(async () => {
     const request = ++latest.current
@@ -260,7 +322,7 @@ export default function SocialPage({ api }) {
     setError('')
     setNotice('')
     try {
-      await action()
+      await action?.()
       await reload()
       setNotice(message)
     } catch (e) {
@@ -271,74 +333,117 @@ export default function SocialPage({ api }) {
       setBusy(false)
     }
   }
-  function create(file) {
+  async function create(file, clip) {
     const form = new FormData()
     if (file) form.append('file', file)
-    run(async () => {
+    let created
+    await run(async () => {
       const result = await axios.post(file ? base + '/files' : base + '/clips/' + clip, file ? form : {}, config)
-      setActive(result.data.id)
-      setFilter('')
+      created = result.data
+      resetFilters()
     }, 'Draf baru siap diedit.')
+    if (created) {
+      setActive(created.id)
+      setCreating(false)
+    }
+  }
+  function changeTab(next) {
+    setTab(next)
+    setNotice('')
+    setError('')
+  }
+  function begin(id = null, date = '') {
+    setActive(id)
+    setPlanned(date)
+    setCreating(id === null)
+    setNotice('')
+    setError('')
+    window.scrollTo(0, 0)
+  }
+  function close() {
+    setActive(null)
+    setCreating(false)
+    setPlanned('')
+    setNotice('')
+    setError('')
+    window.scrollTo(0, 0)
+  }
+  function resetFilters() {
+    setFilter('')
+    setSearch('')
+  }
+  function fromCalendar(item) {
+    if (item.state === 'draft') return begin(item.id)
+    resetFilters()
+    changeTab('posts')
+    requestAnimationFrame(() => document.getElementById('post-' + item.id)?.scrollIntoView({ block: 'center' }))
   }
   const post = data.posts.find(p => p.id === active && p.state === 'draft')
   const renderId = post && sourceRender(post, data.clips)
-  const shown = data.posts.filter(p => !filter || p.state === filter)
-  return <div className="content social">
-    <div className="page-heading"><div><div className="eyebrow">PUBLIKASI</div>
-      <h1>Media sosial<span>.</span></h1><p>Siapkan satu video, pilih tujuan, lalu pantau setiap kiriman.</p></div>
-      <div className="project-count"><strong>{Object.keys(data.accounts).length}/3</strong><span>AKUN TERHUBUNG</span></div>
-    </div>
-    <Accounts base={base} accounts={data.accounts} settings={data.oauth} busy={busy} run={run} />
-    <nav className="sm-tabs" aria-label="Kelola media sosial">
-      {Object.entries({ posts: 'Postingan', calendar: 'Kalender', stats: 'Statistik' }).map(([key, title]) =>
-        <button key={key} disabled={busy || !!post} aria-pressed={tab === key} onClick={() => { setTab(key); setNotice('') }}>{title}</button>)}
-    </nav>
-    {post && <p>Tutup editor untuk beralih ke kalender atau statistik.</p>}
-    {(notice || error || busy) && <div className="sm-notice" role={error ? 'alert' : 'status'}>{error || (busy ? 'Memproses…' : notice)}</div>}
-    {tab === 'calendar' && <Calendar posts={data.posts} labels={labels} onDate={date => {
-      setPlanned(date)
-      setTab('posts')
-    }} onPost={item => {
-      setTab('posts')
-      setPlanned('')
-      setFilter('')
-      if (item.state === 'draft') setActive(item.id)
-      else requestAnimationFrame(() => document.getElementById('post-' + item.id)?.scrollIntoView({ block: 'center' }))
-    }} />}
-    {tab === 'stats' && (data.loading && !error ? <p role="status">Memuat statistik…</p> :
-      <Insights posts={data.posts} base={base} labels={labels} busy={busy} run={run} />)}
-    {tab === 'posts' && <>
-    {post ? <Editor key={post.id} post={post} base={base} accounts={data.accounts} planned={planned}
-        uploadUrl={renderId && api + '/api/v1/queue/' + renderId + '/upload'}
-        close={() => { setActive(null); setPlanned('') }} busy={busy} run={run} />
-      : <section className="sm-panel">
-        <h2>Postingan baru</h2><p>Gunakan klip beserta draf unggahannya atau pilih satu MP4 dari perangkat.</p>
-        {planned && <p>Rencana tanggal {planned} · <button onClick={() => setPlanned('')}>Hapus tanggal</button></p>}
-        <div className="sm-row sm-create">
-          <select aria-label="Klip hasil render" value={clip} onChange={e => setClip(e.target.value)}>
-            <option value="">Pilih hasil render…</option>
-            {data.clips.map(item => <option key={item.id} value={item.id}>{item.title} · {item.rank ? 'Klip ' + item.rank + ' · ' : ''}#{item.id}</option>)}
+  const shown = tab === 'posts' && !creating && !post ? filterPosts(data.posts, search, filter) : []
+  const linked = Object.values(data.accounts).filter(account => !account.expired).length
+  const feedback = (notice || error || busy) && <div className="sm-notice" role={error ? 'alert' : 'status'}>
+    {error || (busy ? 'Memproses…' : notice)}
+  </div>
+  const composing = creating || !!post
+  return <div className="content studio">
+    {!composing && <>
+      <header className="studio-heading">
+        <h1>Media sosial</h1>
+        {tab !== 'calendar' && <button className="studio-primary" disabled={busy || data.loading} onClick={() => begin()}>
+          <Icon name="plus" />Postingan baru
+        </button>}
+      </header>
+      <nav className="studio-tabs sm-navigation" aria-label="Kelola media sosial">
+        {Object.entries(tabs).map(([key, title]) =>
+          <button key={key} disabled={busy || data.loading} aria-pressed={tab === key} onClick={() => changeTab(key)}>
+            {title}{key === 'accounts' && <span>{linked}/{Object.keys(channels).length}</span>}
+          </button>)}
+      </nav>
+    </>}
+    {!post && feedback}
+    {data.loading && (error ? <button className="studio-button" disabled={busy} onClick={() => run(null, '')}>Muat ulang</button>
+      : <p role="status">Memuat media sosial…</p>)}
+    {post ? <Editor key={post.id} post={post} base={base} accounts={data.accounts} settings={data.oauth} planned={planned}
+      uploadUrl={renderId && api + '/api/v1/queue/' + renderId + '/upload'}
+      close={close} back={tabs[tab]} confirmLeaveRef={confirmLeaveRef} feedback={feedback} busy={busy} run={run} />
+      : creating && <NewPost clips={data.clips} planned={planned} clearDate={() => setPlanned('')} busy={busy}
+        create={create} back={tabs[tab]} close={close} />}
+    {tab === 'calendar' && <div className="social" hidden={composing}>
+      <Calendar posts={data.posts} labels={labels} onDate={date => begin(null, date)} onPost={fromCalendar} />
+    </div>}
+    {!composing && !data.loading && <>
+      {tab === 'accounts' && <div className="social">
+        <Accounts base={base} accounts={data.accounts} settings={data.oauth} busy={busy} run={run} />
+      </div>}
+      {tab === 'stats' && <div className="social">
+        <Insights posts={data.posts} base={base} labels={labels} busy={busy} run={run} />
+      </div>}
+      {tab === 'posts' && <>
+        {!!data.posts.length && <div className="library-tools">
+          <label><Icon name="search" /><input type="search" aria-label="Cari postingan" placeholder="Cari judul atau nama video"
+            value={search} onChange={e => setSearch(e.target.value)} /></label>
+          <select aria-label="Filter status" value={filter} onChange={e => setFilter(e.target.value)}>
+            <option value="">Semua status</option>
+            {['draft', 'queued', 'sending', 'finished', 'review'].map(state => <option key={state} value={state}>{labels[state]}</option>)}
           </select>
-          <button disabled={busy || !clip} onClick={() => create()}>Gunakan klip</button>
-          <span>atau</span>
-          <button className="sm-primary" disabled={busy} onClick={() => upload.current.click()}>↑ Pilih MP4</button>
-          <input type="file" hidden ref={upload} accept=".mp4,video/mp4" onChange={e => {
-            if (e.target.files[0]) create(e.target.files[0])
-            e.target.value = ''
-          }} />
-        </div>
-      </section>}
-    <section className="sm-panel">
-      <div className="sm-row"><h2>Kelola postingan · {shown.length}</h2>
-        <select aria-label="Filter status" value={filter} onChange={e => setFilter(e.target.value)}>
-          <option value="">Semua status</option>
-          {['draft', 'queued', 'sending', 'finished'].map(state => <option key={state} value={state}>{labels[state]}</option>)}
-        </select>
-      </div>
-      {!shown.length && <p className="sm-empty">{filter ? 'Belum ada postingan dengan status ini.' : 'Draf, jadwal, dan riwayat pengiriman akan muncul di sini.'}</p>}
-      {shown.map(item => <PostRow key={item.id} post={item} base={base} accounts={data.accounts} run={run}
-        busy={busy || !!post} open={id => { setPlanned(''); setActive(id); window.scrollTo(0, 0) }} />)}
-    </section>
+          <button className="studio-button" aria-label="Muat ulang postingan" title="Muat ulang" disabled={busy}
+            onClick={() => run(null, 'Daftar diperbarui.')}><Icon name="refresh" /></button>
+        </div>}
+        {shown.length ? <div className="social library-list">
+          {shown.map(item => <PostRow key={item.id} post={item} base={base} accounts={data.accounts} run={run}
+            busy={busy} open={begin} />)}
+        </div> : <div className="library-empty">
+          {data.posts.length ? <>
+            <Icon name="search" /><h2>Postingan tidak ditemukan</h2>
+            <button className="studio-button" onClick={resetFilters}>Hapus filter</button>
+          </> : <>
+            <Icon name="video" /><h2>Belum ada postingan</h2>
+            <p>Pilih Postingan baru untuk membuat draf dari klip proyek atau MP4 lokal.</p>
+            {!linked && <button className="studio-button" disabled={busy} onClick={() => changeTab('accounts')}>Hubungkan akun</button>}
+          </>}
+        </div>}
+      </>}
     </>}
   </div>
 }

@@ -57,7 +57,7 @@ export function Calendar({ posts, labels, onDate, onPost }) {
     <p>Waktu lokal · Draf mengikuti tanggal rencana atau edit terakhir. Hanya status Terjadwal yang akan dikirim otomatis.</p>
     <div className="sm-row sm-day">
       <strong>{date.toLocaleDateString('id-ID', { dateStyle: 'full' })}</strong>
-      {(isToday || date > today()) && <button className="sm-primary" onClick={() => onDate(stamp(date))}>+ Buat postingan</button>}
+      {(isToday || date > today()) && <button className="sm-primary" onClick={() => onDate(stamp(date))}>+ Postingan baru</button>}
     </div>
     {!selected.length && <p>Belum ada postingan untuk tanggal ini.</p>}
     {selected.sort((a, b) => when(a) - when(b)).map(p => <button key={p.id} className="sm-event" onClick={() => onPost(p)}>

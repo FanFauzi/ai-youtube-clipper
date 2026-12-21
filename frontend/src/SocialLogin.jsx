@@ -94,7 +94,7 @@ export default function SocialLogin({ base, platform, account, settings, busy, r
       <p>{currentAccess === 'insights' ? 'Izin publikasi Reels dan statistik aktif.' :
         currentAccess === 'publish' ? 'Izin publikasi Reels aktif. Statistik belum diizinkan.' :
           'Halaman tertaut untuk draf. Ubah akses untuk menerbitkan Reels.'}</p>
-      {account.can_publish && <p>Untuk mengunggah video, buka Postingan baru dan pilih klip atau file MP4.</p>}
+      {account.can_publish && <p>Pilih Facebook di bagian Tujuan pengiriman pada draf Anda.</p>}
     </div>
     {settings?.storage_error ? <p role="alert">Periksa SOCIAL_TOKEN_KEY. Data akun tersimpan tidak dapat dibuka.</p> :
       <p>{settings?.persistent ? 'Koneksi disimpan terenkripsi.' : 'Koneksi berlaku selama backend aktif.'}</p>}
