@@ -179,7 +179,7 @@ def plan(settings, clip, segments, items, camera, samples, appearance, *, reques
     return events, len(requests) - len(events)
 
 
-def dialogue(events, accent, automatic=None):
+def dialogue(events, accent, automatic=None, *, canvas_title=False):
     """Draw a plate, accent rule and text using only trusted ASS formatting."""
     color = {"lime": "&H6AF3D7&", "gold": "&H57E4FF&", "sky": "&HFFDB66&"}[accent]
     lines = []
@@ -211,11 +211,12 @@ def dialogue(events, accent, automatic=None):
                   f"m 0 0 l {width} 0 {width} {height} 0 {height} 0 0")
 
         dark = "&H181410&"
-        plate(1, x-w, y-h, 2*w, 2*h, color if label else dark)
-        if label and automatic:
-            plate(2, x-w, y-h, 6, 2*h, "&HFFFFFF&")
-        if not label:
-            plate(2, x-w, y-h, 7, 2*h, color)
+        if not (canvas_title and kind == "title"):
+            plate(1, x-w, y-h, 2*w, 2*h, color if label else dark)
+            if label and automatic:
+                plate(2, x-w, y-h, 6, 2*h, "&HFFFFFF&")
+            if not label:
+                plate(2, x-w, y-h, 7, 2*h, color)
         ink = dark if label else color if kind == "keyword" else "&HFFFFFF&"
         tags = rf"\an5\q2\fnArial\b1\fs{size}\1c{ink}\fscx{scale}"
         if kind == "keyword" or (automatic and kind == "title"):

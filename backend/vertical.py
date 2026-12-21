@@ -13,6 +13,7 @@ from typing import Literal, NamedTuple
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+import canvas_plate
 import clip_effects
 import frame_signals
 import motion_graphics
@@ -80,6 +81,7 @@ class Camera(NamedTuple):
     embedded: tuple | None = None
     streamer: tuple | None = None
     caption_action: str | None = None
+    canvas_status: str | None = None
 
     def effective(self, settings):
         if self.caption_action == "fit":
@@ -332,7 +334,7 @@ def _fit(camera, width, height, blur):
             "[blur][full]overlay=(W-w)/2:(H-h)/2")
 
 
-def _graph(settings, camera, offset, duration=None, cue=0, sample=False):
+def _graph(settings, camera, offset, duration=None, cue=0, sample=False, plate=None, *, preview=False):
     # Use clip time for both a single preview frame and the full render.
     filters = (f"[0:v:0]fps=30:start_time=0,setpts=PTS+{offset}/TB,"
                "scale='max(2,trunc(iw*sar/2)*2)':ih,setsar=1,format=yuv420p,")
@@ -362,6 +364,8 @@ def _graph(settings, camera, offset, duration=None, cue=0, sample=False):
     if settings.progress_bar and duration:
         filters += (f"[base];color=c=0xd7f36a:s={width}x{width // 90}:r=30:d={duration + 1}[bar];"
                     f"[base][bar]overlay=x='-w+w*clip(t/{duration},0,1)':y=H-h:shortest=1")
+    if plate:
+        filters += plate.overlay(2 if fx.audio and not preview else 1)
     if settings.graphics or (settings.burn and (settings.style != "clean" or settings.subtitle)):
         filters += ",ass=captions.ass"
     elif settings.burn:
@@ -436,6 +440,7 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
     camera = caption_camera(camera, settings)
     settings = camera.effective(settings)
     with TemporaryDirectory(prefix="clipforge-") as directory:
+        plate = None
         items = []
         origin = round(clip["start"] * 1000)
         appearance = settings.subtitle
@@ -466,6 +471,10 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
                 camera = caption_camera(camera._replace(samples=samples, embedded=analysis.embedded), settings)
             events, hidden = motion_graphics.plan(settings, clip, segments, items, camera, samples,
                                                    appearance, requests=requests)
+            plate, status = canvas_plate.prepare(directory, events, g.automatic, settings.resolution,
+                                                 offset, 1/30 if preview else length)
+            if status:
+                camera = camera._replace(canvas_status=status)
             if graphics_report is not None:
                 graphics_report.update(hidden=hidden, faces=any(boxes for _, boxes in samples),
                                        events=[dict(kind=e["kind"], at=e["start"]/1000,
@@ -473,7 +482,7 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
             animate = g.automatic.animate if g.automatic else g.animate
             accent = g.automatic.color if g.automatic else g.accent
             text = subtitles.styled(items, settings.style, origin, appearance, animate=animate)
-            text += motion_graphics.dialogue(events, accent, g.automatic)
+            text += motion_graphics.dialogue(events, accent, g.automatic, canvas_title=bool(plate))
             Path(directory, "captions.ass").write_text(text, encoding="utf-8")
         elif settings.burn:
             if settings.style == "clean" and not settings.subtitle:
@@ -484,11 +493,15 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
                 Path(directory, "captions.ass").write_text(text, encoding="utf-8")
         args = ["-ss", f"{media_start + offset:.3f}", "-t", f"{min(length, duration-offset):.3f}",
                 "-i", path]
-        graph = _graph(settings, camera, offset, duration, cue, sample)
+        # Audio, when mixed, remains input 1. Still previews have no audio input.
+        graph = _graph(settings, camera, offset, duration, cue, sample, plate, preview=preview)
         if not preview and fx.audio:
             inputs, audio = _mix(path, directory, fx, clip, segments, cue, offset, length, gain_db)
             args += inputs
             graph += audio
+        if plate:
+            args += ["-threads", "1", "-f", "rawvideo", "-pixel_format", "rgba", "-video_size",
+                     f"{plate.width}x{plate.height}", "-framerate", "30", "-i", "plate.rgba"]
         args += ["-filter_complex", graph, "-map", "[out]"]
         if preview:
             args += ["-frames:v", "1", "-fps_mode", "passthrough", "-c:v", "mjpeg",

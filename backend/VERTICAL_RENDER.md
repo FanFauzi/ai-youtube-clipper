@@ -102,6 +102,33 @@ Di **Cari momen cepat → Pengaturan render** atau **Klip otomatis**, pilih gaya
 - Untuk pratinjau satu highlight, pilih **Grafis bergerak → Grafis otomatis**, terapkan gaya yang sama dan klik **Cek bingkai** atau **Pembuka 4 dtk**. Daftar menampilkan waktu dan teks. Pratinjau tersedia setelah sumber video disimpan.
 - API batch menggunakan `render_plan.motion` untuk gaya kelompok dan `render_plan.motions` untuk pilihan setiap klip. Nilai `null` mengikuti kelompok, `"off"` mematikan grafis, dan objek menggantikan gaya kelompok. Editor tunggal memakai `graphics.automatic`. Permintaan lama tetap didukung.
 
+### Canvas eksperimental
+
+Untuk mencoba tampilan pembuka yang berbeda, pasang modul opsional di mesin backend. Gunakan Git Bash dari akar proyek dengan Node.js dan npm tersedia.
+
+```bash
+(cd backend/canvas_lab && npm ci --ignore-scripts --no-audit --no-fund)
+```
+
+1. Pilih preset di **Grafis otomatis** dan aktifkan judul pembuka. Centang **Latar judul Canvas · eksperimen** pada satu klip dahulu. Periksa pratinjau saat judul tampil. Di pengaturan kelompok, klip yang mengikuti kelompok mewarisi pilihan ini.
+2. Periksa status di pratinjau bingkai atau hasil antrean. Bila tidak ada judul yang aman, atau waktu pratinjau berada di luar judul, proses Canvas dilewati. Jika Node.js, modul atau bingkai tidak tersedia, atau pembuatan latar melebihi 10 detik, Clipforge menggunakan latar ASS. Kegagalan FFmpeg tetap dilaporkan sebagai kegagalan ekspor.
+3. Hilangkan centang untuk kembali ke ASS. Eksperimen mati secara bawaan dan tidak ikut disimpan dalam gaya peramban. API menerima `canvas_title: true` pada objek grafis otomatis.
+
+Canvas 2D lokal (`@napi-rs/canvas`) menggambar gradasi, kilau dan garis aksen di dalam batas latar yang telah dipilih. Worker menerima ukuran, warna dan jumlah bingkai melalui stdin. Hanya 10–16 bingkai awal pada 30 fps yang ditulis ke berkas RGBA sementara (kurang dari 22 MiB). FFmpeg menahan bingkai latar terakhir sampai memudar, tanpa memperpanjang video. Seluruh teks, termasuk judul dan takarir, tetap digambar oleh ASS. Setiap render yang memakai Canvas menjalankan Node sekali sebelum FFmpeg. Tidak ada browser, model AI atau layanan eksternal untuk tahap ini.
+
+#### Membandingkan dengan ASS
+
+Jalankan saat mesin senggang. Ganti jalur dan waktu awal dengan sumber lokal yang memiliki kutipan pembuka. Gunakan transkrip Clipforge dengan `duration` dan `segments` pada garis waktu video penuh.
+
+```bash
+(cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python benchmark_canvas.py "C:/media/video.mp4" "C:/media/transcript.json" --start 30 --seconds 8 --resolution 1080 --preset comedy --repeats 2)
+```
+
+- Untuk gameplay gunakan `--preset gaming`. Uji berikutnya bisa memakai `--seconds 60 --repeats 4`. Skrip memproses satu ekspor pada satu waktu dan membalik urutan ASS dan Canvas pada setiap pasangan. Analisis kamera digunakan bersama. Pengunduhan, transkripsi, analisis awal dan waktu menunggu RAM tersedia minimal 768 MiB tidak dihitung. Node, FFmpeg dan penulisan SRT masuk pengukuran.
+- Skrip membatalkan perbandingan jika tidak ada judul, Canvas gagal aktif, daftar teks atau waktu grafis berubah, SRT berbeda atau kosong, atau pemeriksaan MP4 gagal. Hasil media dihapus setelah pengujian.
+- `wall_s` adalah waktu berlalu. `cpu_s` memperkirakan jumlah detik CPU Python dan proses anak langsung. `peak_mib` merupakan puncak gabungan RSS yang tersampel setiap 40 ms. Sampel dapat melewatkan lonjakan singkat dan sebagian waktu CPU. `node_cpu_s` dan `node_peak_mib` adalah bagian dari pengukuran tersebut. Puncak Node dan FFmpeg terjadi pada waktu berbeda. Bandingkan selisih tiap pasangan pada perangkat yang sama.
+- [Hasil percobaan dan batas pengujian](../PROJECT_PROGRESS.md#uji-canvas-selektif).
+
 ### Pengukuran grafis
 
 Dari akar proyek dengan Git Bash untuk Windows, jalankan saat antrean dan pengujian lain sudah selesai.

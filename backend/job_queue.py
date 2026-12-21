@@ -211,7 +211,7 @@ def render(factory, work_id, project_id, options):
                 main.saved_highlight(db, project_id, clip_id, revision)
                 reserve = limits(db).reserve_mb
             result = dict(options, camera=camera.kind, quality=quality, caption_action=camera.caption_action,
-                          streamer=bool(camera.streamer))
+                          streamer=bool(camera.streamer), canvas_status=camera.canvas_status)
             if cues or options.get("batch"):
                 text = subtitles.render(cues, "srt", offset_ms=round(clip["start"] * 1000))
                 path.with_suffix(".srt").write_text(text, encoding="utf-8")
@@ -231,7 +231,8 @@ def render(factory, work_id, project_id, options):
                 result["refinement"] = report
                 if report["state"] == "accepted":
                     result.update(quality=report["after"], camera=report["camera"],
-                                  caption_action=report.get("caption_action"), streamer=report.get("streamer", False))
+                                  caption_action=report.get("caption_action"), streamer=report.get("streamer", False),
+                                  canvas_status=report.get("canvas_status"))
                     if report["bounds_changed"]:
                         updated = options["extension"]
                         result["export_clip_id"] = updated["id"]
@@ -402,6 +403,7 @@ def snapshot(db):
                          automatic=item.options.get("automatic"), found=item.options.get("found"),
                          batch=item.options.get("batch"), rank=item.options.get("rank"),
                          potential=item.options.get("potential"), camera=item.options.get("camera"),
+                         canvas_status=item.options.get("canvas_status"),
                          caption_action=item.options.get("caption_action"), streamer=item.options.get("streamer", False),
                          story=item.options.get("story"),
                          quality=item.options.get("quality"), quality_rank=None, best=False,

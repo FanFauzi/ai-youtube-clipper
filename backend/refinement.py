@@ -207,6 +207,7 @@ def attempt(path, video, data, clip, options, settings, camera, before):
         trial.with_suffix(".srt").write_text(text, encoding="utf-8")
         temp.replace(trial)
         return dict(comparison, state="accepted", camera=new_camera.kind,
-                    caption_action=new_camera.caption_action, streamer=bool(new_camera.streamer))
+                    caption_action=new_camera.caption_action, streamer=bool(new_camera.streamer),
+                    canvas_status=new_camera.canvas_status)
     finally:
         temp.unlink(missing_ok=True)

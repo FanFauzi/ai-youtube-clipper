@@ -1,0 +1,99 @@
+"""Pair ASS-only and Canvas-assisted FFmpeg exports on the same local media."""
+import argparse
+import json
+import time
+from pathlib import Path
+from statistics import median
+from tempfile import TemporaryDirectory
+
+import av
+
+import batch_render
+from benchmark_motion import measure
+import subtitles
+import vertical
+from worker_limits import available_mb, threads
+
+
+def wait_for_memory():
+    started = time.monotonic()
+    deadline = started + 120
+    while available_mb() < 768:
+        if time.monotonic() >= deadline:
+            raise RuntimeError("RAM tersedia di bawah 768 MiB selama dua menit.")
+        time.sleep(2)
+    if time.monotonic() - started >= 2:
+        print("RAM wait (excluded)", round(time.monotonic() - started, 2), flush=True)
+
+
+def compare(source, segments, start, seconds, preset, resolution, repeats):
+    source = source.resolve()
+    clip = dict(start=start, end=round(start + seconds, 3), fixed_seconds=seconds)
+    turns = [s for s in segments if s["end"] > start and s["start"] < clip["end"]]
+    layout = "gaming" if preset == "gaming" else "portrait"
+    settings = {}
+    for mode in ("ass", "canvas"):
+        plan = batch_render.Plan(economy=True, resolution=resolution, caption_mode="auto",
+                                 motion=dict(preset=preset, canvas_title=mode == "canvas"))
+        settings[mode] = vertical.Settings(**plan.options(1, layout, None)["settings"])
+    wait_for_memory()
+    # Decode the shared analysis once. Both arms measure the actual render, including Node startup.
+    revision = str(source.stat().st_mtime_ns)
+    vertical.camera_for(str(source), revision, clip, settings["ass"])
+    expected = None
+    rows = []
+    with TemporaryDirectory(prefix="canvas-ab-") as folder:
+        dest = Path(folder) / "clip.mp4"
+        for pair in range(repeats):
+            for mode in (("ass", "canvas") if pair % 2 == 0 else ("canvas", "ass")):
+                wait_for_memory()
+                report, node = {}, {}
+
+                def render():
+                    camera, _ = vertical.produce(source, revision, clip, turns, settings[mode],
+                                                 destination=dest, graphics_report=report)
+                    if camera.canvas_status != ("active" if mode == "canvas" else None):
+                        raise RuntimeError(f"Percobaan tidak valid. Status Canvas {camera.canvas_status}.")
+                    srt = subtitles.render(subtitles.cues(turns, clip), "srt", offset_ms=round(start*1000))
+                    dest.with_suffix(".srt").write_text(srt, encoding="utf8")
+
+                wall, cpu, rss = measure(render, interval=.04, node=node)
+                if not any(e["kind"] == "title" for e in report["events"]):
+                    raise RuntimeError("Tidak ada judul yang tampil. Pilih awal dialog lain.")
+                with av.open(str(dest)) as media:
+                    video = media.streams.video[0]
+                    if (video.width != resolution or video.height != resolution*16//9 or
+                            video.frames != 30*seconds or video.average_rate != 30 or
+                            not media.streams.audio or media.streams.audio[0].codec_context.name != "aac"):
+                        raise RuntimeError("Video atau audio tidak sesuai.")
+                signature = report["events"], dest.with_suffix(".srt").read_bytes()
+                if not signature[1] or (expected and expected != signature):
+                    raise RuntimeError("Waktu grafis atau SRT berubah.")
+                expected = signature
+                row = dict(pair=pair+1, mode=mode, wall_s=wall, cpu_s=cpu, peak_mib=rss,
+                           node_cpu_s=node["cpu_s"], node_peak_mib=node.get("peak_mib"))
+                rows.append(row)
+                print(json.dumps({k: round(v, 3) if isinstance(v, float) else v for k, v in row.items()}),
+                      flush=True)
+    for key in ("wall_s", "cpu_s", "peak_mib"):
+        a, b = ([row[key] for row in rows if row["mode"] == mode] for mode in ("ass", "canvas"))
+        print(key, "ASS", round(median(a), 2), "Canvas", round(median(b), 2),
+              "median paired delta", round(median(y-x for x, y in zip(a, b)), 2))
+    return rows
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("video", type=Path)
+    parser.add_argument("transcript", type=Path)
+    parser.add_argument("--start", type=float, required=True)
+    parser.add_argument("--seconds", type=int, default=8, choices=range(3, 121), metavar="3..120")
+    parser.add_argument("--repeats", type=int, default=2, choices=range(1, 11))
+    parser.add_argument("--resolution", type=int, default=720, choices=(720, 1080))
+    parser.add_argument("--preset", default="podcast", choices=("podcast", "gaming", "comedy", "education"))
+    args = parser.parse_args()
+    data = json.loads(args.transcript.read_text(encoding="utf-8-sig"))
+    if not 0 <= args.start < args.start + args.seconds <= data["duration"]:
+        parser.error("Rentang di luar transkrip.")
+    threads.set(1)
+    compare(args.video, data["segments"], args.start, args.seconds, args.preset, args.resolution, args.repeats)

@@ -10,6 +10,7 @@ import { graphicsProblem } from './motionGraphics'
 import CommandEditor from './CommandEditor'
 import ReferenceStyle from './ReferenceStyle'
 import { focusAt, maxPoints, setFocus } from './focusPoints'
+import { CanvasNotice } from './MotionOptions'
 import CaptionPolicy, { CaptionNotice } from './CaptionPolicy'
 import { defaults } from './subtitleTemplates'
 
@@ -222,6 +223,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
             {playing ? <p>Cuplikan 720p dari detik {at}. Hasil akhir mengikuti Resolusi MP4.</p> :
               preview && <p>{current ? (preview.kind === 'manual' && points.length > 1
               ? 'Mengikuti titik fokus manual' : preview.streamer ? 'Mengikuti wajah di sudut layar' : modes[preview.kind]) : 'Pengaturan berubah. Perbarui pratinjau.'}</p>}
+            {current && <CanvasNotice status={preview.canvas_status} />}
             {current && <CaptionNotice action={preview.caption_action} />}
           </div>
           <fieldset disabled={blocked}>

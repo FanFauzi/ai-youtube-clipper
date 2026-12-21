@@ -17,6 +17,31 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pekerjaan berikut yang disarankan | Nilai pasangan klip di episode latihan, lalu uji [urutan pribadi](backend/QUICK_CLIPS.md#urutan-pribadi-dari-pilihan-klip) dengan laporan v2 dari episode terpisah. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
+### Uji Canvas selektif
+
+Pada 22 Desember 2026, [eksperimen latar judul](backend/VERTICAL_RENDER.md#canvas-eksperimental) membandingkan FFmpeg + ASS dengan jalur yang sama ditambah Canvas 2D lokal. Latar judul menggunakan 13 bingkai RGBA untuk intensitas Seimbang. Seluruh teks tetap memakai ASS. Pilihan harus diaktifkan secara eksplisit.
+
+Pengujian memakai dua rekaman nyata, satu cuplikan 8 detik per sumber, keluaran 1080×1920 pada 30 fps dan satu thread per tahap FFmpeg. Setiap cuplikan dirender empat kali dengan urutan ASS, Canvas, Canvas, ASS. Analisis kamera sudah tersedia untuk keduanya. Semua delapan ekspor lolos pemeriksaan 240 bingkai, durasi, resolusi, AAC, kesamaan SRT serta teks dan waktu grafis. Pengukuran mencakup mulai proses Node dan penulisan SRT. Waktu menunggu RAM dikeluarkan.
+
+| Rekaman dan preset | Waktu ASS → Canvas (dtk) | CPU ASS → Canvas (dtk) | Puncak RSS ASS → Canvas (MiB) |
+| --- | --- | --- | --- |
+| Podcast · Komedi | 10,44 → 13,91 (+3,47) | 15,14 → 17,95 (+2,80) | 331,74 → 339,38 (+7,64) |
+| Gameplay · Gaming | 14,63 → 17,46 (+2,84) | 19,45 → 21,58 (+2,13) | 341,76 → 343,38 (+1,62) |
+
+Tabel menunjukkan median tiap jalur dan median selisih pasangan, dibulatkan terpisah. CPU dan RSS adalah estimasi dengan interval sampel 40 ms. Node sendiri tercatat memakai 0,50–0,81 detik CPU dan puncak 44–48 MiB sebelum FFmpeg bekerja. Prototipe dengan kompresi PNG mencatat 2,41–3,55 detik CPU Node, sehingga versi saat ini memakai berkas RGBA sementara. Beban mesin berfluktuasi. Pada gameplay, selisih waktu tiap pasangan berkisar +0,32 sampai +5,36 detik dan selisih puncak RSS berkisar −7,32 sampai +10,56 MiB.
+
+Uji tambahan menggunakan awal podcast yang sama dengan durasi 60 detik pada 1080p, satu pasangan ASS lalu Canvas. Percobaan ASS yang terputus karena batas waktu dikeluarkan dan pasangan diulang dari awal. Kedua ekspor ulang menghasilkan 1.800 bingkai dengan AAC, SRT dan jadwal grafis yang konsisten.
+
+| Ukuran | FFmpeg + ASS | Dengan Canvas | Selisih |
+| --- | ---: | ---: | ---: |
+| Waktu render | 73,99 dtk | 81,61 dtk | +7,62 dtk (+10,3%) |
+| Detik CPU | 101,61 | 110,52 | +8,91 (+8,8%) |
+| Puncak RSS | 350,08 MiB | 350,64 MiB | +0,55 MiB |
+
+Node sendiri memakai sekitar 1,72 detik CPU dan mencapai 49,73 MiB. Selisih puncak gabungan yang kecil tidak menunjukkan biaya RAM Node saat persiapan. Waktu render kedua jalur melebihi durasi klip.
+
+Keputusan sementara adalah mempertahankan ASS sebagai bawaan. Sebelum memperluas pemakaian, ulangi perbandingan dengan urutan terbalik pada klip 60–120 detik dari beberapa sumber dan antrean 10 klip. Nilai keterbacaan pada latar terang dan gelap. Verifikasi cabang ini meliputi 414 tes backend, 66 tes frontend, lint, build dan pemeriksaan UI pada lebar 1366 dan 390 piksel.
+
 ### Deteksi teks sumber, kamera Gaming dan konteks · 22 Desember 2026
 
 [Pengaturan render](backend/VERTICAL_RENDER.md#deteksi-teks-sumber-dan-wajah-streamer) mencakup deteksi teks, penanaman paksa dan ekspor tanpa teks tambahan. Antarmuka memilih deteksi secara bawaan. Kamera Vertikal otomatis tanpa efek zoom dapat beralih ke Layar utuh agar kalimat tidak terpotong. Periksa ukuran teks dengan pratinjau. Perintah subtitle eksplisit dan penerapan gaya teks referensi mengutamakan pilihan pengguna.
@@ -27,7 +52,7 @@ Perbandingan lokal terhadap `8de9448` memakai empat rekaman, dua podcast dan dua
 - Median analisis 15 sampel yang sudah didekode naik dari sekitar 1,89 menjadi 2,36 detik per rentang pada pengukuran tunggal. Analisis memakai kembali bingkai kecil. Pengaturan manual dan layar utuh dapat memerlukan analisis tambahan jika deteksi dipilih.
 - Empat ekspor nyata masing-masing 9 detik pada 1080 × 1920 memuat 270 bingkai, audio AAC dan SRT terpisah. Pemeriksaan visual mencakup podcast dengan dan tanpa teks sumber serta dua posisi kamera Gaming. Waktu ekspor sekitar 19–32 detik, estimasi puncak RSS tertinggi 375 MiB pada satu thread per tahap.
 - Pada 30 rentang yang pernah digunakan, kecocokan sorotan sebelum penempatan visual bergerak dari 27/32 ke 29/32. Pada 10 rentang tambahan dari sumber yang sama tetap 8/10. Acuan berupa daftar kata editorial dari takarir, belum dinilai pengguna. Periksa kreator dan episode baru sebelum mengklaim peningkatan umum.
-- Belum ada integrasi Canvas. Uji lanjutan perlu mencakup subtitle yang muncul sesekali, teks tipis, antarmuka game berubah dan perpindahan webcam selama satu klip.
+- Uji lanjutan perlu mencakup subtitle yang muncul sesekali, teks tipis, antarmuka game berubah dan perpindahan webcam selama satu klip.
 
 ### Validasi grafis pada rekaman nyata · 22 Desember 2026
 
@@ -46,7 +71,7 @@ Perbandingan lokal terhadap `8de9448` memakai empat rekaman, dua podcast dan dua
 
 Perencana mengurangi pemilihan kata percakapan umum dan menyesuaikan waktu baca. Di putaran akhir, 10 sorotan tampil pada sembilan klip. Penilaian menggunakan kata acuan yang disusun asisten dari takarir. Dua kelompok pengembangan berisi 20 rentang. Pada 10 rentang tambahan yang disisihkan dari empat video sama, kecocokan sebelum penempatan visual naik dari 4/11 menjadi 6/10, dengan setidaknya satu kecocokan pada 6 dari 10 cuplikan. Validasi kreator baru dan penilaian penonton tetap terbuka.
 
-Tinjauan sampel bingkai menemukan subtitle ganda pada sumber dengan teks tertanam, serta panel atas Gaming yang bisa menampilkan permainan saat wajah streamer kecil. Periksa keduanya di pratinjau. Waktu baca adalah ukuran internal. Pengujian ini belum membuktikan peningkatan kecepatan atau retensi. Canvas masih ditunda karena waktu render melebihi durasi klip dan belum ada pengukuran biaya Canvas. [Panduan evaluasi lokal](backend/VERTICAL_RENDER.md#evaluasi-rekaman-lokal).
+Tinjauan sampel bingkai menemukan subtitle ganda pada sumber dengan teks tertanam, serta panel atas Gaming yang bisa menampilkan permainan saat wajah streamer kecil. Periksa keduanya di pratinjau. Waktu baca adalah ukuran internal. Pengujian ini belum membuktikan peningkatan kecepatan atau retensi. Saat pengukuran ini, waktu render melebihi durasi klip dan biaya Canvas belum diukur. [Panduan evaluasi lokal](backend/VERTICAL_RENDER.md#evaluasi-rekaman-lokal).
 
 ### Grafis otomatis FFmpeg dan ASS · 22 Desember 2026
 
@@ -54,7 +79,7 @@ Tinjauan sampel bingkai menemukan subtitle ganda pada sumber dengan teks tertana
 
 - Sebanyak 400 tes backend dan 64 tes frontend lulus. Pemeriksaan lain mencakup lint, build dan simulasi Chrome pada lebar 390 dan 1366 piksel. Uji unggah dan pemilihan cepat menggunakan antrean simulasi hingga 10 slot. Uji render nyata mencakup JPEG, sampel MP4, MP4 720p dan 1080p berdurasi 60 detik dengan 1.800 bingkai dan audio AAC, serta pemeriksaan isi SRT.
 - [Pembandingan terpisah](backend/VERTICAL_RENDER.md#pengukuran-grafis) pada sumber sintetis 12 detik, satu thread per tahap, tiga pasangan 720p. Median waktu tunggu 9,73 detik untuk kedua mode. Estimasi median CPU naik dari 12,58 ke 13,44 detik dan estimasi median puncak RSS dari 229,73 ke 235,25 MiB untuk Komedi dengan tiga grafis. Angka ini hanya berlaku untuk mesin dan contoh tersebut.
-- Canvas ditunda. Sebelum mempertimbangkan lapisan tambahan, ukur pada rekaman podcast dan gameplay nyata dengan gerak kamera, resolusi 1080p serta beberapa klip berurutan. Nilai apakah tambahan visual sepadan dengan waktu tunggu dan memori. Periksa keterbacaan judul, ketepatan sorotan dan wajah kecil. Tidak ada klaim peningkatan retensi.
+- Pada tahap awal, Canvas ditunda. Sebelum mempertimbangkan lapisan tambahan, ukur pada rekaman podcast dan gameplay nyata dengan gerak kamera, resolusi 1080p serta beberapa klip berurutan. Nilai apakah tambahan visual sepadan dengan waktu tunggu dan memori. Periksa keterbacaan judul, ketepatan sorotan dan wajah kecil. Tidak ada klaim peningkatan retensi.
 
 Nama cabang dan angka di atas adalah catatan pada tanggal tersebut. Periksa Git untuk perubahan sesudahnya. Dokumen ini merangkum kode dan keputusan yang dapat ditelusuri. Riwayat percakapan akun lama, media dan kredensial pribadi tidak diperlukan untuk membaca panduan.
 

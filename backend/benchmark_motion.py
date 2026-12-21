@@ -16,10 +16,11 @@ import subtitles
 import vertical
 
 
-def measure(render):
-    """Sample just this process and its FFmpeg children, not unrelated apps."""
+def measure(render, *, interval=.1, node=None):
+    """Sample just this process and its direct children, not unrelated apps."""
     parent = psutil.Process()
     children = []
+    node_pids = set()
     popen = subprocess.Popen
     stop = Event()
     samples = []
@@ -28,19 +29,24 @@ def measure(render):
     def launch(*args, **kwargs):
         p = popen(*args, **kwargs)
         try:
+            if node is not None and Path(p.args[0]).stem.lower() == "node":
+                node_pids.add(p.pid)
             children.append(psutil.Process(p.pid))
         except psutil.Error:
             pass
         return p
 
     def sample():
-        while not stop.wait(.1):
+        while not stop.wait(interval):
             rss = parent.memory_info().rss
             for child in children[:]:
                 try:
                     times = child.cpu_times()
                     cpu[child.pid] = times.user + times.system
-                    rss += child.memory_info().rss
+                    size = child.memory_info().rss
+                    rss += size
+                    if child.pid in node_pids:
+                        node["peak_mib"] = max(node.get("peak_mib", 0), size / 1048576)
                 except psutil.Error:
                     children.remove(child)
             samples.append(rss)
@@ -54,6 +60,8 @@ def measure(render):
     finally:
         stop.set()
         observer.join()
+    if node is not None:
+        node["cpu_s"] = sum(cpu.get(pid, 0) for pid in node_pids)
     return (time.perf_counter() - start, time.process_time() - cpu_start + sum(cpu.values()),
             max(samples, default=0) / 1048576)
 

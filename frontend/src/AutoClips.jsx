@@ -5,6 +5,7 @@ import PrepareUpload from './PrepareUpload'
 import Refinement from './Refinement'
 import SubtitleOptions from './SubtitleOptions'
 import { defaults } from './subtitleTemplates'
+import { CanvasNotice } from './MotionOptions'
 import { CaptionNotice } from './CaptionPolicy'
 import BatchOptions from './BatchOptions'
 import RetryRender from './RetryRender'
@@ -93,6 +94,7 @@ function ClipCard({ job, url, reload, focused }) {
     {job.potential && <MomentEvidence potential={job.potential} story={job.story} onSeek={timed && job.download ? seek : null} />}
     {job.download ? <>
       <p>Fokus · {job.streamer ? 'Wajah di sudut layar' : cameraNames[job.camera] || 'Otomatis'}</p>
+      <CanvasNotice status={job.canvas_status} />
       <CaptionNotice action={job.caption_action} />
       {job.camera === 'corner' && <p>Wajah belum terdeteksi. Periksa posisi kamera.</p>}
       {show && <video className="chosen-video" ref={player} playsInline controls autoPlay src={`${src}/video`}

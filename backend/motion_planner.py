@@ -13,6 +13,7 @@ class Automation(BaseModel):
     preset: Literal["podcast", "comedy", "gaming", "education"]
     intensity: Literal["minimal", "balanced", "dynamic"] = "balanced"
     title: StrictBool = True
+    canvas_title: StrictBool = False
     emphasis: StrictBool = True
     animate: StrictBool = True
     channel: str = Field("", max_length=32, pattern=r"^[^\x00-\x1f]*$")

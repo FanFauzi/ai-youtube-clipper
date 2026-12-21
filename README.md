@@ -261,6 +261,8 @@ Buka **Subtitle dalam MP4** di pengaturan render atau editor klip. **Deteksi tek
 
 Grafis otomatis bersifat opsional. Di **Cari momen cepat → Pengaturan render** atau **Klip otomatis**, buka **Grafis otomatis**. Pilih Podcast, Komedi, Gaming atau Edukasi. Atur intensitas, warna, kutipan pembuka, sorotan kata, gerak subtitle dan nama kanal. **Atur template dan grafis per klip** memungkinkan satu klip memakai gaya lain atau mematikan grafis. Simpan gaya untuk dipakai lagi di peramban yang sama.
 
+[Canvas eksperimental](backend/VERTICAL_RENDER.md#canvas-eksperimental) dapat menambahkan kilau dan aksen bergerak pada latar judul pembuka. Pasang modul opsional di backend dan centang **Latar judul Canvas · eksperimen** pada klip pilihan. FFmpeg dan ASS tetap menjadi jalur bawaan.
+
 Untuk meninjau satu klip, buka **Cari highlight**, simpan pilihan, lalu buka **Atur video 9:16 dan render MP4 → Grafis bergerak**. Pilih **Grafis otomatis** atau **Atur manual**. Dalam mode manual, sunting judul dan kata yang akan disorot. Geser **Waktu pratinjau** ke giliran pembicara, tambahkan label, lalu isi nama dan waktu tampilnya.
 
 Pilih **Cek bingkai** untuk melihat posisi, waktu tampil, dan jumlah grafis yang dilewati. Klik waktu pada daftar untuk melihat grafis itu atau putar **Pembuka 4 dtk** sebelum mengantrekan render. Periksa wajah saat kamera bergerak cepat. [Panduan grafis bergerak](backend/VERTICAL_RENDER.md#grafis-bergerak) menjelaskan perkiraan waktu dan batas deteksi wajah.

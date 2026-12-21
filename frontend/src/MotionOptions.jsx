@@ -5,6 +5,16 @@ import './MotionOptions.css'
 const colors = { lime: 'Limau', gold: 'Emas', sky: 'Biru' }
 const intensity = { minimal: 'Minimal · maks. 3', balanced: 'Seimbang · maks. 5', dynamic: 'Dinamis · maks. 8' }
 
+export function CanvasNotice({ status }) {
+  const message = {
+    active: 'Canvas aktif pada latar judul pembuka.',
+    fallback: 'Canvas tidak tersedia atau gagal. Latar judul memakai ASS.',
+    outside: 'Bingkai ini di luar waktu judul. Cek bingkai saat judul tampil.',
+    no_title: 'Canvas dilewati karena tidak ada judul yang dapat ditampilkan.',
+  }[status]
+  return message ? <p role="status">{message}</p> : null
+}
+
 export default function MotionOptions({ value, change, burn = true, labels = false, single = false }) {
   const [saved, setSaved] = useState(savedStyles)
   const [name, setName] = useState('')
@@ -24,7 +34,7 @@ export default function MotionOptions({ value, change, burn = true, labels = fal
   function store(remove) {
     const key = name.trim()
     const next = savedStyles().filter(row => row.name !== key)
-    if (!remove) next.unshift({ name: key, value })
+    if (!remove) next.unshift({ name: key, value: { ...value, canvas_title: false } })
     if (next.length > 12) return setMessage('Batas 12 gaya. Pilih lalu hapus satu gaya dahulu.')
     try {
       localStorage.setItem(storageKey, JSON.stringify(next))
@@ -48,7 +58,7 @@ export default function MotionOptions({ value, change, burn = true, labels = fal
         const row = saved[Number(e.target.value)]
         setName(row.name)
         setMessage('')
-        change(row.value)
+        change({ ...row.value, canvas_title: false })
       }}>
         <option value="" disabled>Pilih gaya lokal</option>
         {saved.map(({ name }, i) => <option key={name} value={i}>{name}</option>)}
@@ -74,6 +84,12 @@ export default function MotionOptions({ value, change, burn = true, labels = fal
           .map(([key, title]) => <label key={key}><input type="checkbox" checked={value[key]}
             onChange={e => update({ [key]: e.target.checked })} />{title}</label>)}
       </div>
+      {value.title && <div className="motion-picks">
+        <label><input type="checkbox" checked={!!value.canvas_title}
+          onChange={e => update({ canvas_title: e.target.checked })} />Latar judul Canvas · eksperimen</label>
+        {value.canvas_title && <p>Hanya animasi pembuka. Memerlukan Node.js dan modul Canvas lokal.
+          Jika modul gagal, ASS tetap digunakan. Pilihan ini tidak disimpan dalam gaya.</p>}
+      </div>}
       {labels ? <p>Label pembicara menggantikan nama kanal.</p> : <label>Nama kanal · opsional
         <input type="text" maxLength={32} placeholder="Tampil sekali di bagian bawah"
           value={value.channel} onChange={e => update({ channel: e.target.value })} />

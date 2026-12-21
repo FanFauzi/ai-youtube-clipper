@@ -14,6 +14,17 @@ test('subtitle policy reaches automatic and quick jobs without changing legacy r
   assert.equal(renderPlan(['a']).caption_mode, undefined)
 })
 
+test('experimental Canvas follows only selected titles and stays off in new presets', () => {
+  const regular = preset('podcast')
+  const experiment = { ...regular, canvas_title: true }
+  const { render_plan } = automaticSettings({ count: 3, motion: regular, motions: { 2: experiment, 3: 'off' } })
+  assert.ok(!render_plan.motion.canvas_title)
+  assert.deepEqual(render_plan.motions, [null, experiment, 'off'])
+  const quick = renderPlan(['a', 'b'], {}, true, 1080, null, regular, { b: experiment })
+  assert.deepEqual(quick.motions, [null, experiment])
+  assert.ok(!quick.motion.canvas_title)
+})
+
 test('graphics inherit by rank, explicitly disable and trim to selection', () => {
   const motion = preset('podcast')
   const motions = { 2: 'off', 10: preset('comedy') }

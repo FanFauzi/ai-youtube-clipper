@@ -688,7 +688,7 @@ def vertical_highlight(project_id: str, clip_id: str, action: Literal["preview",
         return Response(content=output, media_type="video/mp4", headers={"Cache-Control": "private, no-store"})
     if action == "preview":
         return dict(image=base64.b64encode(output).decode("ascii"), kind=camera.kind,
-                    caption_action=camera.caption_action, streamer=bool(camera.streamer),
+                    caption_action=camera.caption_action, streamer=bool(camera.streamer), canvas_status=camera.canvas_status,
                     **({"graphics": report} if settings.graphics else {}),
                     position=camera.at(at), zoom=round(camera.zoom, 2))
     return Response(content=output, media_type="video/mp4", headers={
