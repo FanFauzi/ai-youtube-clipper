@@ -1,0 +1,2 @@
+.import-progress { display: grid; gap: 6px; width: min(100%, 350px); color: #cbe593; }
+.import-progress progress { height: 8px; accent-color: #cbe593; width: 100%; }

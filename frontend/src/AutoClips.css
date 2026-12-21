@@ -1,0 +1,18 @@
+.auto-settings, .auto-results { box-sizing: border-box; color: #e6ece0; font-size: 12px; }
+.auto-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 20px 0; padding: 20px; background: #1a211a; border-radius: 14px; border: 1px solid #3c5135; }
+.auto-settings > div:first-child { flex: 1 1 300px; }
+.auto-settings h2, .auto-results h4 { font-size: 16px; margin: 0 0 10px; }
+.auto-settings label { color: #ccd7c7; display: grid; gap: 6px; }
+.auto-settings .auto-switch { display: flex; align-items: center; font-weight: 700; color: #e1fa99; }
+.auto-switch input { margin: 0; accent-color: #c4e96c; }
+.auto-settings select, .auto-actions button { background: #131913; border: 1px solid #495d43; border-radius: 7px; padding: 8px 10px; font-size: 12px; color: #e5efdf; cursor: pointer; }
+.auto-settings p, .auto-results p { margin: 6px 0; line-height: 1.6; color: #b4bfb0; }
+.auto-results { flex: 1 0 100%; min-width: 0; padding: 14px 0; border-top: 1px solid #354333; }
+.auto-results h4 span, .auto-actions a, .auto-clip summary strong { color: #d8f687; }
+.auto-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; margin-top: 12px; }
+.auto-clip { padding: 14px; min-width: 0; background: #111711; border: 1px solid #3b4a36; border-radius: 10px; overflow-wrap: anywhere; }
+.auto-clip-top, .auto-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.auto-clip-top span { font-size: 11px; color: #acbaa8; }
+.auto-clip video { display: block; margin: 10px auto; width: min(100%, 270px); background: #000; border-radius: 8px; aspect-ratio: 9/16; }
+.auto-actions a { font-size: 12px; font-weight: 650; }
+.auto-actions { margin-top: 10px; }

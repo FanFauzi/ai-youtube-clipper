@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Clipforge · Konfirmasi akun</title>
+  <style>body{background:#101310;color:#e8ece5;font:16px/1.6 system-ui;padding:10vw;max-width:38rem;margin:auto}h1,a{color:#d7f36a}</style>
+</head>
+<body>
+  <h1>Clipforge</h1>
+  <p id="message">Halaman ini menerima hasil login. Untuk menautkan akun, buka Media sosial, pilih platform, lalu klik Hubungkan Akun.</p>
+  <a href="/#social">Buka Media sosial →</a>
+  <script>
+    const params = new URLSearchParams(location.search)
+    history.replaceState(null, '', location.pathname)
+    const state = params.get('state')
+    if (/^[a-zA-Z0-9_-]{40,64}$/.test(state || '') && (params.has('code') || params.has('error'))) {
+      const message = document.getElementById('message')
+      message.textContent = 'Mengirim hasil login ke tab Media sosial…'
+      const channel = new BroadcastChannel('clipforge-login-' + state)
+      channel.postMessage({ state, code: params.get('code'), denied: params.has('error') })
+      channel.close()
+      setTimeout(() => {
+        message.textContent = 'Kembali ke tab Media sosial untuk memeriksa hasil login. Jika tab asal sudah ditutup, mulai ulang login dari sana.'
+      }, 1500)
+    }
+  </script>
+</body>
+</html>

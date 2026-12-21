@@ -1,0 +1,25 @@
+.motion-options {
+  display: grid; gap: 12px; grid-template-columns: minmax(0,1fr); flex: 1 1 100%;
+  min-width: 0; padding: 12px 0; color: #e6eedf; font-size: 12px;
+}
+.motion-options .motion-controls { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit,minmax(min(100%,155px),1fr)); }
+.motion-options .motion-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.motion-options .motion-picks button {
+  background: #131913; border-radius: 7px; border: 1px solid #46573e; color: inherit;
+  padding: 8px 11px; cursor: pointer; font: inherit; font-weight: 600;
+}
+.motion-options .motion-picks button[aria-pressed=true] { color: #e2ff90; background: #303e27; border-color: #adc869; }
+.motion-options .motion-picks button:disabled { opacity: .5; }
+.motion-options label { display: grid; min-width: 0; gap: 6px; margin: 0; font: inherit; letter-spacing: normal; }
+.motion-options .motion-picks label { display: flex; align-items: center; gap: 5px; margin-right: 9px; }
+.motion-options .motion-picks input[type=checkbox] { width: 15px; height: 15px; margin: 0; accent-color: #d7f36a; }
+.motion-options input[type=text], .motion-options select {
+  font: inherit; box-sizing: border-box; padding: 9px; color: inherit; background: #10150f;
+  border: 1px solid #465639; border-radius: 7px; width: 100%; min-width: 0;
+}
+.motion-options .motion-picks input[type=text] { flex: 1 1 135px; }
+.motion-options p { margin: 0; line-height: 1.55; color: #b8c7b3; }
+.motion-options .motion-hint { padding-left: 10px; border-left: 4px solid #d7f36a; color: #e6eedf; }
+.motion-options .tone-gold { border-color: #ffe457; }
+.motion-options .tone-sky { border-color: #66dbff; }
+.motion-options summary { margin-bottom: 8px; cursor: pointer; color: #d6ed94; }

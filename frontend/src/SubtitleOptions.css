@@ -1,0 +1,50 @@
+.auto-subtitles { flex: 1 0 100%; min-width: 0; }
+.auto-subtitles > summary, .sub-details > summary { color: #d6ed94; cursor: pointer; font-size: 12px; font-weight: 600; }
+.auto-subtitles[open] > summary { margin-bottom: 12px; }
+.sub-options {
+  flex: 1 1 100%; min-width: 0; display: grid; gap: 10px; grid-template-columns: minmax(0,1fr);
+  border-top: 1px solid #394631; padding-top: 12px; font-size: 12px; color: #e7efdf;
+}
+.sub-options .sub-label { font-weight: 700; }
+.sub-options .sub-presets, .sub-options .sub-library, .sub-options .sub-colors {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0;
+}
+.sub-options .sub-library { margin-top: 6px; }
+.sub-options .sub-presets button, .sub-options .sub-library button {
+  padding: 9px 12px; color: #e3edd9; background: #182016; border: 1px solid #47583e;
+  border-radius: 7px; font-size: 12px; cursor: pointer; min-width: 0; line-height: 1.3;
+}
+.sub-options button:hover, .sub-options button[aria-pressed=true] {
+  background: #334229; color: #e0f69a; border-color: #a3c453;
+}
+.sub-options button:disabled { opacity: .5; cursor: default; }
+.sub-options .sub-library > :is(select, input[type=text]) { flex: 1 1 135px; }
+.sub-options.sub-options label {
+  display: grid; gap: 5px; color: #c7d6bf; font: inherit; align-items: center;
+  min-width: 0; margin: 0; letter-spacing: normal; text-transform: none;
+}
+.sub-options.sub-options label.sub-progress { display: flex; gap: 8px; }
+.sub-options.sub-options select, .sub-options.sub-options input[type=text] {
+  background: #111611; color: #f1f7ec; font-size: 12px; box-sizing: border-box;
+  padding: 9px; border: 1px solid #46573f; border-radius: 7px; min-width: 0; max-width: 100%;
+}
+.sub-options > label select { width: min(100%, 240px); }
+.sub-options .sub-controls input[type=range], .sub-options .sub-controls input[type=color] {
+  box-sizing: border-box; width: 100%; padding: 0; margin: 0; cursor: pointer; accent-color: #d7f36a;
+}
+.sub-options .sub-controls input[type=color] { width: 62px; height: 30px; padding: 2px; }
+.sub-options input[type=checkbox] { margin: 0; accent-color: #d7f36a; }
+.sub-options .sub-fields { display: flex; flex-wrap: wrap; gap: 16px; margin: 12px 0; align-items: center; }
+.sub-options .sub-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; flex: 1 1 145px; min-width: 0; max-width: 300px; }
+.sub-options small { color: #afbea3; font-size: 11px; line-height: 1.5; }
+.sub-example { width: 138px; max-width: 100%; }
+.sub-sample {
+  position: relative; aspect-ratio: 9/16; container-type: inline-size; overflow: hidden;
+  background: linear-gradient(145deg, #52684b, #263226 52%, #151c16); margin-bottom: 5px;
+  border: 1px solid #667b5b; border-radius: 8px;
+}
+.sub-sample::before { content: ''; position: absolute; inset: 7% 6% 9%; border: 1px dashed #b5cea64d; }
+.sub-sample > div {
+  position: absolute; width: 100%; transform: translateY(-50%); font-weight: bold;
+  text-align: center; line-height: 1.1; text-shadow: 0 1px 2px #000;
+}

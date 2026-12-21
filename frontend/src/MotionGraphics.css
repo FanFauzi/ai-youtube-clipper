@@ -1,0 +1,21 @@
+.motion-graphics { min-width: 0; padding: 12px; border: 1px solid #465639; border-radius: 10px; background: #172016; }
+.motion-graphics summary { color: #d6ed94; font-weight: 650; cursor: pointer; }
+.motion-fields, .motion-events { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; }
+.motion-fields strong { color: #f1f6eb; font-size: 12px; }
+.motion-graphics p { margin: 5px 0 8px; }
+.motion-graphics button { overflow-wrap: anywhere; }
+.motion-fields label:not(.motion-check) { display: grid; gap: 6px; min-width: 0; font-size: 12px; }
+.motion-fields input:not([type=checkbox]) { min-width: 0; width: 100%; box-sizing: border-box; }
+.motion-fields input:not([type=checkbox],[type=range]) {
+  border: 1px solid #465639; background: #10150f; color: #eff4eb; padding: 9px; font-size: 13px; border-radius: 7px;
+}
+.motion-label { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; align-items: end; padding: 9px; background: #10150f; border-radius: 8px; }
+.motion-label button { justify-self: end; }
+.motion-fields button[class^=mg-]::before { content: ''; display: inline-block; width: 9px; height: 9px; background: #d7f36a; border-radius: 50%; margin-right: 6px; }
+.motion-fields button.mg-gold::before { background: #ffe457; }
+.motion-fields button.mg-sky::before { background: #66dbff; }
+.motion-events { padding-top: 10px; border-top: 1px solid #3b5030; }
+.motion-events .crop-modes { max-height: 145px; overflow: auto; }
+@media (min-width: 701px) and (min-height: 530px) {
+  .crop-grid:has(.motion-graphics[open]) .crop-view { position: sticky; top: 14px; align-self: start; }
+}

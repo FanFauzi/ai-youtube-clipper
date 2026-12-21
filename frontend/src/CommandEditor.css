@@ -1,0 +1,26 @@
+.vertical-editor .command-editor {
+  min-width: 0; width: 100%; margin: 12px 0 0; padding: 14px; box-sizing: border-box;
+  border: 1px solid #42553b; border-radius: 10px; background: #182017; color: #e7efdf;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; font-size: 12px;
+}
+.command-head, .command-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.command-head { justify-content: space-between; }
+.command-head strong { font-size: 14px; }
+.command-editor textarea {
+  box-sizing: border-box; width: 100%; resize: vertical; padding: 10px; line-height: 1.5;
+  color: #eff5eb; background: #0e130e; border: 1px solid #495b43; border-radius: 7px; font-size: 14px;
+  font-family: inherit;
+}
+.command-editor textarea::placeholder { color: #98a893; }
+.command-editor :is(button, summary, textarea):focus-visible { outline: 2px solid #c5e85a; outline-offset: 2px; }
+.command-editor summary { color: #c0d2ae; cursor: pointer; }
+.command-editor ul { padding-left: 18px; margin: 6px 0 12px; line-height: 1.65; overflow-wrap: anywhere; }
+.command-editor li::marker { color: #c5e85a; }
+.command-editor .command-clear { margin-left: auto; background: transparent; color: #d7e2cf; }
+.command-editor button[aria-pressed=true], .command-editor button:not(:disabled):not(.highlight-save):hover {
+  background: #435734; color: #efffae;
+}
+.command-plan { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 12px; border-top: 1px solid #384b33; }
+.command-plan > div { min-width: 0; flex: 1 1 250px; }
+.command-plan .command-buttons, .command-plan .highlight-save { margin-top: 8px; }
+.command-plan :is(img, video) { display: block; width: min(100%, 190px); aspect-ratio: 9 / 16; background: #090d09; margin: auto; border-radius: 8px; }

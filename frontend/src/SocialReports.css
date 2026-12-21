@@ -1,0 +1,52 @@
+.social .sm-link-account { display: block; color: #d7f36a; font-size: 11px; margin-top: 7px; }
+.sm-connect details { margin-top: 16px; padding-top: 14px; border-top: 1px solid #374333; }
+.sm-connect summary { cursor: pointer; color: #b4c3ad; }
+.sm-connect code { user-select: all; color: #d7f36a; }
+.sm-calendar-tools { margin: 24px 0 12px; }
+.sm-calendar-tools strong { font-size: 16px; }
+.sm-calendar-tools button { padding: 5px 11px; }
+.sm-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.sm-week > span { padding: 4px 0 8px; text-align: center; color: #acb8a7; font-size: 11px; }
+.sm-week > div { border-radius: 8px; background: #141914; }
+.social .sm-week button { padding: 7px; min-height: 80px; display: flex; flex-direction: column; gap: 3px; background: #101510; border-color: #2b352a; text-align: left; }
+.sm-week button > span { width: 100%; display: flex; justify-content: space-between; }
+.sm-week b { color: #d7f36a; font-size: 11px; }
+.social .sm-week .sm-today { border-color: #a4ba62; }
+.social .sm-week button[aria-pressed=true] { color: #d7f36a; background: #37492c; border-color: #d7f36a; }
+.sm-week button small { max-width: 100%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-weight: 400; font-size: 10px; background: #283129; border-radius: 3px; padding: 2px 4px; }
+.sm-week small.queued, .sm-week small.sending { background: #414025; color: #ffe396; }
+.sm-week small.finished { background: #2b4230; color: #b1edb0; }
+.sm-day { margin: 22px 0 10px; padding-top: 18px; border-top: 1px solid #374333; }
+.social .sm-event { width: 100%; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 16px; margin-top: 6px; text-align: left; }
+.sm-event span:first-child, .sm-event span:last-child { color: #d7f36a; font-size: 12px; }
+.sm-insights .sm-filters { justify-content: flex-start; margin: 20px 0 14px; }
+.sm-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.sm-totals button { text-align: left; font-size: 12px; }
+.sm-totals strong { display: block; margin: 5px 0; font-size: 23px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.sm-totals small { font-size: 11px; font-weight: 400; }
+.sm-table { overflow-x: auto; margin-top: 20px; }
+.sm-table table { width: 100%; border-collapse: collapse; text-align: right; font-variant-numeric: tabular-nums; }
+.sm-table :is(th, td) { padding: 12px 8px; border-bottom: 1px solid #354033; }
+.sm-table th { color: #b3bfae; font-size: 12px; white-space: nowrap; }
+.sm-table :is(th, td):first-child { min-width: 200px; text-align: left; padding-left: 0; }
+.sm-table small { margin-top: 4px; font-size: 11px; }
+.sm-retention summary { color: #d7f36a; cursor: pointer; font-size: 12px; margin: 8px 0; }
+.sm-retention form { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+.sm-retention form input { width: 80px; padding: 6px; }
+.sm-retention form button { padding: 6px 8px; }
+.sm-table .sm-retention { max-width: 310px; white-space: normal; }
+.sm-bar { height: 4px; background: #30382a; border-radius: 5px; margin-top: 10px; }
+.sm-bar > div { background: #c4e36c; height: 100%; border-radius: inherit; }
+.sm-highlight { color: #d7f36a; font-weight: 650; }
+@media (max-width: 860px) {
+  .sm-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .social .sm-week button { min-height: 52px; padding: 5px 2px; align-items: center; }
+  .sm-week button > span { flex-direction: column; text-align: center; }
+  .sm-week button small { display: none; }
+  .sm-week { gap: 2px; }
+  .sm-calendar-tools .sm-row { gap: 5px; }
+  .sm-calendar-tools button { padding: 5px 7px; }
+  .social .sm-event { gap: 8px; }
+}

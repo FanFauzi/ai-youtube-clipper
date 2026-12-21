@@ -1,0 +1,14 @@
+.clip-effects { min-width: 0; padding: 12px; background: #121912; border: 1px solid #364432; border-radius: 9px; margin: 10px 0; color: #dbe7d6; font-size: 12px; }
+.clip-effects > summary { cursor: pointer; color: #d6ed94; font-weight: 650; }
+.fx-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px,100%),1fr)); gap: 12px; margin-top: 14px; }
+.fx-controls section { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.clip-effects .fx-controls label { display: grid; min-width: 0; gap: 5px; margin: 0; font-size: 12px; font-weight: 500; letter-spacing: normal; }
+.clip-effects .fx-controls .fx-duck { display: flex; gap: 7px; align-items: center; }
+.clip-effects .fx-controls .fx-range { grid-template-columns: 1fr auto; }
+.fx-range output { font-variant-numeric: tabular-nums; color: #d7f36a; }
+.fx-range input { grid-column: 1 / -1; accent-color: #d7f36a; width: 100%; cursor: pointer; }
+.clip-effects input[type=file], .clip-effects select { box-sizing: border-box; min-width: 0; width: 100%; background: #0e130e; color: #eef4ea; border-radius: 7px; border: 1px solid #45533f; padding: 8px; font: inherit; }
+.clip-effects p { line-height: 1.6; color: #afbea9; }
+.clip-effects button { cursor: pointer; color: #d6ed94; border: 1px solid #526246; border-radius: 7px; padding: 9px; font: inherit; background: #202a1d; }
+.clip-effects select:disabled { opacity: .6; }
+.crop-frame video { display: block; width: 100%; height: 100%; }

@@ -1,0 +1,12 @@
+.clip-quality { margin: 10px 0; padding: 10px; color: #e6ece0; font-size: 12px; background: #192119; border: 1px solid #354635; border-radius: 8px; min-width: 0; }
+.clip-quality summary { cursor: pointer; font-weight: 600; }
+.clip-quality summary > span { display: block; margin-top: 4px; color: #ffd392; font-weight: 500; }
+.quality-ready summary > span, .quality-best { color: #d8f687; }
+.quality-fix summary > span { color: #ffaa9e; }
+.quality-line { margin: 10px 0; padding-top: 9px; border-top: 1px solid #364436; }
+.quality-line > div { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 4px; }
+.quality-line meter { width: 100%; display: block; height: 10px; margin-top: 5px; }
+.clip-quality p.quality-alert { color: #ffd392; }
+.clip-quality .quality-line button { color: #d8f687; background: #222f1f; border: 1px solid #495d43; padding: 4px 8px; border-radius: 6px; font-size: 12px; cursor: pointer; }
+.auto-clip.quality-first { border-color: #8eaa61; }
+.quality-best { display: block; margin-bottom: 9px; font-weight: 700; }

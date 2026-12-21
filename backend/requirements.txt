@@ -1,0 +1,14 @@
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30,<1.0
+SQLAlchemy>=2.0,<3.0
+pydantic>=2.8,<3.0
+python-multipart>=0.0.9
+python-dotenv>=1.0,<2.0
+faster-whisper>=1.1,<2.0
+av>=18.1.1,<19
+opencv-python-headless>=4.13,<5
+onnxruntime>=1.17,<2
+psutil>=5.9,<8
+urllib3>=2.6,<3
+cryptography>=44,<50
+yt-dlp[default]>=2026.12.12
