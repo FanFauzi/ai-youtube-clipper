@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { linkError, normalizeLink } from './videoLinkUtils'
-import { byAudio, byRating, readRatings, reasons, updateRating } from './momentRatings'
+import { byAudio, byRating, readHistory, reasons, updateRating } from './momentRatings'
 import { PerformanceRanking, PerformanceEvidence } from './PerformanceRanking'
 import { performanceOrder } from './performanceOrder'
 import SubtitleOptions from './SubtitleOptions'
 import { defaults } from './subtitleTemplates'
 import BatchOptions from './BatchOptions'
+import { cohortKey, fitPreferences, preferenceOrder, trainingSignal } from './hookPreferences'
 import { episodeKey } from './episodeEvaluation'
 import { checkIntervals, prepareReview } from './reviewSamples'
 import { HookReview, ReviewResults } from './HookReview'
@@ -55,7 +56,8 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
   const [playing, setPlaying] = useState(null)
   const [reviewing, setReviewing] = useState(false)
   const [editing, setEditing] = useState(false)
-  const [ratings, setRatings] = useState(readRatings)
+  const [history, setHistory] = useState(readHistory)
+  const { ratings } = history
   const [saved, setSaved] = useState(true)
   const [compare, setCompare] = useState(false)
   const [preferRated, setPreferRated] = useState(false)
@@ -63,15 +65,18 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
   const report = data?.performance
   const ordered = performanceOrder(data?.clips || [], report?.scores)
   const audioOrder = byAudio(ordered, data?.audio, report?.scores)
-  const displayed = data?.priority ? byRating(audioOrder, data.priority, data.video) : audioOrder
+  const displayed = data?.personal ? preferenceOrder(data.clips, data.profile)
+    : data?.priority ? byRating(audioOrder, data.priority, data.video) : audioOrder
   const [settings, setSettings] = useState({ layout: initialLayout, ...defaults, max_resolution: 720 })
   const request = useRef(null)
   useEffect(() => () => request.current?.abort(), [])
   const change = fields => setSettings(old => ({ ...old, ...fields }))
 
-  function rate(id, value) {
-    const next = updateRating(ratings, data.video + ':' + id, value)
-    setRatings(next.ratings)
+  function rate(clip, value) {
+    const signal = data.training && !clip.track
+      ? trainingSignal(data.training, data.humor ? 'humor' : 'general', clip) : null
+    const next = updateRating(ratings, data.video + ':' + clip.id, value, history.signals, signal)
+    setHistory(next)
     setSaved(next.saved)
   }
 
@@ -98,7 +103,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
 
   function applyTiming(previous, { ticket, clip, track }) {
     setPlaying(null)
-    setData(old => old?.ticket !== data.ticket ? old : ({ ...old, ticket, performance: null, audio: null,
+    setData(old => old?.ticket !== data.ticket ? old : ({ ...old, ticket, performance: null, audio: null, personal: false, profile: null,
       clips: old.clips.map(c => c.id === previous ? { ...clip, track } : c) }))
     setIds(old => old.map(id => id === previous ? clip.id : id))
     setBatch(old => {
@@ -156,7 +161,11 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           setError('Perbandingan tidak tersedia. Hasil pencarian utama tetap bisa digunakan.')
         }
       }
-      setData({ ...primary, review, video, clips, refined: fields.has('refine_hooks'), priority: preferRated ? ratings : null,
+      const setup = { seconds: target, duration_mode: query.duration_mode, refine_hooks: query.refine_hooks }
+      const profile = quality || preferRated ? null : fitPreferences(history, cohortKey(setup),
+        primary.humor ? 'humor' : 'general', new Set([video]))
+      setData({ ...primary, review, video, clips, profile, personal: false,
+        training: quality || fields.has('independent') ? null : setup, refined: fields.has('refine_hooks'), priority: preferRated ? ratings : null,
         fixedSeconds, requestedEnd: end, elapsed: ((performance.now() - before) / 1000).toFixed(1) })
       setReuse(Boolean(primary.local))
       setRanges(false)
@@ -264,22 +273,42 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           : 'Centang “Utamakan batas dialog dan variasi topik” lalu cari lagi untuk memeriksa percakapan tanpa penanda tawa.'
         : 'Belum ada momen yang sesuai. Coba kata lain, rentang lebih panjang, atau durasi lebih pendek.'}</p> : <>
         <p>Skor menilai teks. Urutan juga mempertimbangkan kata kunci dan opsi pencarian. Pilih hingga 10 dari maksimal 30 klip.</p>
+        {data.profile && <details className="perf-rank">
+          <summary>Urutan pribadi · {data.personal ? 'Aktif' : 'Uji coba'}</summary>
+          <p>Belajar dari pasangan Cocok dan Kurang cocok di episode lain dengan fokus, durasi dan batas dialog yang sama.
+            Hanya lima teratas yang dibandingkan. Skor asli, waktu dan centang render tetap.</p>
+          {data.profile.active ? <>
+            <p>{data.profile.episodes} episode latihan · {data.profile.pairs} pasangan. Klip pilihan Anda
+              memiliki ciri berikut · {data.profile.traits.join(', ')}.</p>
+            <div className="perf-actions">
+              <button type="button" disabled={saving || reviewing || editing || !!report || !!data.audio}
+                onClick={() => setData({ ...data, personal: !data.personal })}>
+                {data.personal ? 'Pulihkan urutan awal' : 'Coba urutan pribadi'}
+              </button>
+            </div>
+            {(report || data.audio) && <small>Pulihkan urutan awal dari performa atau audio terlebih dahulu.</small>}
+          </> : <small>Belum ada perbedaan yang bisa dipelajari. Nilai minimal satu klip Cocok dan satu Kurang cocok
+            di episode latihan yang sama, lalu cari episode lain.</small>}
+        </details>}
         <PerformanceRanking key={data.ticket} base={base} query={{ ticket: data.ticket }}
-          disabled={saving || reviewing || editing} report={report}
-          setReport={value => setData(old => old?.ticket === data.ticket ? { ...old, performance: value, audio: null } : old)} />
+          disabled={saving || reviewing || editing || data.personal} report={report}
+          setReport={value => setData(old => old?.ticket === data.ticket ? { ...old, performance: value, audio: null, personal: false } : old)} />
         {data.local && data.clips[0].timing && <div className="quick-actions">
-          <button type="button" disabled={saving || reviewing || editing} onClick={compareAudio}>
+          <button type="button" disabled={saving || reviewing || editing || data.personal} onClick={compareAudio}>
             {reviewing ? 'Memeriksa suara…' : data.audio ? 'Pulihkan urutan sebelum audio' : 'Bandingkan audio 5 teratas'}
           </button>
           <small>Jeda, suara pembuka dan kenaikan volume di sekitar reaksi membantu membedakan skor berdekatan.
             Pilihan render dan waktu tetap.</small>
         </div>}
         <div className="quick-actions">
-          <small>Penilaian tersimpan di peramban ini dan berlaku untuk rentang yang sama saat mencari ulang.</small>
+          <small>Penilaian tersimpan di peramban ini. {data.training
+            ? 'Cocok dan Kurang cocok juga melatih urutan pribadi untuk pencarian berikutnya pada episode lain.'
+            : 'Penilaian di sini hanya berlaku untuk rentang yang sama.'}</small>
           {Object.keys(ratings).length > 0 && <button type="button" onClick={() => {
             if (!window.confirm('Hapus semua penilaian klip di peramban ini?')) return
             const next = updateRating({}, null, null)
-            setRatings(next.ratings)
+            setHistory(next)
+            setData({ ...data, personal: false, profile: null, priority: null })
             setSaved(next.saved)
           }}>Hapus semua penilaian</button>}
         </div>
@@ -297,6 +326,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
             </a>
             <small>{clip.editorial ? (clip.intro ? 'Perkiraan 3 detik pertama dari takarir' : 'Periksa pembuka setelah perubahan waktu')
               : clip.intro ? 'Takarir pada 5 detik pertama' : 'Tidak ada takarir pada 5 detik pertama'}</small>
+            {data.personal && index < 5 && <small>Urutan pribadi · posisi awal #{data.clips.indexOf(clip) + 1}</small>}
             {reviewed?.some(row => row.interval_ms === clip.id && row.passed) &&
               <small><b>Layak menurut uji Anda · 4/4</b></small>}
             <PerformanceEvidence result={report?.scores[clip.id]} />
@@ -326,7 +356,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
                   {active ? 'Tutup ' + part : 'Putar ' + part + ' · 5 dtk'}</button>
               }) : <a href={data.url + '&t=' + Math.floor(Math.max(clip.start, clip.end - 5))}
                 target="_blank" rel="noreferrer">Cek penutup di YouTube ↗</a>}
-              <Rating value={ratings[data.video + ':' + clip.id]} change={value => rate(clip.id, value)} />
+              <Rating value={ratings[data.video + ':' + clip.id]} change={value => rate(clip, value)} />
             </div>
             {playing?.id === clip.id && data.local &&
               <ClipPreview key={playing.part} clip={clip} closing={playing.part === 'penutup'}

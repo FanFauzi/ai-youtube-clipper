@@ -61,6 +61,8 @@ Untuk menguji pembuka humor, centang **Uji Umum dan Humor tanpa melihat skor** d
 
 Untuk [validasi lintas episode](backend/QUICK_CLIPS.md#validasi-pembuka-lintas-episode), tandai **Uji independen** sebelum menilai episode baru. Unduh JSON setiap episode. Buka **Uji pembuka → Validasi pembuka lintas episode**, pilih beberapa laporan dan klik **Hitung hasil validasi**. Rekap ini tidak mengubah peringkat.
 
+Untuk mencoba [urutan pribadi](backend/QUICK_CLIPS.md#urutan-pribadi-dari-pilihan-klip), nilai klip **Cocok** dan **Kurang cocok** di satu episode latihan melalui pencarian biasa. Di episode baru gunakan fokus, durasi dan opsi batas dialog yang sama. Biarkan **Dahulukan klip yang saya nilai cocok** nonaktif. Buka **Urutan pribadi → Coba urutan pribadi** untuk membandingkan lima teratas tanpa mengubah centang render. Di rekap validasi, buka **Bandingkan dengan urutan pribadi** menggunakan laporan baru dari episode independen.
+
 **Cari momen cepat** sekarang menyediakan pengaturan waktu per kandidat. Geser batas sambil mengunci durasi dan selaraskan subtitle sebelum render. Jika video lengkap sudah tersimpan, bandingkan audio lima kandidat teratas dan tinjau saran jeda. Untuk unduhan baru, tersedia opsi uji coba mengambil rentang terpilih saja dengan cadangan unduhan penuh. [Panduan peninjauan dan batas proyek parsial](backend/QUICK_CLIPS.md#meninjau-batas-dan-menyelaraskan-subtitle).
 Format MP4, MOV, MKV, WEBM, dan M4V. Batas ukuran 500 MB dan durasi maksimal 2 jam. Backend memeriksa stream dan durasi menggunakan FFprobe. File disimpan lokal di `backend/storage/projects/`.
 

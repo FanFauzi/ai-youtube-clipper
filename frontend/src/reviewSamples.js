@@ -1,3 +1,5 @@
+import { hookFeatures } from './hookPreferences.js'
+
 export const questions = {
   intro: 'Lima detik pertama menarik?',
   context: 'Konteksnya jelas?',
@@ -51,6 +53,7 @@ export function summarizeReview({ groups, samples, settings, episode }, answers)
   const results = {}
   for (const [mode, clips] of Object.entries(groups)) {
     const rows = clips.map(({ id, potential, hook }, rank) => ({
+      features: hookFeatures(clips[rank]),
       interval_ms: id, rank: rank + 1, score: potential.score, inferred: Boolean(hook?.inferred),
       answers: answers[id], passed: criteria.every(key => answers[id][key]),
     }))
@@ -61,5 +64,5 @@ export function summarizeReview({ groups, samples, settings, episode }, answers)
       rows,
     }
   }
-  return { settings, episode, reviewed: samples.length, results }
+  return { version: 2, settings, episode, reviewed: samples.length, results }
 }

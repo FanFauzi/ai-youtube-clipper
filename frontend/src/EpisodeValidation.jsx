@@ -1,8 +1,30 @@
 import { useState } from 'react'
-import { episodeKey, evaluateEpisodes, readReview } from './episodeEvaluation'
+import { episodeKey, evaluatePreferences, readReview } from './episodeEvaluation'
+import { readHistory } from './momentRatings'
 import { download } from './uploadPackage'
 
 const percent = value => value === null ? '—' : (value * 100).toFixed(1).replace('.', ',') + '%'
+
+function Comparison({ title, result }) {
+  const { training, pairs, tested, original, personal } = result
+  return <div>
+    <b>{title} · {training} episode latihan · {pairs} pasangan</b>
+    {!result.eligible && <p>Perlu laporan baru dengan minimal dua kandidat untuk membandingkan urutan.</p>}
+    {!result.active && <p>Belum cukup perbedaan pada klip Cocok dan Kurang cocok dari episode latihan lain.</p>}
+    {tested > 0 && <>
+      <table>
+        <thead><tr><th>Hasil di {tested} episode</th><th>Awal</th><th>Pribadi</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Pembuka #1 menarik</th><td>{original.intro}/{tested}</td><td>{personal.intro}/{tested}</td></tr>
+          <tr><th scope="row">Klip #1 layak</th><td>{original.first}/{tested}</td><td>{personal.first}/{tested}</td></tr>
+          <tr><th scope="row">Urutan tepat</th><td>{percent(original.order)}</td><td>{percent(personal.order)}</td></tr>
+        </tbody>
+      </table>
+      <p>Urutan berubah di {result.changed} episode. Kelayakan posisi pertama membaik di {result.wins} episode
+        dan menurun di {result.losses} episode.</p>
+    </>}
+  </div>
+}
 
 function Result({ group }) {
   const { cohort, episodes, conflicts, paired, general, humor, delta } = group
@@ -16,6 +38,9 @@ function Result({ group }) {
         <thead><tr><th>Ukuran</th><th>Umum</th><th>Humor</th></tr></thead>
         <tbody>
           <tr><th scope="row">Episode dengan kandidat</th><td>{general.covered}</td><td>{humor.covered}</td></tr>
+          {Object.entries({ intro: 'Pembuka menarik', context: 'Konteks jelas', payoff: 'Punchline sesuai', ending: 'Penutup tuntas' })
+            .map(([key, label]) => <tr key={key}><th scope="row">{label}</th>{[general, humor].map((mode, i) =>
+              <td key={i}>{mode.available ? mode.counts[key] + '/' + mode.available : '—'}</td>)}</tr>)}
           <tr><th scope="row">Klip layak</th>{[general, humor].map((mode, i) =>
             <td key={i}>{mode.available ? mode.passed + '/' + mode.available : '—'}</td>)}</tr>
           <tr><th scope="row">Urutan tepat</th>{[general, humor].map((mode, i) =>
@@ -26,6 +51,12 @@ function Result({ group }) {
         untuk Umum di {group.generalWins} episode, dan seri di {group.ties} episode.
         Selisih rata-rata Humor dikurangi Umum sebesar {(delta * 100).toFixed(1).replace('.', ',')} poin persentase.</p>
         : <p>Belum ada episode dengan kedua fokus untuk dibandingkan.</p>}
+      {group.comparison && <details>
+        <summary>Bandingkan dengan urutan pribadi</summary>
+        <p>Hanya laporan baru dengan ciri klip dapat diuji. Semua episode dalam berkas uji dikeluarkan dari latihan.</p>
+        <Comparison title="Umum" result={group.comparison.general} />
+        <Comparison title="Humor" result={group.comparison.humor} />
+      </details>}
     </>}
   </section>
 }
@@ -71,7 +102,7 @@ export default function EpisodeValidation() {
         }
       }
       if (!selected.length) throw Error('Belum ada laporan episode independen yang dikonfirmasi.')
-      setGroups(evaluateEpisodes(selected))
+      setGroups(await evaluatePreferences(selected, readHistory()))
     } catch (e) {
       setError(e.message)
     } finally {
@@ -83,6 +114,8 @@ export default function EpisodeValidation() {
     <h2>Validasi pembuka lintas episode</h2>
     <p>Pilih laporan JSON dari uji tanpa skor. Gunakan episode yang belum dipakai untuk pengembangan.
       Hindari unggahan ulang dari rekaman yang sama. Berkas dibaca di peramban ini.</p>
+    <p>Untuk menguji urutan pribadi, beri nilai Cocok dan Kurang cocok di pencarian biasa pada episode latihan.
+      Gunakan setelan yang sama saat menilai episode lain tanpa melihat skor.</p>
     <label>Pilih laporan uji pembuka
       <input type="file" multiple accept=".json,application/json" disabled={busy} onChange={e => load(e.target)} />
     </label>

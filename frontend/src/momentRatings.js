@@ -1,3 +1,5 @@
+import { validSignal } from './hookPreferences.js'
+
 const storageKey = 'clipforge.momentRatings.v1'
 export const reasons = {
   context: 'Konteks kurang',
@@ -6,28 +8,43 @@ export const reasons = {
   intro: 'Pembuka kurang menarik',
 }
 
-export function readRatings() {
+function history(entries) {
+  const ratings = {}, signals = {}
+  for (const [key, vote, signal] of entries) {
+    ratings[key] = vote
+    if (validSignal(signal)) signals[key] = signal
+    else delete signals[key]
+  }
+  return { ratings, signals }
+}
+
+export function readHistory() {
   try {
     const entries = JSON.parse(localStorage.getItem(storageKey) || '[]')
-    return Object.fromEntries(entries.filter(row => Array.isArray(row) && row.length === 2 &&
+    return history(entries.filter(row => Array.isArray(row) && [2, 3].includes(row.length) &&
       /^[\w-]{11}:\d+-\d+$/.test(row[0]) &&
       ['yes', 'no', ...Object.keys(reasons)].includes(row[1])).slice(-100))
   } catch {
-    return {}
+    return history([])
   }
 }
 
-export function updateRating(ratings, key, value) {
+export function readRatings() {
+  return readHistory().ratings
+}
+
+export function updateRating(ratings, key, value, signals = {}, sample = null) {
   const entries = Object.entries(ratings).filter(([id]) => id !== key)
-  if (value) entries.push([key, value])
+    .map(([id, vote]) => signals[id] ? [id, vote, signals[id]] : [id, vote])
+  if (value) entries.push(validSignal(sample) ? [key, value, sample] : [key, value])
   const recent = entries.slice(-100)
-  const next = Object.fromEntries(recent)
+  const next = history(recent)
   try {
     if (recent.length) localStorage.setItem(storageKey, JSON.stringify(recent))
     else localStorage.removeItem(storageKey)
-    return { ratings: next, saved: true }
+    return { ...next, saved: true }
   } catch {
-    return { ratings: next, saved: false }
+    return { ...next, saved: false }
   }
 }
 

@@ -1,3 +1,4 @@
+import { cohortKey, fitPreferences, preferenceOrder, validFeatures } from './hookPreferences.js'
 import { complete, questions } from './reviewSamples.js'
 
 // A stable pseudonym lets two sessions for the same YouTube source match.
@@ -21,7 +22,7 @@ function requireValid(condition) {
 // Persist no imported text, filenames, links or supplied summary statistics.
 export function readReview(report) {
   const { settings, results, episode } = report ?? {}
-  requireValid(settings && results)
+  requireValid(settings && results && (report.version === undefined || report.version === 2))
   const { seconds, duration_mode, start, end, refine_hooks } = settings
   requireValid([15, 30, 60].includes(seconds) && ['fixed', 'flexible'].includes(duration_mode) &&
     typeof refine_hooks === 'boolean' && Number.isInteger(start) && start >= 0 && start < 7200 &&
@@ -48,7 +49,9 @@ export function readReview(report) {
       seen.set(row.interval_ms, votes)
       const passed = !votes.includes('0')
       requireValid(row.passed === passed)
-      return { interval: row.interval_ms, votes, passed }
+      const features = report.version === 2 ? row.features : null
+      if (report.version === 2) requireValid(validFeatures(features))
+      return { interval: row.interval_ms, votes, passed, features }
     })
     requireValid(group.passed === lists[mode].filter(row => row.passed).length &&
       criteria.every((key, index) => group.counts?.[key] === lists[mode].filter(row => row.votes[index] === '1').length))
@@ -57,6 +60,7 @@ export function readReview(report) {
   return {
     cohort: [duration_mode === 'fixed' ? 'Tepat' : 'Fleksibel', seconds + ' dtk',
       refine_hooks ? 'batas dialog aktif' : 'batas dialog nonaktif'].join(' · '),
+    key: cohortKey(settings),
     episode: episode?.independent ? episode.key : null,
     legacy: episode === undefined, lists, unique: seen.size,
   }
@@ -78,10 +82,47 @@ function stats(episodes, mode) {
       informative++
     }
   }
-  return { covered, passed, available, informative, order: informative ? ordered / informative : null }
+  const counts = Object.fromEntries(criteria.map((key, i) => [key, episodes.reduce((n, e) =>
+    n + e.lists[mode].filter(r => r.votes[i] === '1').length, 0)]))
+  return { covered, passed, available, counts, informative, order: informative ? ordered / informative : null }
 }
 
-export function evaluateEpisodes(reviews) {
+// Remove every submitted test source from training, even across settings and
+// conflicting reports. Aggregate exports contain neither keys nor raw features.
+export async function evaluatePreferences(reviews, history) {
+  const held = new Set(reviews.map(r => r.episode).filter(Boolean))
+  const videos = new Set(Object.keys(history.signals).map(key => key.split(':')[0]))
+  const excluded = new Set()
+  for (const video of videos) {
+    if (held.has(await episodeKey(video))) excluded.add(video)
+  }
+  return evaluateEpisodes(reviews, history, excluded)
+}
+
+function compareOrder(episodes, mode, profile) {
+  const paired = episodes.filter(e => e.lists[mode].length >= 2 && e.lists[mode].every(r => r.features))
+  const summary = { training: profile.episodes, pairs: profile.pairs, active: profile.active,
+    eligible: paired.length, tested: 0, changed: 0, wins: 0, losses: 0 }
+  if (!profile.active || !paired.length) return summary
+  const ranked = paired.map(e => {
+    const rows = e.lists[mode]
+    const next = preferenceOrder(rows, profile)
+    if (next.some((row, i) => row !== rows[i])) summary.changed++
+    if (next[0].passed !== rows[0].passed) {
+      if (next[0].passed) summary.wins++
+      else summary.losses++
+    }
+    return { lists: { [mode]: next } }
+  })
+  const measure = items => ({
+    first: items.filter(e => e.lists[mode][0].passed).length,
+    intro: items.filter(e => e.lists[mode][0].votes[0] === '1').length,
+    order: stats(items, mode).order,
+  })
+  return { ...summary, tested: paired.length, original: measure(paired), personal: measure(ranked) }
+}
+
+export function evaluateEpisodes(reviews, history, excluded) {
   const groups = new Map()
   for (const review of reviews) {
     if (!review.episode) continue
@@ -104,7 +145,9 @@ export function evaluateEpisodes(reviews) {
       delta += diff
     }
     const paired = generalWins + humorWins + ties
-    return { cohort, episodes: episodes.length, conflicts: sources.size - episodes.length,
+    const comparison = history && episodes.length ? Object.fromEntries(modes.map(mode =>
+      [mode, compareOrder(episodes, mode, fitPreferences(history, episodes[0].key, mode, excluded))])) : null
+    return { cohort, comparison, episodes: episodes.length, conflicts: sources.size - episodes.length,
       unique: episodes.reduce((total, row) => total + row.unique, 0),
       general: stats(episodes, 'general'), humor: stats(episodes, 'humor'),
       generalWins, humorWins, ties, paired, delta: paired ? delta / paired : null }
