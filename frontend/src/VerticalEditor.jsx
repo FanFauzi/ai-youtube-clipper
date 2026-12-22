@@ -149,7 +149,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
         payload.append('file', file)
       }
       const endpoint = exporting ? 'queue' : sampling ? 'sample' : action === 'still' ? 'preview' : action
-      const { data } = await axios.post(`${url}/${endpoint}`, payload, {
+      const { data, headers } = await axios.post(`${url}/${endpoint}`, payload, {
         signal: request.current.signal,
         responseType: sampling ? 'blob' : 'json',
         params: { revision, at: exporting || uploading ? undefined : from },
@@ -161,7 +161,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
       } else if (action === 'still') {
         setSample({ frame: data, at: from, trial: true, reference })
       } else if (sampling) {
-        setSample({ src: URL.createObjectURL(data), at: from, settings: config, trial, reference })
+        setSample({ src: URL.createObjectURL(data), canvasStatus: headers?.['x-canvas-status'], at: from, settings: config, trial, reference })
       } else if (exporting) {
         setRender({ id: data.id, settings })
         await reload()
@@ -223,12 +223,13 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
             {playing ? <p>Cuplikan 720p dari detik {at}. Hasil akhir mengikuti Resolusi MP4.</p> :
               preview && <p>{current ? (preview.kind === 'manual' && points.length > 1
               ? 'Mengikuti titik fokus manual' : preview.streamer ? 'Mengikuti wajah di sudut layar' : modes[preview.kind]) : 'Pengaturan berubah. Perbarui pratinjau.'}</p>}
-            {current && <CanvasNotice status={preview.canvas_status} />}
+            {(playing || current) && <CanvasNotice status={playing ? sample.canvasStatus : preview.canvas_status} />}
             {current && <CaptionNotice action={preview.caption_action} />}
           </div>
           <fieldset disabled={blocked}>
             <legend>Tata letak · 9:16</legend>
-            <OutputResolution resolution={settings.resolution} change={change} />
+            <OutputResolution resolution={settings.resolution} change={change}
+              fastEncode={settings.fast_encode} compact={!!settings.compact} />
             <div className="crop-modes">
               <button aria-pressed={settings.layout === 'portrait'} onClick={() => change({ layout: 'portrait', auto: true })}>Vertikal</button>
               <button aria-pressed={screen} onClick={() => change({ layout: 'screen', auto: true })}>Layar utuh</button>
@@ -283,8 +284,6 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
             <CaptionPolicy value={!settings.burn ? 'source' : settings.detect_embedded ? 'auto' : 'add'}
               change={mode => change({ burn: mode !== 'source', detect_embedded: mode === 'auto' })} />
             <SubtitleOptions settings={settings} change={change} />
-            <label><input type="checkbox" checked={settings.compact}
-              onChange={e => change({ compact: e.target.checked })} />Utamakan MP4 lebih kecil (render lebih lama)</label>
             <div className="crop-actions">
               <button onClick={() => processVideo('preview')}>Perbarui pratinjau</button>
               <button className="highlight-save" disabled={!!command.trim() || !!graphicsError} onClick={() => processVideo('render')}>Antrekan render MP4</button>
@@ -302,6 +301,7 @@ export default function VerticalEditor({ url, revision, clip, blocked, onProcess
           <video ref={player} src={downloading} playsInline controls aria-label="Hasil render vertikal" />
           <div>
             <strong>{render.settings === settings ? 'MP4 siap diunduh' : 'Hasil pengaturan sebelumnya'}</strong>
+            <CanvasNotice status={job?.canvas_status} />
             <p>Video juga tersedia di riwayat antrean.</p>
             <a href={downloading} download={`highlight-${clip.id}-${render.settings.layout}.mp4`}>↓ Unduh MP4</a>
             <PrepareUpload job={job} url={queueUrl} />

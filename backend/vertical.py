@@ -43,6 +43,7 @@ class Settings(subtitles.Options):
     burn: bool = True
     detect_embedded: bool = Field(False, strict=True)
     compact: bool = False
+    fast_encode: bool = Field(False, strict=True)
     resolution: Resolution = 720
     effects: clip_effects.Effects = Field(default_factory=clip_effects.Effects)
     graphics: motion_graphics.Graphics | None = None
@@ -54,6 +55,8 @@ class Settings(subtitles.Options):
 
     @model_validator(mode="after")
     def validate_focus(self):
+        if self.compact and self.fast_encode:
+            raise ValueError("Pilih salah satu mode enkode MP4.")
         if self.effects.zoom != "off" and self.layout not in ("portrait", "gaming"):
             raise ValueError("Zoom dinamis memerlukan tata letak Vertikal atau Gaming.")
         if self.focus_points and (self.auto or self.layout not in ("portrait", "gaming")):
@@ -334,7 +337,7 @@ def _fit(camera, width, height, blur):
             "[blur][full]overlay=(W-w)/2:(H-h)/2")
 
 
-def _graph(settings, camera, offset, duration=None, cue=0, sample=False, plate=None, *, preview=False):
+def _graph(settings, camera, offset, duration=None, cue=0, sample=False, plates=(), *, preview=False):
     # Use clip time for both a single preview frame and the full render.
     filters = (f"[0:v:0]fps=30:start_time=0,setpts=PTS+{offset}/TB,"
                "scale='max(2,trunc(iw*sar/2)*2)':ih,setsar=1,format=yuv420p,")
@@ -364,8 +367,8 @@ def _graph(settings, camera, offset, duration=None, cue=0, sample=False, plate=N
     if settings.progress_bar and duration:
         filters += (f"[base];color=c=0xd7f36a:s={width}x{width // 90}:r=30:d={duration + 1}[bar];"
                     f"[base][bar]overlay=x='-w+w*clip(t/{duration},0,1)':y=H-h:shortest=1")
-    if plate:
-        filters += plate.overlay(2 if fx.audio and not preview else 1)
+    for index, plate in enumerate(plates, 2 if fx.audio and not preview else 1):
+        filters += plate.overlay(index)
     if settings.graphics or (settings.burn and (settings.style != "clean" or settings.subtitle)):
         filters += ",ass=captions.ass"
     elif settings.burn:
@@ -440,7 +443,7 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
     camera = caption_camera(camera, settings)
     settings = camera.effective(settings)
     with TemporaryDirectory(prefix="clipforge-") as directory:
-        plate = None
+        layers = {}
         items = []
         origin = round(clip["start"] * 1000)
         appearance = settings.subtitle
@@ -471,18 +474,24 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
                 camera = caption_camera(camera._replace(samples=samples, embedded=analysis.embedded), settings)
             events, hidden = motion_graphics.plan(settings, clip, segments, items, camera, samples,
                                                    appearance, requests=requests)
-            plate, status = canvas_plate.prepare(directory, events, g.automatic, settings.resolution,
-                                                 offset, 1/30 if preview else length)
+            for event in events:
+                event["warning"] = motion_graphics.readability(event)
+            options = g.automatic or g
+            layers, status = canvas_plate.prepare_layers(directory, events, options, settings.resolution,
+                                                          offset, 1/30 if preview else length)
             if status:
                 camera = camera._replace(canvas_status=status)
             if graphics_report is not None:
                 graphics_report.update(hidden=hidden, faces=any(boxes for _, boxes in samples),
                                        events=[dict(kind=e["kind"], at=e["start"]/1000,
-                                                    end=e["end"]/1000, text=" ".join(e["rows"])) for e in events])
+                                                    end=e["end"]/1000, text=" ".join(e["rows"]),
+                                                    center_y=e["y"], half_width=e["w"],
+                                                    warning=e["warning"]) for e in events])
             animate = g.automatic.animate if g.automatic else g.animate
             accent = g.automatic.color if g.automatic else g.accent
             text = subtitles.styled(items, settings.style, origin, appearance, animate=animate)
-            text += motion_graphics.dialogue(events, accent, g.automatic, canvas_title=bool(plate))
+            text += motion_graphics.dialogue(events, accent, g.automatic, overlays=layers,
+                                               enhanced=bool(options.renderer))
             Path(directory, "captions.ass").write_text(text, encoding="utf-8")
         elif settings.burn:
             if settings.style == "clean" and not settings.subtitle:
@@ -494,12 +503,12 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
         args = ["-ss", f"{media_start + offset:.3f}", "-t", f"{min(length, duration-offset):.3f}",
                 "-i", path]
         # Audio, when mixed, remains input 1. Still previews have no audio input.
-        graph = _graph(settings, camera, offset, duration, cue, sample, plate, preview=preview)
+        graph = _graph(settings, camera, offset, duration, cue, sample, layers.values(), preview=preview)
         if not preview and fx.audio:
             inputs, audio = _mix(path, directory, fx, clip, segments, cue, offset, length, gain_db)
             args += inputs
             graph += audio
-        if plate:
+        for plate in layers.values():
             args += plate.input_args()
         args += ["-filter_complex", graph, "-map", "[out]"]
         if preview:
@@ -511,7 +520,8 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
                 args += ["-af", f"volume={gain_db:.1f}dB,alimiter=limit=0.90:level=false:latency=1"]
             args += ["-map", "[mix]" if fx.audio else "0:a:0?", "-map_metadata", "-1",
                      "-c:v", "libx264", "-threads", str(threads.get()),
-                     "-preset", "veryfast" if settings.compact else "superfast", "-crf", "21",
+                     "-preset", "ultrafast" if settings.fast_encode else "veryfast" if settings.compact else "superfast",
+                     "-crf", "21",
                      "-maxrate", "8M" if settings.resolution == 1080 else "4M",
                      "-bufsize", "16M" if settings.resolution == 1080 else "8M",
                      "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ac", "2",

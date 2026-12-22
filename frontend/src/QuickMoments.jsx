@@ -418,7 +418,7 @@ export default function QuickMoments({ link, base, onImport, initialLayout, savi
           <button type="button" disabled={!ids.length || saving || editing || reviewing}
             onClick={() => onImport({ ticket: data.ticket, ids, fixed_seconds: data.fixedSeconds, ...settings, reuse_project: reuse ? data.local.id : null,
               ...(!reuse && ranges && { ranges_only: true }),
-              render_plan: renderPlan(ids, batch.overrides, batch.economy, batch.resolution, batch.effects, batch.motion, batch.motions, batch.captionMode) })}>
+              render_plan: renderPlan(ids, batch.overrides, batch.economy, batch.resolution, batch.effects, batch.motion, batch.motions, batch.captionMode, batch.fastEncode) })}>
             {saving ? 'Menyimpan…' : 'Impor & render ' + ids.length + ' klip' +
               (data.editorial ? ' · 60–120 dtk' : data.fixedSeconds ? ' × ' + data.fixedSeconds + ' dtk' : ' · fleksibel')}
           </button>

@@ -8,11 +8,42 @@ const intensity = { minimal: 'Minimal · maks. 3', balanced: 'Seimbang · maks. 
 export function CanvasNotice({ status }) {
   const message = {
     active: 'Canvas aktif pada latar judul pembuka.',
-    fallback: 'Canvas tidak tersedia atau gagal. Latar judul memakai ASS.',
-    outside: 'Bingkai ini di luar waktu judul. Cek bingkai saat judul tampil.',
+    selective: 'Canvas aktif pada latar pilihan. Teks tetap memakai ASS.',
+    ass: 'Animasi ASS aktif.',
+    memory: 'Otomatis memilih ASS karena RAM tersedia terbatas.',
+    cpu: 'Otomatis memilih ASS karena CPU sedang sibuk.',
+    unknown: 'Beban perangkat belum terbaca. Animasi memakai ASS.',
+    no_overlay: 'Tidak ada grafis yang memenuhi syarat Canvas.',
+    fallback: 'Canvas tidak tersedia atau gagal. Latar memakai ASS.',
+    outside: 'Bingkai di luar waktu latar Canvas. Pilih waktu grafis untuk memeriksanya.',
     no_title: 'Canvas dilewati karena tidak ada judul yang dapat ditampilkan.',
   }[status]
   return message ? <p role="status">{message}</p> : null
+}
+
+export function MotionRenderer({ value, update }) {
+  const mode = value.renderer ?? (value.canvas_title ? 'title' : '')
+  return <div className="motion-options motion-renderer">
+    <label>Animasi grafis
+      <select value={mode} onChange={e => {
+        const next = e.target.value
+        update({ renderer: next === 'title' ? null : next || null,
+          ...(value.preset && { canvas_title: next === 'title' }) })
+      }}>
+        <option value="">Standar · ASS</option>
+        <option value="ass">ASS dinamis</option>
+        <option value="auto">Otomatis · CPU dan RAM</option>
+        <option value="canvas">Canvas selektif</option>
+        {value.preset && <option value="title">Canvas hanya untuk judul</option>}
+      </select>
+    </label>
+    {mode && <p>Eksperimen · Pilihan ini tidak disimpan dalam gaya.
+      {mode === 'auto' && ' Beban diperiksa saat memproses. Hasil pratinjau dan ekspor bisa berbeda.'}
+      {mode === 'ass' && ' Nama muncul dengan garis bergerak. Kata penting mengikuti dialog.'}
+      {mode === 'title' && !value.title && ' Aktifkan Kutipan pembuka untuk menampilkan judul.'}
+      {['auto', 'canvas'].includes(mode) && ' Canvas dapat menghias judul, nama pertama dan sorotan pertama yang layak.'}
+      {mode !== 'ass' && ' Jika Canvas tidak tersedia, aplikasi memakai ASS.'}</p>}
+  </div>
 }
 
 export default function MotionOptions({ value, change, burn = true, labels = false, single = false }) {
@@ -34,7 +65,7 @@ export default function MotionOptions({ value, change, burn = true, labels = fal
   function store(remove) {
     const key = name.trim()
     const next = savedStyles().filter(row => row.name !== key)
-    if (!remove) next.unshift({ name: key, value: { ...value, canvas_title: false } })
+    if (!remove) next.unshift({ name: key, value: { ...value, renderer: null, canvas_title: false } })
     if (next.length > 12) return setMessage('Batas 12 gaya. Pilih lalu hapus satu gaya dahulu.')
     try {
       localStorage.setItem(storageKey, JSON.stringify(next))
@@ -58,7 +89,7 @@ export default function MotionOptions({ value, change, burn = true, labels = fal
         const row = saved[Number(e.target.value)]
         setName(row.name)
         setMessage('')
-        change({ ...row.value, canvas_title: false })
+        change({ ...row.value, renderer: null, canvas_title: false })
       }}>
         <option value="" disabled>Pilih gaya lokal</option>
         {saved.map(({ name }, i) => <option key={name} value={i}>{name}</option>)}
@@ -84,12 +115,7 @@ export default function MotionOptions({ value, change, burn = true, labels = fal
           .map(([key, title]) => <label key={key}><input type="checkbox" checked={value[key]}
             onChange={e => update({ [key]: e.target.checked })} />{title}</label>)}
       </div>
-      {value.title && <div className="motion-picks">
-        <label><input type="checkbox" checked={!!value.canvas_title}
-          onChange={e => update({ canvas_title: e.target.checked })} />Latar judul Canvas · eksperimen</label>
-        {value.canvas_title && <p>Hanya animasi pembuka. Memerlukan Node.js dan modul Canvas lokal.
-          Jika modul gagal, ASS tetap digunakan. Pilihan ini tidak disimpan dalam gaya.</p>}
-      </div>}
+      <MotionRenderer value={value} update={update} />
       {labels ? <p>Label pembicara menggantikan nama kanal.</p> : <label>Nama kanal · opsional
         <input type="text" maxLength={32} placeholder="Tampil sekali di bagian bawah"
           value={value.channel} onChange={e => update({ channel: e.target.value })} />

@@ -8,7 +8,7 @@ import ClipEffects from './ClipEffects'
 import { effects } from './subtitleTemplates'
 import './BatchOptions.css'
 
-export default function BatchOptions({ items, captions, overrides = {}, economy, resolution, layout,
+export default function BatchOptions({ items, captions, overrides = {}, economy, resolution, fastEncode, layout,
   effects: preset, motion, motions = {}, captionMode = 'add', change, automatic }) {
   const [editing, setEditing] = useState(null)
   const count = items.filter(item => overrides[item.id] || motions[item.id]).length
@@ -34,7 +34,7 @@ export default function BatchOptions({ items, captions, overrides = {}, economy,
   }
 
   return <div className="batch-options">
-    <OutputResolution resolution={resolution} change={change} />
+    <OutputResolution fastEncode={fastEncode} resolution={resolution} change={change} />
     <CaptionPolicy value={captionMode} change={captionMode => change({ captionMode })} />
     <ClipEffects value={preset} layout={layout} change={effects => change({ effects })} />
     <details className="batch-motion">

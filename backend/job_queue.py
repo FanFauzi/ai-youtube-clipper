@@ -342,6 +342,8 @@ def unit_cost(item, history, count):
                and row.options.get("settings", {}).get("resolution", 720) == resolution
                and row.options.get("mode") == item.options.get("mode")
                and row.options.get("settings", {}).get("compact") == item.options.get("settings", {}).get("compact")
+               and row.options.get("settings", {}).get("fast_encode", False)
+               == item.options.get("settings", {}).get("fast_encode", False)
                and row.state == "done" and row.started and row.finished
                and row.seconds * (1 - row.start_fraction) >= 5][:5]
     if samples:
@@ -394,6 +396,7 @@ def snapshot(db):
         rows.append(dict(id=item.id, project_id=item.project_id, title=project.title,
                          kind=item.kind, state=item.state, eta_seconds=eta, threads=item.threads,
                          economy=bool(item.options.get("economy")),
+                         fast_encode=bool(item.options.get("settings", {}).get("fast_encode")),
                          resolution=item.options.get("settings", {}).get("resolution", 720) if item.kind == "render" else None,
                          custom_template=bool(item.options.get("custom_template")),
                          requested=item.options.get("requested"),

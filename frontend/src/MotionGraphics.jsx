@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { newLabel, suggestions } from './motionGraphics'
-import MotionOptions from './MotionOptions'
+import MotionOptions, { MotionRenderer } from './MotionOptions'
 import { preset } from './motionPresets'
 import { termChoice } from './uploadCopy'
 import './MotionGraphics.css'
@@ -24,6 +24,7 @@ export default function MotionGraphics({ value, text, duration, at, change, burn
     </> : <div className="motion-fields">
       {value.automatic ? <MotionOptions single burn={burn} labels={!!value.labels.length}
         value={value.automatic} change={automatic => update({ automatic })} /> : <>
+      <MotionRenderer value={value} update={update} />
       <label>Judul pembuka
         <input value={value.title} maxLength={64} placeholder="Kosongkan untuk melewati judul"
           onChange={e => update({ title: e.target.value })} />
@@ -71,16 +72,21 @@ export default function MotionGraphics({ value, text, duration, at, change, burn
       <div className="crop-actions">
         <button type="button" disabled={!!problem || queueActive} onClick={() => show('preview', at)}>Cek bingkai</button>
         <button type="button" disabled={!!problem || queueActive} onClick={() => show('sample', 0)}>▶ Pembuka 4 dtk</button>
+        {at > 0 && <button type="button" disabled={!!problem || queueActive}
+          onClick={() => show('sample', Math.max(0, at - .5))}>▶ Gerak sekitar {at} dtk</button>}
       </div>
       {report && <div className="motion-events">
         <strong>Waktu grafis · {report.events.length} tampil</strong>
         {report.hidden > 0 && <p>{report.hidden} grafis dilewati karena area penuh.</p>}
+        {report.events.some(e => e.warning) && <p role="status">Periksa grafis bertanda ⚠.
+          Perpanjang waktu tampil atau pendekkan teks. Mode eksperimen mengurangi gerak pada grafis ini.</p>}
         {!report.faces && <p>Wajah tidak terdeteksi. Periksa bingkai secara manual.</p>}
         {value.keywords?.trim() && !report.events.some(e => e.kind === 'keyword') &&
           <p>Sorotan belum tampil. Periksa kata di dialog dan ruang yang tersedia.</p>}
         <div className="crop-modes">{report.events.map((e, i) =>
           <button key={i} type="button" disabled={queueActive}
             onClick={() => show('preview', Math.round((e.at+e.end)*5)/10)}>
+            {e.warning === 'short' && '⚠ Terlalu singkat · '}{e.warning === 'narrow' && '⚠ Teks rapat · '}
             {kinds[e.kind]} · {e.at.toFixed(1)} dtk{e.text && ' · ' + e.text}
           </button>)}</div>
       </div>}

@@ -22,4 +22,5 @@
 .motion-options .motion-hint { padding-left: 10px; border-left: 4px solid #d7f36a; color: #e6eedf; }
 .motion-options .tone-gold { border-color: #ffe457; }
 .motion-options .tone-sky { border-color: #66dbff; }
+.motion-options.motion-renderer { padding: 0; gap: 5px; }
 .motion-options summary { margin-bottom: 8px; cursor: pointer; color: #d6ed94; }

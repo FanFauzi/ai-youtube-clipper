@@ -124,13 +124,15 @@ class CameraTests(unittest.TestCase):
             (Path(cwd) / "result.mp4").write_bytes(b"test")
 
         commands = []
-        for compact in (False, True):
+        for compact, quick in [(False, False), (True, False), (False, True)]:
             with patch("vertical._run", side_effect=run) as encoder:
-                settings = video.Settings(auto=False, burn=False, compact=compact)
+                settings = video.Settings(auto=False, burn=False, compact=compact, fast_encode=quick)
                 video.produce("source.mp4", "rev", dict(start=5, end=30), [], settings)
                 commands.append(encoder.call_args.args[0])
-        fast, small = commands
+        fast, small, quick = commands
         index = fast.index("-preset") + 1
+        self.assertEqual(quick[index], "ultrafast")
+        self.assertEqual(quick[:index] + quick[index + 1:], fast[:index] + fast[index + 1:])
         self.assertEqual(fast[index], "superfast")
         self.assertEqual(small[index], "veryfast")
         self.assertEqual(fast[:index] + fast[index + 1:], small[:index] + small[index + 1:])

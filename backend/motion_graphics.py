@@ -25,6 +25,7 @@ class Label(BaseModel):
 class Graphics(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, allow_inf_nan=False)
     automatic: motion_planner.Automation | None = None
+    renderer: motion_planner.Renderer | None = None
     title: str = Field("", max_length=64, pattern=r"^[^\x00-\x1f]*$")
     title_seconds: float = Field(2.5, ge=1, le=5)
     labels: list[Label] = Field(default_factory=list, max_length=8)
@@ -38,6 +39,8 @@ class Graphics(BaseModel):
 
     @model_validator(mode="after")
     def bounded_terms(self):
+        if self.automatic and self.renderer:
+            raise ValueError("Atur mesin grafis di dalam preset otomatis.")
         if self.automatic and (self.title or self.keywords):
             raise ValueError("Pilih judul dan kata penting manual atau otomatis.")
         if len(self.terms) > 8 or any(len(t) > 28 or not tokens(t) for t in self.terms):
@@ -154,6 +157,15 @@ def requests_for(g, clip, segments):
     return requests
 
 
+def readability(event):
+    """Review hints in 720p design coordinates, independent of the chosen renderer."""
+    if event["end"] - event["start"] < motion_planner.reading_ms(" ".join(event["rows"])):
+        return "short"
+    if event["size"] * event["scale"] < 2400:
+        return "narrow"
+    return None
+
+
 def plan(settings, clip, segments, items, camera, samples, appearance, *, requests=None):
     """Choose one stable position per event. Omit it if no free band exists."""
     if requests is None:
@@ -179,11 +191,11 @@ def plan(settings, clip, segments, items, camera, samples, appearance, *, reques
     return events, len(requests) - len(events)
 
 
-def dialogue(events, accent, automatic=None, *, canvas_title=False):
+def dialogue(events, accent, automatic=None, *, canvas_title=False, overlays=(), enhanced=False):
     """Draw a plate, accent rule and text using only trusted ASS formatting."""
     color = {"lime": "&H6AF3D7&", "gold": "&H57E4FF&", "sky": "&HFFDB66&"}[accent]
     lines = []
-    for event in events:
+    for index, event in enumerate(events):
         kind, y, w, h = (event[key] for key in ("kind", "y", "w", "h"))
         size, scale = event["size"], event["scale"]
         start, end = (subtitles.ass_clock(round(event[k]/10)) for k in ("start", "end"))
@@ -201,8 +213,16 @@ def dialogue(events, accent, automatic=None, *, canvas_title=False):
             elif automatic.preset == "education":
                 travel, fade = travel + 60, 115
 
+        canvas = index in overlays or (canvas_title and kind == "title")
+        static = enhanced and readability(event) is not None
+        if canvas and enhanced:
+            # Keep text inside the stationary Canvas plate while its accent moves.
+            dx = dy = 0
+
         def layer(order, x, y, tags, body):
             move = rf"\move({x+dx},{y+dy},{x},{y},0,{travel})\fad({fade},110)"
+            if static:
+                move = rf"\pos({x},{y})"
             lines.append(f"Dialogue: {order},{start},{end},Main,,0,0,0,,"
                          + r"{\bord0\shad0" + move + tags + "}" + body)
 
@@ -211,15 +231,24 @@ def dialogue(events, accent, automatic=None, *, canvas_title=False):
                   f"m 0 0 l {width} 0 {width} {height} 0 {height} 0 0")
 
         dark = "&H181410&"
-        if not (canvas_title and kind == "title"):
-            plate(1, x-w, y-h, 2*w, 2*h, color if label else dark)
-            if label and automatic:
+        light_label = label and not enhanced
+        if not canvas:
+            plate(1, x-w, y-h, 2*w, 2*h, color if light_label else dark)
+            if light_label and automatic:
                 plate(2, x-w, y-h, 6, 2*h, "&HFFFFFF&")
-            if not label:
+            if not light_label:
                 plate(2, x-w, y-h, 7, 2*h, color)
-        ink = dark if label else color if kind == "keyword" else "&HFFFFFF&"
+            if enhanced and not static and kind in ("label", "keyword"):
+                # A growing underline stays within the protected band.
+                sweep = min(320, (event["end"] - event["start"]) // 3)
+                layer(2, x-w+12, y+h-8,
+                      rf"\an7\p1\1c{color}\fscx1\t(0,{sweep},\fscx100)",
+                      f"m 0 0 l {2*w-24} 0 {2*w-24} 4 0 4 0 0")
+        ink = dark if light_label and not canvas else color if kind == "keyword" else "&HFFFFFF&"
         tags = rf"\an5\q2\fnArial\b1\fs{size}\1c{ink}\fscx{scale}"
-        if kind == "keyword" or (automatic and kind == "title"):
+        if enhanced and label and not static:
+            tags += r"\fscy90\t(0,160,\fscy100)"
+        if not static and (kind == "keyword" or (automatic and kind == "title")):
             initial = {"minimal": 96, "balanced": 88, "dynamic": 78}[automatic.intensity] if automatic else 85
             tags += rf"\fscx{round(scale*initial/100)}\fscy{initial}\t(0,130,\fscx{scale}\fscy100)"
             if automatic and automatic.preset == "comedy" and automatic.intensity != "minimal":

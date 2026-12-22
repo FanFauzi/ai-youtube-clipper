@@ -243,7 +243,7 @@ Pada highlight yang sudah disimpan, klik **Atur video 9:16 dan render MP4**. Pil
 
 **[Gerak dan audio](backend/CLIP_EFFECTS.md)** menyediakan zoom otomatis, transisi pudar, dua musik latar dan tiga efek suara. Semua efek awalnya mati. Di editor klip, atur waktu zoom, tambahkan musik MP3 atau WAV berizin, lalu dengarkan pratinjau empat detik. Opsi peredaman otomatis mengurangi volume musik selama dialog berdasarkan waktu transkrip.
 
-Render bawaan mengutamakan kecepatan. Centang **Utamakan MP4 lebih kecil** jika ruang penyimpanan terbatas. [Uji rekaman streamer nyata](backend/STREAMER_E2E.md) memuat perbandingan waktu, RAM, kualitas gambar dan ukuran berkas.
+Di **Enkode MP4**, pilih Standar, [Cepat · eksperimen](backend/VERTICAL_RENDER.md#enkode-mp4-cepat) atau Ukuran kecil untuk editor tunggal. Mode cepat juga tersedia untuk kelompok dan dapat menghasilkan berkas lebih besar. [Uji rekaman streamer nyata](backend/STREAMER_E2E.md) memuat perbandingan waktu, RAM, kualitas gambar dan ukuran berkas.
 
 ### Gaya referensi
 
@@ -261,7 +261,7 @@ Buka **Subtitle dalam MP4** di pengaturan render atau editor klip. **Deteksi tek
 
 Grafis otomatis bersifat opsional. Di **Cari momen cepat → Pengaturan render** atau **Klip otomatis**, buka **Grafis otomatis**. Pilih Podcast, Komedi, Gaming atau Edukasi. Atur intensitas, warna, kutipan pembuka, sorotan kata, gerak subtitle dan nama kanal. **Atur template dan grafis per klip** memungkinkan satu klip memakai gaya lain atau mematikan grafis. Simpan gaya untuk dipakai lagi di peramban yang sama.
 
-[Canvas eksperimental](backend/VERTICAL_RENDER.md#canvas-eksperimental) dapat menambahkan kilau dan aksen bergerak pada latar judul pembuka. Pasang modul opsional di backend dan centang **Latar judul Canvas · eksperimen** pada klip pilihan. FFmpeg dan ASS tetap menjadi jalur bawaan.
+Di **Animasi grafis**, coba ASS dinamis untuk label dan kata penting, [Canvas selektif](backend/VERTICAL_RENDER.md#canvas-eksperimental) atau pemilihan otomatis menurut CPU dan RAM. Pasang modul opsional di backend untuk memakai Canvas. Tinjau peringatan waktu baca di **Cek bingkai**. ASS standar tetap menjadi bawaan.
 
 Untuk meninjau satu klip, buka **Cari highlight**, simpan pilihan, lalu buka **Atur video 9:16 dan render MP4 → Grafis bergerak**. Pilih **Grafis otomatis** atau **Atur manual**. Dalam mode manual, sunting judul dan kata yang akan disorot. Geser **Waktu pratinjau** ke giliran pembicara, tambahkan label, lalu isi nama dan waktu tampilnya.
 

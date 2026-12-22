@@ -25,6 +25,19 @@ test('experimental Canvas follows only selected titles and stays off in new pres
   assert.ok(!quick.motion.canvas_title)
 })
 
+test('fast encoding and renderer preferences reach the correct batch and clip', () => {
+  const motion = { ...preset('podcast'), renderer: 'auto' }
+  const onlyAss = { ...preset('gaming'), renderer: 'ass' }
+  const { render_plan } = automaticSettings({ count: 2, motion, motions: { 2: onlyAss }, fastEncode: true })
+  const quick = renderPlan(['a', 'b'], {}, true, 720, null, motion, { b: onlyAss }, null, true)
+  for (const plan of [render_plan, quick]) {
+    assert.equal(plan.fast_encode, true)
+    assert.equal(plan.motion.renderer, 'auto')
+    assert.deepEqual(plan.motions, [null, onlyAss])
+  }
+  assert.equal(automaticSettings({ count: 2, motion }).render_plan.fast_encode, undefined)
+})
+
 test('graphics inherit by rank, explicitly disable and trim to selection', () => {
   const motion = preset('podcast')
   const motions = { 2: 'off', 10: preset('comedy') }

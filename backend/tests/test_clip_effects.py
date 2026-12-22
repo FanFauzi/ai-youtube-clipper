@@ -81,6 +81,11 @@ class MusicTests(ProjectTestCase):
                 self.assertEqual(response.headers["content-type"], "video/mp4")
                 self.assertEqual(response.content, b"preview")
                 self.assertEqual(produce.call_args.kwargs["sample_at"], 1.5)
+                self.assertNotIn("X-Canvas-Status", response.headers)
+                camera = vertical.Camera("manual", ((.5, .5),), 1, canvas_status="cpu")
+                produce.return_value = (camera, b"preview")
+                response = self.client.post(url, params=params, json={"graphics": {"renderer": "auto"}})
+                self.assertEqual(response.headers["X-Canvas-Status"], "cpu")
                 self.assertFalse(self.client.get("/api/v1/queue").json()["jobs"])
 
     def test_music_is_project_scoped_reused_and_removed_on_source_change(self):

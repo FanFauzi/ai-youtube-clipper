@@ -3,9 +3,12 @@ from collections import defaultdict
 import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 import subtitles
+
+
+Renderer = Literal["ass", "auto", "canvas"]
 
 
 class Automation(BaseModel):
@@ -14,10 +17,17 @@ class Automation(BaseModel):
     intensity: Literal["minimal", "balanced", "dynamic"] = "balanced"
     title: StrictBool = True
     canvas_title: StrictBool = False
+    renderer: Renderer | None = None
     emphasis: StrictBool = True
     animate: StrictBool = True
     channel: str = Field("", max_length=32, pattern=r"^[^\x00-\x1f]*$")
     accent: Literal["lime", "gold", "sky"] | None = None
+
+    @model_validator(mode="after")
+    def single_renderer(self):
+        if self.canvas_title and self.renderer:
+            raise ValueError("Pilih satu mode animasi grafis.")
+        return self
 
     @property
     def color(self):

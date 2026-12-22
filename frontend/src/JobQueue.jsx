@@ -2,6 +2,7 @@ import { useState } from 'react'
 import axios from 'axios'
 import './JobQueue.css'
 import { ImportProgress } from './VideoLink'
+import { CanvasNotice } from './MotionOptions'
 import { automaticSettings } from './videoLinkUtils'
 
 const titles = { import: 'Impor video', transcribe: 'Transkripsi', render: 'Render MP4', focus: 'Fokus streamer', select: 'Seleksi dan skor highlight' }
@@ -73,6 +74,8 @@ export default function JobQueue({ url, data, reload, videos, automation }) {
         <span>{titles[job.kind]} {job.resolution && `${job.resolution}p `}{job.clip_id && `· ${job.export_clip_id || job.clip_id}`} · {states[job.state]} {job.threads && `· ${job.threads} thread`}</span>
         {job.automatic && <span>Klip otomatis · {job.found ?? job.automatic.count} klip · {job.automatic.layout === 'gaming' ? 'Gaming' : 'Vertikal'}</span>}
         {job.potential && <span>Klip {job.rank} · Potensi viral {job.potential.score}/100</span>}
+        {job.fast_encode && <span>Enkode cepat</span>}
+        {job.canvas_status && <CanvasNotice status={job.canvas_status} />}
         {job.economy && <span>Mode hemat · 1 thread render</span>}
         {job.custom_template && <span>Template khusus</span>}
         {importing && <ImportProgress progress={job.progress} />}

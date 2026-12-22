@@ -17,6 +17,28 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pekerjaan berikut yang disarankan | Nilai pasangan klip di episode latihan, lalu uji [urutan pribadi](backend/QUICK_CLIPS.md#urutan-pribadi-dari-pilihan-klip) dengan laporan v2 dari episode terpisah. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
+### Animasi dialog dan enkode cepat
+
+Pada 22 Desember 2026 cabang `feat/automated-motion-ass` menambahkan tiga pilihan [animasi dialog](backend/VERTICAL_RENDER.md#canvas-eksperimental) dan [enkode cepat](backend/VERTICAL_RENDER.md#enkode-mp4-cepat). ASS standar dan x264 `superfast` tetap bawaan. ASS dinamis menambahkan gerak pada nama dan garis penekanan kata. Canvas selektif membatasi latar khusus ke judul, label dan sorotan pertama yang layak per jenis. Opsi otomatis memilih berdasarkan beban CPU dan RAM tersedia pada awal render. Ambang awal bersifat eksperimen.
+
+**Keterbacaan.** Empat ekspor 10 detik memakai masing-masing satu rekaman podcast dan gameplay dengan ASS dinamis lalu Canvas selektif. Tata letak vertikal dan Gaming, preset Komedi dan Gaming, intensitas Dinamis, label uji generik dari 3,1 sampai 4,7 detik, enkode cepat 1080p. Kedua sumber pernah digunakan dalam pengembangan. Semua ekspor berisi 300 bingkai, tanpa grafis yang dilewati pada empat rentang tersebut.
+
+- Periksa judul, label dan sorotan di 35%, 50% dan 65% waktu tampil pada bingkai yang diperkecil menjadi 360 × 640. Di area teks, persentil ke-25 tingkat abu-abu harus di bawah 70 dan persentil ke-96 di atas 155 pada skala 0–255. Seluruh 36 sampel memenuhi ambang internal, tanpa peringatan waktu baca atau pemampatan. Uji regresi sintetis juga memeriksa latar putih, pratinjau, cuplikan dari tengah klip dan audio campuran.
+- Ini pemeriksaan teknis atas kontras dan waktu tampil. Belum ada pengujian pemahaman oleh penonton atau penilaian independen atas identitas pembicara. Nama diberikan oleh editor. Periksa sendiri ketepatan label saat pergantian pembicara, gerak cepat, teks tertanam dan perubahan cahaya.
+- Keputusan otomatis diuji dengan simulasi beban rendah, kekurangan RAM, CPU sibuk dan kegagalan pembacaan. Uji lintas perangkat tetap diperlukan. Status pratinjau dan hasil akhir bisa berbeda. Pada uji lokal dengan beban aktual, mode otomatis memilih ASS karena RAM tersedia di bawah ambang. Video sintetis 720p selesai dengan 150 bingkai dan audio AAC.
+
+**Perbandingan encoder.** Gunakan `benchmark_canvas.py --encoding` sesuai panduan. Kedua ekspor memakai ASS, transkrip, kamera, resolusi 1080 × 1920, 30 fps, batas bitrate dan satu thread per tahap FFmpeg yang sama. Pengujian 8 detik memakai dua pasangan bergantian, angka di bawah adalah median. Pengujian 60 detik memakai satu pasangan standar lalu cepat. Semua ekspor lulus pemeriksaan durasi, bingkai, audio AAC, SRT dan jadwal grafis.
+
+| Rekaman | Detik standar → cepat | Detik CPU standar → cepat | Puncak RSS MiB standar → cepat | MP4 MiB standar → cepat | SSIM |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Podcast 8 dtk | 7,97 → 4,20 | 11,91 → 8,03 | 322,55 → 262,26 | 3,04 → 5,07 | 0,9942 |
+| Gameplay 8 dtk | 11,79 → 5,61 | 16,27 → 9,90 | 349,13 → 277,20 | 4,31 → 5,60 | 0,9951 |
+| Podcast 60 dtk | 64,78 → 32,76 | 91,62 → 59,02 | 349,62 → 281,80 | 24,75 → 41,78 | 0,9942 |
+
+Pengukuran ini mengecualikan analisis kamera awal, antrean, unduhan, transkripsi dan penghitungan SSIM. CPU dan RSS merupakan estimasi sampel setiap 40 ms. SSIM dibandingkan dengan ekspor standar. Mode cepat menghasilkan MP4 sekitar 30–69% lebih besar pada perangkat uji. Tetap periksa detail wajah, teks kecil dan gerak kamera sebelum mengunggah.
+
+Pemeriksaan regresi mencakup 421 tes backend, 67 tes frontend, lint, build dan kontrol kelompok di Chrome pada lebar 390 dan 1366 piksel.
+
 ### Optimasi Canvas dan 10 ekspor berurutan
 
 Pada 22 Desember 2026, pengujian di cabang `feat/automated-motion-ass` membandingkan persiapan latar dengan implementasi awal `d445bea`. Canvas memakai animasi kecil tanpa teks. FFmpeg memperbesarnya tepat ke area judul. Cache menyimpan hingga empat animasi, maksimal 6 MiB piksel per proses backend. [Panduan pemakaian dan pengukuran](backend/VERTICAL_RENDER.md#canvas-eksperimental).

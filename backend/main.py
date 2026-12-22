@@ -152,7 +152,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Clip-Quality"],
+    expose_headers=["X-Clip-Quality", "X-Canvas-Status"],
 )
 
 
@@ -685,7 +685,10 @@ def vertical_highlight(project_id: str, clip_id: str, action: Literal["preview",
             queue.threads.reset(token)
         saved_highlight(db, project_id, clip_id, revision)
     if action == "sample":
-        return Response(content=output, media_type="video/mp4", headers={"Cache-Control": "private, no-store"})
+        headers = {"Cache-Control": "private, no-store"}
+        if camera is not None and camera.canvas_status:
+            headers["X-Canvas-Status"] = camera.canvas_status
+        return Response(content=output, media_type="video/mp4", headers=headers)
     if action == "preview":
         return dict(image=base64.b64encode(output).decode("ascii"), kind=camera.kind,
                     caption_action=camera.caption_action, streamer=bool(camera.streamer), canvas_status=camera.canvas_status,

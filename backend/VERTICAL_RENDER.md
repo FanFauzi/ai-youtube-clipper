@@ -10,7 +10,7 @@
 4. Untuk mengunci area tertentu, matikan pelacakan otomatis. Jika pratinjau sesuai dengan pengaturan terakhir, posisi awal manual mengikuti titik fokus pada gambar tersebut. **Posisi horizontal** bergerak dari kiri ke kanan dan **Posisi vertikal** dari atas ke bawah. Naikkan **Perbesaran** bila gambar sudah memenuhi batas sumber pada salah satu sumbu. Perbesaran berlebihan dapat mengurangi ketajaman.
 5. Di mode gaming, **Tampilkan seluruh layar game** mempertahankan tepi layar, skor, peta dan elemen permainan lain. Ruang yang kosong diisi latar buram. Matikan untuk memperbesar gameplay hingga panel terisi dan geser **Posisi gameplay** agar bagian penting tetap terlihat. Kedua panel berasal dari video yang sama. Kamera yang sudah menyatu dengan gambar game dapat terlihat di kedua panel.
 6. Pada **Subtitle dalam MP4**, deteksi teks sumber aktif secara bawaan. Pilih [template subtitle](SUBTITLES.md#template-subtitle-dinamis) atau atur font, warna, posisi dan batas baris. Klik **Perbarui pratinjau** pada bagian yang berisi dialog. Teks tertanam bersifat permanen dalam MP4 dan tidak mengikuti sakelar CC pada pratinjau sumber. Pilih **Jangan tambah subtitle** bila hanya ingin memakai SRT atau WebVTT terpisah.
-7. Render bawaan memakai pengaturan x264 `superfast` pada CRF 21. Jika ukuran berkas lebih penting, centang **Utamakan MP4 lebih kecil** untuk memakai `veryfast` pada CRF yang sama. Resolusi, audio dan waktu subtitle tetap sama. Lihat [uji rekaman streamer](STREAMER_E2E.md) untuk hasil pengukurannya.
+7. Render bawaan memakai pengaturan x264 `superfast` pada CRF 21. Jika ukuran berkas lebih penting, pilih **Enkode MP4 → Ukuran kecil** untuk memakai `veryfast` pada CRF yang sama. Resolusi, audio dan waktu subtitle tetap sama. Lihat [uji rekaman streamer](STREAMER_E2E.md) untuk hasil pengukurannya.
 8. Buka [Gerak dan audio](CLIP_EFFECTS.md) untuk zoom dinamis, transisi awal dan akhir, musik latar atau satu efek suara. Geser waktu dan putar pratinjau empat detik sebelum render.
 9. Klik **Antrekan render MP4**. Panel boleh ditutup sambil menunggu hasil. Putar hasil di editor yang masih terbuka atau pilih **Unduh MP4** di **Riwayat dan hasil MP4**. Unduh hasil yang ingin disimpan sebelum mengganti video atau menghapus proyek.
 
@@ -48,6 +48,18 @@ Kamera mengikuti garis lurus di antara dua titik dan mempertahankan posisi terde
 Gunakan 720p untuk pemrosesan ringan. Pilihan 1080p menerapkan skala langsung pada bagian sumber yang dipakai, lalu menanam subtitle dan garis progres sesuai ukuran keluaran. Bagian gambar yang lebih kecil dari panel tujuan akan diperbesar. Contohnya, video mendatar 1920 × 1080 yang dipotong vertikal hanya menyediakan sekitar 608 × 1080 piksel sebelum diperbesar. Gunakan sumber vertikal asli beresolusi tinggi bila tersedia.
 
 Pada Klip otomatis dan Cari momen cepat, `render_plan.resolution` berlaku untuk satu kelompok. Batas unduhan YouTube pada jalur cepat diatur terpisah melalui `max_resolution`. Antrean memakai riwayat resolusi yang sama untuk estimasi waktu. Estimasi awal tanpa riwayat mengalikan waktu 720p dengan 2,25 berdasarkan jumlah piksel. Batas laju video x264 adalah 4 Mbit/detik pada 720p dan 8 Mbit/detik pada 1080p.
+
+### Enkode MP4 cepat
+
+Pilihan **Enkode MP4 → Cepat · eksperimen** memakai x264 `ultrafast` dengan CRF 21, batas bitrate, jumlah thread, resolusi, frekuensi bingkai dan audio yang sama dengan mode standar. Ukuran MP4 bisa bertambah dan detail bisa berkurang pada adegan bergerak. Untuk klip tunggal pilih **Ukuran kecil** jika ruang lebih penting. API memakai `fast_encode: true` pada pengaturan klip atau `render_plan` untuk seluruh kelompok. Mode ini tidak dapat digabung dengan `compact: true`. Riwayat estimasi antrean dipisahkan menurut preset enkode.
+
+Untuk mengulang uji berpasangan dari Git Bash di akar repositori, gunakan jalur lokal Anda.
+
+```bash
+(cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python benchmark_canvas.py "C:/media/video.mp4" "C:/media/transcript.json" --encoding --start 30 --seconds 8 --resolution 1080 --preset comedy --repeats 2)
+```
+
+Mode ini membandingkan dua encoder x264 dengan preset berbeda dan ASS yang sama, bergantian urutan setiap pasangan. SSIM diukur terhadap hasil standar setelah pengukuran waktu selesai. Angka mendekati satu menunjukkan kemiripan kedua ekspor, tanpa mengukur kehilangan detail terhadap sumber asli. [Hasil uji dan batas interpretasi](../PROJECT_PROGRESS.md#animasi-dialog-dan-enkode-cepat).
 
 ## Gaya referensi
 
@@ -110,13 +122,27 @@ Untuk mencoba tampilan pembuka yang berbeda, pasang modul opsional di mesin back
 (cd backend/canvas_lab && npm ci --ignore-scripts --no-audit --no-fund)
 ```
 
-1. Pilih preset di **Grafis otomatis** dan aktifkan judul pembuka. Centang **Latar judul Canvas · eksperimen** pada satu klip dahulu. Periksa pratinjau saat judul tampil. Di pengaturan kelompok, klip yang mengikuti kelompok mewarisi pilihan ini.
-2. Periksa status di pratinjau bingkai atau hasil antrean. Bila tidak ada judul yang aman, atau waktu pratinjau berada di luar judul, proses Canvas dilewati. Jika Node.js, modul atau bingkai tidak tersedia, atau pembuatan latar melebihi 10 detik, Clipforge menggunakan latar ASS. Kegagalan FFmpeg tetap dilaporkan sebagai kegagalan ekspor.
-3. Hilangkan centang untuk kembali ke ASS. Eksperimen mati secara bawaan dan tidak ikut disimpan dalam gaya peramban. API menerima `canvas_title: true` pada objek grafis otomatis.
+1. Buka **Grafis bergerak** pada editor satu klip atau **Grafis otomatis** pada pengaturan kelompok. Pilih **Animasi grafis**. Mode baru bersifat eksperimental dan tidak disimpan saat menyimpan gaya peramban.
+2. Di editor, klik **+ Label pada … dtk**, isi nama pembicara dan atur waktunya. Nama tidak ditebak dari wajah atau suara. Pada mode otomatis, label manual menggantikan nama kanal. Pada mode manual, isi kata penting dari dialog, pisahkan dengan koma.
+3. Klik **Cek bingkai** untuk melihat waktu dan peringatan. Klik nama grafis lalu gunakan **Gerak sekitar … dtk** untuk memeriksa cuplikan. Periksa kembali hasil ekspor, terutama saat ada beberapa pembicara atau teks tertanam.
 
-Canvas 2D lokal (`@napi-rs/canvas`) menggambar gradasi, kilau dan garis aksen di dalam batas latar yang telah dipilih. Worker menerima ukuran, warna dan jumlah bingkai melalui stdin. Animasi berisi 10–16 bingkai pada 30 fps. Untuk menghemat CPU, Node hanya menggambar latar setinggi 64 piksel dengan lebar 64–384 piksel mengikuti rasio judul terdekat. FFmpeg menyesuaikannya ke ukuran persis yang dipilih perencana lalu menahan bingkai terakhir sampai memudar. Pemrosesan ini tidak memperpanjang video. ASS menggambar semua teks pada resolusi keluaran. Sudut dan garis dekoratif dapat terlihat sedikit lebih lembut setelah diperbesar.
+| Animasi grafis | Perilaku |
+| --- | --- |
+| Standar · ASS | Bawaan lama. Tidak memakai Node. |
+| ASS dinamis | Label nama bergerak masuk, kata penting mengikuti dialog dan garis aksen tumbuh di bawah teks. |
+| Otomatis · CPU dan RAM | Memilih Canvas selektif atau ASS dinamis saat setiap render atau pratinjau dimulai. |
+| Canvas selektif | Meminta latar berkilau untuk judul, label pertama dan sorotan pertama yang layak. Sisanya memakai ASS dinamis. |
+| Canvas hanya untuk judul | Perilaku eksperimen sebelumnya pada preset otomatis dengan kutipan pembuka. |
 
-Clipforge menyimpan hingga empat animasi terakhir yang dipakai dalam memori proses backend, maksimal 6 MiB data piksel. Warna, jumlah bingkai dan kelompok rasio menentukan kapan animasi dapat digunakan kembali. Klip dengan teks, waktu dan resolusi berbeda bisa memakai latar yang sama. Node hanya dijalankan saat animasi belum tersedia. Hasil tidak lengkap dibuang dan dapat dicoba lagi. Cache tidak menyimpan teks, suara, wajah, video atau kredensial. Tiap render menulis berkas RGBA sementara maksimal 1,5 MiB. Tidak ada browser, model AI atau layanan eksternal untuk tahap ini.
+**Keputusan otomatis.** Ambang awal lokal adalah minimal 1.024 MiB RAM tersedia untuk 720p atau 1.280 MiB untuk 1080p, serta utilisasi CPU sistem di bawah 75% dalam sampel 50 ms. Pembacaan yang gagal memilih ASS. Ini pengukuran sesaat. Pratinjau 720p dapat memakai mode berbeda dari ekspor 1080p. Lihat status di pratinjau, hasil dan antrean. Batas RAM antrean tetap berlaku untuk semua mode.
+
+**Pemeriksaan keterbacaan.** Posisi memakai batas wajah, judul lain dan takarir yang sudah terdeteksi. Jika tidak ada ruang, grafis dilewati. Peringatan muncul jika durasi kurang dari 300 ms ditambah waktu membaca 15 karakter per detik, atau jika ukuran font dikali skala horizontal kurang dari 24 piksel pada bidang desain selebar 720 piksel. Ketiga mode baru menampilkan teks berisiko secara statis di atas latar ASS dan melewatkannya saat memilih animasi Canvas. Jangan memanjangkan label melewati giliran pembicara. Pemeriksaan ini tidak memastikan semua orang bisa membaca teks.
+
+**API.** Gunakan `renderer` bernilai `"ass"`, `"auto"` atau `"canvas"` pada `graphics` manual, `graphics.automatic` atau objek gaya batch. Pilih satu saja. Untuk kembali ke standar, kosongkan `renderer` dan nonaktifkan `canvas_title`. Permintaan lama `canvas_title: true` tetap didukung tanpa `renderer`. Kegagalan membuat salah satu latar, termasuk batas waktu 10 detik per pemanggilan Node, mengembalikan seluruh grafis pada render tersebut ke ASS. Kegagalan FFmpeg tetap dilaporkan sebagai kegagalan ekspor.
+
+Canvas 2D lokal (`@napi-rs/canvas`) menggambar gradasi, kilau dan garis aksen di dalam batas latar yang telah dipilih. Worker menerima ukuran, warna dan jumlah bingkai melalui stdin. Animasi berisi 10–16 bingkai pada 30 fps. Untuk menghemat CPU, Node hanya menggambar latar setinggi 64 piksel dengan lebar 64–384 piksel mengikuti rasio grafis terdekat. FFmpeg menyesuaikannya ke ukuran persis yang dipilih perencana lalu menahan bingkai terakhir sampai memudar. Pemrosesan ini tidak memperpanjang video. ASS menggambar semua teks pada resolusi keluaran. Sudut dan garis dekoratif dapat terlihat sedikit lebih lembut setelah diperbesar.
+
+Clipforge menyimpan hingga empat animasi terakhir yang dipakai dalam memori proses backend, maksimal 6 MiB data piksel. Warna, jumlah bingkai dan kelompok rasio menentukan kapan animasi dapat digunakan kembali. Klip dengan teks, waktu dan resolusi berbeda bisa memakai latar yang sama. Node hanya dijalankan saat animasi belum tersedia. Hasil tidak lengkap dibuang dan dapat dicoba lagi. Cache tidak menyimpan teks, suara, wajah, video atau kredensial. Tiap latar menulis berkas RGBA sementara maksimal 1,5 MiB. Batas tiga latar per render berarti maksimal 4,5 MiB berkas RGBA. Tidak ada browser, model AI atau layanan eksternal untuk tahap ini.
 
 #### Membandingkan dengan ASS
 
@@ -140,7 +166,7 @@ Gunakan format [evaluasi rekaman lokal](#evaluasi-rekaman-lokal). Pilih rentang 
 (cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python evaluate_motion.py ../../uji-lokal.jsonl --render --progress)
 ```
 
-Setiap baris hasil melaporkan satu klip yang telah lolos pemeriksaan MP4 dan SRT. Periksa status `canvas` dan `node_runs`. Nilai `active` dengan nol pemanggilan Node berarti latar digunakan kembali. Hasil `fallback` memakai ASS dan `no_title` melewatkan judul. Ringkasan menghitung status secara terpisah.
+Setiap baris hasil melaporkan satu klip yang telah lolos pemeriksaan MP4 dan SRT. Periksa status `canvas` dan `node_runs`. Nilai `active` atau `selective` dengan nol pemanggilan Node berarti latar digunakan kembali. Hasil `fallback` memakai ASS dan `no_title` melewatkan judul. Ringkasan menghitung status secara terpisah.
 
 Uji ini menggunakan pengaturan batch 1080p, penanaman subtitle, satu thread per tahap FFmpeg dan direktori sementara. Pengukuran meliputi analisis kamera tiap klip dan ekspor, dengan sampel CPU dan RSS setiap 100 ms. Tidak ada pekerjaan yang dikirim ke antrean produksi. Waktu tunggu RAM, validasi berkas setelah ekspor, pengunduhan, transkripsi dan publikasi tidak termasuk.
 
