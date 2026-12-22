@@ -1,3 +1,5 @@
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import shutil
@@ -13,6 +15,7 @@ from pydantic import ValidationError
 
 import batch_render
 import canvas_plate
+import evaluate_motion
 import motion_graphics
 import motion_planner
 import vertical
@@ -20,6 +23,8 @@ import vertical
 
 class CanvasTests(unittest.TestCase):
     def setUp(self):
+        canvas_plate._sweep.cache_clear()
+        self.addCleanup(canvas_plate._sweep.cache_clear)
         self.options = motion_planner.Automation(preset="gaming", canvas_title=True)
         self.event = dict(kind="title", start=400, end=2400, w=200, h=50, y=200,
                           size=45, rows=["Teks privat"], scale=100)
@@ -58,10 +63,68 @@ class CanvasTests(unittest.TestCase):
 
     def test_rejects_incomplete_frames_even_if_worker_succeeds(self):
         with TemporaryDirectory() as folder, patch("canvas_plate.shutil.which", return_value="node"), \
-                patch.object(Path, "is_dir", return_value=True), patch("canvas_plate.subprocess.run"):
-            Path(folder, "plate.rgba").write_bytes(b"partial")
-            self.assertEqual(canvas_plate.prepare(folder, [self.event], self.options, 720, 0, 4),
-                             (None, "fallback"))
+                patch.object(Path, "is_dir", return_value=True), patch("canvas_plate.subprocess.run") as call:
+            call.return_value.stdout = b"partial"
+            for _ in range(2):
+                self.assertEqual(canvas_plate.prepare(folder, [self.event], self.options, 720, 0, 4),
+                                 (None, "fallback"))
+            self.assertEqual(call.call_count, 2)
+            self.assertFalse(Path(folder, "plate.rgba").exists())
+
+    def test_cache_reuses_pixels_across_titles_and_sizes_but_not_style(self):
+        def render(*args, **kwargs):
+            params = json.loads(kwargs["input"])
+            pixels = bytes(params["width"] * params["height"] * params["frames"] * 4)
+            return subprocess.CompletedProcess(args, 0, stdout=pixels)
+
+        with TemporaryDirectory() as folder, patch("canvas_plate.shutil.which", return_value="node"), \
+                patch.object(Path, "is_dir", return_value=True), \
+                patch("canvas_plate.subprocess.run", side_effect=render) as call:
+            def prepare(options, event, resolution=720):
+                plate, status = canvas_plate.prepare(folder, [event], options, resolution, 0, 5)
+                self.assertEqual(status, "active")
+                self.assertLessEqual(Path(folder, "plate.rgba").stat().st_size, 1572864)
+                return plate
+
+            first = prepare(self.options, self.event)
+            other = dict(self.event, rows=["Berbeda"], w=201, y=400, start=500)
+            second = prepare(self.options, other, 1080)
+            self.assertEqual(call.call_count, 1)
+            self.assertEqual(first.tile_width, second.tile_width)
+            self.assertEqual((first.width, first.height, first.start), (400, 100, .4))
+            self.assertEqual((second.width, second.height, second.start), (604, 150, .5))
+            self.assertEqual(second.y, 525)
+            self.assertIn("scale=604:150", second.overlay(1))
+            prepare(self.options.model_copy(update={"accent": "gold"}), self.event)
+            prepare(self.options.model_copy(update={"intensity": "dynamic"}), self.event)
+            prepare(self.options, dict(self.event, w=100))
+            prepare(self.options.model_copy(update={"intensity": "minimal"}), dict(self.event, w=301))
+            self.assertEqual(call.call_count, 5)
+            self.assertEqual(canvas_plate._sweep.cache_info().currsize, 4)
+            prepare(self.options, self.event)
+            self.assertEqual(call.call_count, 6)
+
+    def test_batch_progress_separates_fallback_from_cache_without_dialogue(self):
+        with TemporaryDirectory() as folder:
+            transcript = Path(folder, "source.json")
+            transcript.write_text(json.dumps(dict(duration=60, segments=[])), encoding="utf8")
+            manifest = Path(folder, "input.jsonl")
+            case = dict(transcript="source.json", video="source.mp4", start=0, end=60, relevant=[],
+                        motion=dict(preset="gaming", canvas_title=True))
+            manifest.write_text((json.dumps(case) + "\n") * 4, encoding="utf8")
+            reports = [([(0, 1000, "title", "Teks privat")], 0, (12, 14, 300), status, runs)
+                       for status, runs in [("active", 1), ("active", 0), ("fallback", 1), ("no_title", 0)]]
+            output = StringIO()
+            with patch("evaluate_motion.export", side_effect=reports), redirect_stdout(output):
+                total = evaluate_motion.evaluate(manifest, render=True, progress=True)
+            self.assertEqual(total["canvas_active"], 2)
+            self.assertEqual(total["canvas_fallback"], 1)
+            self.assertEqual(total["canvas_no_title"], 1)
+            self.assertEqual(total["node_runs"], 2)
+            self.assertEqual(total["total_cpu_s_est"], 56)
+            self.assertNotIn("Teks privat", output.getvalue())
+            self.assertEqual([json.loads(line)["node_runs"] for line in output.getvalue().splitlines()],
+                             [1, 0, 1, 0])
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("node") and
                          (canvas_plate.WORKER.parent / "node_modules/@napi-rs/canvas").is_dir(),

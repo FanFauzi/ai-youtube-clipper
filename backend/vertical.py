@@ -500,8 +500,7 @@ def produce(path, revision, clip, segments, settings, preview_at=None, *, sample
             args += inputs
             graph += audio
         if plate:
-            args += ["-threads", "1", "-f", "rawvideo", "-pixel_format", "rgba", "-video_size",
-                     f"{plate.width}x{plate.height}", "-framerate", "30", "-i", "plate.rgba"]
+            args += plate.input_args()
         args += ["-filter_complex", graph, "-map", "[out]"]
         if preview:
             args += ["-frames:v", "1", "-fps_mode", "passthrough", "-c:v", "mjpeg",

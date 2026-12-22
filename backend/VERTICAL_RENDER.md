@@ -114,7 +114,9 @@ Untuk mencoba tampilan pembuka yang berbeda, pasang modul opsional di mesin back
 2. Periksa status di pratinjau bingkai atau hasil antrean. Bila tidak ada judul yang aman, atau waktu pratinjau berada di luar judul, proses Canvas dilewati. Jika Node.js, modul atau bingkai tidak tersedia, atau pembuatan latar melebihi 10 detik, Clipforge menggunakan latar ASS. Kegagalan FFmpeg tetap dilaporkan sebagai kegagalan ekspor.
 3. Hilangkan centang untuk kembali ke ASS. Eksperimen mati secara bawaan dan tidak ikut disimpan dalam gaya peramban. API menerima `canvas_title: true` pada objek grafis otomatis.
 
-Canvas 2D lokal (`@napi-rs/canvas`) menggambar gradasi, kilau dan garis aksen di dalam batas latar yang telah dipilih. Worker menerima ukuran, warna dan jumlah bingkai melalui stdin. Hanya 10–16 bingkai awal pada 30 fps yang ditulis ke berkas RGBA sementara (kurang dari 22 MiB). FFmpeg menahan bingkai latar terakhir sampai memudar, tanpa memperpanjang video. Seluruh teks, termasuk judul dan takarir, tetap digambar oleh ASS. Setiap render yang memakai Canvas menjalankan Node sekali sebelum FFmpeg. Tidak ada browser, model AI atau layanan eksternal untuk tahap ini.
+Canvas 2D lokal (`@napi-rs/canvas`) menggambar gradasi, kilau dan garis aksen di dalam batas latar yang telah dipilih. Worker menerima ukuran, warna dan jumlah bingkai melalui stdin. Animasi berisi 10–16 bingkai pada 30 fps. Untuk menghemat CPU, Node hanya menggambar latar setinggi 64 piksel dengan lebar 64–384 piksel mengikuti rasio judul terdekat. FFmpeg menyesuaikannya ke ukuran persis yang dipilih perencana lalu menahan bingkai terakhir sampai memudar. Pemrosesan ini tidak memperpanjang video. ASS menggambar semua teks pada resolusi keluaran. Sudut dan garis dekoratif dapat terlihat sedikit lebih lembut setelah diperbesar.
+
+Clipforge menyimpan hingga empat animasi terakhir yang dipakai dalam memori proses backend, maksimal 6 MiB data piksel. Warna, jumlah bingkai dan kelompok rasio menentukan kapan animasi dapat digunakan kembali. Klip dengan teks, waktu dan resolusi berbeda bisa memakai latar yang sama. Node hanya dijalankan saat animasi belum tersedia. Hasil tidak lengkap dibuang dan dapat dicoba lagi. Cache tidak menyimpan teks, suara, wajah, video atau kredensial. Tiap render menulis berkas RGBA sementara maksimal 1,5 MiB. Tidak ada browser, model AI atau layanan eksternal untuk tahap ini.
 
 #### Membandingkan dengan ASS
 
@@ -124,10 +126,23 @@ Jalankan saat mesin senggang. Ganti jalur dan waktu awal dengan sumber lokal yan
 (cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python benchmark_canvas.py "C:/media/video.mp4" "C:/media/transcript.json" --start 30 --seconds 8 --resolution 1080 --preset comedy --repeats 2)
 ```
 
-- Untuk gameplay gunakan `--preset gaming`. Uji berikutnya bisa memakai `--seconds 60 --repeats 4`. Skrip memproses satu ekspor pada satu waktu dan membalik urutan ASS dan Canvas pada setiap pasangan. Analisis kamera digunakan bersama. Pengunduhan, transkripsi, analisis awal dan waktu menunggu RAM tersedia minimal 768 MiB tidak dihitung. Node, FFmpeg dan penulisan SRT masuk pengukuran.
+- Untuk gameplay gunakan `--preset gaming`. Uji berikutnya bisa memakai `--seconds 60 --repeats 4`. Skrip memproses satu ekspor pada satu waktu dan membalik urutan ASS dan Canvas pada setiap pasangan. Analisis kamera digunakan bersama. Pengunduhan, transkripsi, analisis awal dan waktu menunggu RAM tersedia minimal 768 MiB tidak dihitung. Node bila diperlukan, FFmpeg dan penulisan SRT masuk pengukuran.
+- Opsi `--canvas-first` memulai pasangan pertama dengan Canvas. Gunakan `--cold` agar tiap pengulangan Canvas membuat latar baru. Bawaan mempertahankan cache selama percobaan. Periksa `node_runs` untuk membedakan render dengan dan tanpa pemanggilan Node.
 - Skrip membatalkan perbandingan jika tidak ada judul, Canvas gagal aktif, daftar teks atau waktu grafis berubah, SRT berbeda atau kosong, atau pemeriksaan MP4 gagal. Hasil media dihapus setelah pengujian.
 - `wall_s` adalah waktu berlalu. `cpu_s` memperkirakan jumlah detik CPU Python dan proses anak langsung. `peak_mib` merupakan puncak gabungan RSS yang tersampel setiap 40 ms. Sampel dapat melewatkan lonjakan singkat dan sebagian waktu CPU. `node_cpu_s` dan `node_peak_mib` adalah bagian dari pengukuran tersebut. Puncak Node dan FFmpeg terjadi pada waktu berbeda. Bandingkan selisih tiap pasangan pada perangkat yang sama.
-- [Hasil percobaan dan batas pengujian](../PROJECT_PROGRESS.md#uji-canvas-selektif).
+- [Hasil percobaan dan batas pengujian](../PROJECT_PROGRESS.md#optimasi-canvas-dan-10-ekspor-berurutan).
+
+#### Memeriksa satu kelompok hingga 10 klip
+
+Gunakan format [evaluasi rekaman lokal](#evaluasi-rekaman-lokal). Pilih rentang berdurasi bulat dan tambahkan `"canvas_title":true` di dalam objek `motion` tiap klip yang ingin diuji. Untuk uji ekspor saja, isi `relevant` dengan daftar kosong dan abaikan skor prediksi kata.
+
+```bash
+(cd backend && source .venv312/Scripts/activate && DATABASE_URL=sqlite:// python evaluate_motion.py ../../uji-lokal.jsonl --render --progress)
+```
+
+Setiap baris hasil melaporkan satu klip yang telah lolos pemeriksaan MP4 dan SRT. Periksa status `canvas` dan `node_runs`. Nilai `active` dengan nol pemanggilan Node berarti latar digunakan kembali. Hasil `fallback` memakai ASS dan `no_title` melewatkan judul. Ringkasan menghitung status secara terpisah.
+
+Uji ini menggunakan pengaturan batch 1080p, penanaman subtitle, satu thread per tahap FFmpeg dan direktori sementara. Pengukuran meliputi analisis kamera tiap klip dan ekspor, dengan sampel CPU dan RSS setiap 100 ms. Tidak ada pekerjaan yang dikirim ke antrean produksi. Waktu tunggu RAM, validasi berkas setelah ekspor, pengunduhan, transkripsi dan publikasi tidak termasuk.
 
 ### Pengukuran grafis
 

@@ -17,9 +17,49 @@ Clipforge adalah aplikasi lokal untuk memilih momen dari video berizin, memperba
 | Pekerjaan berikut yang disarankan | Nilai pasangan klip di episode latihan, lalu uji [urutan pribadi](backend/QUICK_CLIPS.md#urutan-pribadi-dari-pilihan-klip) dengan laporan v2 dari episode terpisah. Pertahankan pembanding opsional. [Lihat urutan sembilan tahap](ROADMAP.md#urutan-pengembangan). |
 | Kondisi lokal awal | Ada perubahan di `backend/.env.example` dan `frontend/.gitignore`, serta berkas lokal eksperimen dan riwayat percakapan di luar commit. Tinjau terpisah bila diperlukan. Jangan menganggap salinan GitHub mencakup semua berkas lokal. |
 
+### Optimasi Canvas dan 10 ekspor berurutan
+
+Pada 22 Desember 2026, pengujian di cabang `feat/automated-motion-ass` membandingkan persiapan latar dengan implementasi awal `d445bea`. Canvas memakai animasi kecil tanpa teks. FFmpeg memperbesarnya tepat ke area judul. Cache menyimpan hingga empat animasi, maksimal 6 MiB piksel per proses backend. [Panduan pemakaian dan pengukuran](backend/VERTICAL_RENDER.md#canvas-eksperimental).
+
+**Uji persiapan latar.** Dua putaran berurutan dengan sepuluh ukuran judul yang sama di setiap versi pada 1080p, intensitas Seimbang. Uji terpisah memanggil `canvas_plate.prepare` sebelum pemeriksaan tabrakan dengan wajah dan takarir, tanpa menjalankan FFmpeg. Pada versi baru putaran pertama dimulai dengan cache kosong dan putaran kedua memakai kembali cache. Ukuran berkas RGBA dihitung sebagai jumlah byte dari sepuluh berkas sementara per putaran.
+
+| Ukuran per putaran | Awal | Dengan optimasi |
+| --- | ---: | ---: |
+| Data RGBA | 90,05 MB | 7,03 MB |
+| Waktu persiapan | 13,06 dan 10,61 dtk | 8,13 dan 6,38 dtk |
+| Detik CPU gabungan | 7,19 dan 6,17 | 3,88 dan 3,55 |
+| Pemanggilan Node | 10 dan 10 | 7 dan 6 |
+
+Pengurangan 92,2% berlaku untuk data latar sementara. Waktu ekspor penuh masih didominasi pengolahan video.
+
+**Uji kelompok 1080p.** Sepuluh rentang dari dua rekaman podcast dan dua gameplay, 30 fps, satu thread per tahap FFmpeg. Lima tata letak vertikal dan lima Gaming. Pengujian melalui `evaluate_motion.py --render --progress` memakai pengaturan batch dengan subtitle aktif, analisis kamera tiap klip, MP4 dan SRT sementara. Ini pengujian mesin render lokal, tanpa mengirim pekerjaan ke basis data produksi.
+
+| Durasi | Klip | Canvas aktif | Judul dilewati |
+| --- | ---: | ---: | ---: |
+| 60 detik | 8 | 6 | 2 |
+| 90 detik | 1 | 1 | 0 |
+| 120 detik | 1 | 1 | 0 |
+
+- Seluruh ekspor lulus pemeriksaan durasi, resolusi, jumlah bingkai, laju gambar, audio AAC dan isi SRT. Total 690 detik video atau 20.700 bingkai. Dua judul tidak memperoleh posisi aman. Dari delapan judul yang tampil, dua memakai latar tersimpan dan enam menjalankan Node. Tidak ada pengalihan karena kegagalan modul.
+- Total waktu pemrosesan 1.192,33 detik atau sekitar 1,73 kali durasi video. Median 107,66 detik per klip. Estimasi CPU gabungan 1.618,42 detik dan puncak RSS 344,05 MiB, dengan sampel setiap 100 ms. Waktu tunggu RAM, unduh dan transkripsi dikecualikan.
+- Tidak ada penilaian manual atas kata kunci dalam kelompok ini. Keberhasilan ekspor tidak membuktikan peningkatan retensi atau keterbacaan. Biaya tambahan Canvas juga tidak dapat dihitung dari kelompok ini saja.
+
+**Perbandingan langsung setelah optimasi.** Rekaman podcast 60 detik yang sama dengan uji awal, preset Komedi 1080p, satu thread per tahap FFmpeg. Perintah `benchmark_canvas.py` memakai `--seconds 60 --resolution 1080 --preset comedy --repeats 2 --canvas-first`. Analisis kamera dipakai bersama dan waktu persiapan Node dihitung. Empat ekspor memiliki 1.800 bingkai, AAC, SRT dan jadwal grafis yang konsisten.
+
+| Pasangan | ASS (dtk) | Canvas (dtk) | Selisih Canvas | Pemanggilan Node |
+| --- | ---: | ---: | ---: | ---: |
+| Canvas lebih dahulu | 82,81 | 77,38 | −5,43 dtk | 1 |
+| ASS lebih dahulu | 74,31 | 75,09 | +0,77 dtk | 0 |
+
+Median waktu ASS 78,56 detik dan Canvas 76,24 detik. Median estimasi CPU 112,44 dan 108,94 detik, median puncak RSS 321,04 dan 301,21 MiB dengan interval sampel 40 ms. Selisih dihitung sebelum pembulatan. Variasi beban mesin termasuk penurunan RSS antarputaran membuat hasil ini belum cukup untuk menyimpulkan percepatan atau penghematan RAM pada ekspor penuh. Urutan dan penggunaan cache juga berubah bersama. Ulangi dengan `--cold` untuk memaksa pembuatan ulang latar pada setiap percobaan.
+
+Verifikasi tambahan mencakup 416 tes backend, 66 tes frontend, lint dan build. Dua ekspor sintetis dengan judul yang sama melaporkan Canvas aktif dua kali dan satu pemanggilan Node.
+
+**Keputusan.** Canvas tetap opsional dan ASS menjadi bawaan. Sebelum menggunakannya untuk label dan sorotan, bandingkan keterbacaan saat animasi berjalan, khususnya di wajah kecil, area terang, dan sumber dengan teks tertanam.
+
 ### Uji Canvas selektif
 
-Pada 22 Desember 2026, [eksperimen latar judul](backend/VERTICAL_RENDER.md#canvas-eksperimental) membandingkan FFmpeg + ASS dengan jalur yang sama ditambah Canvas 2D lokal. Latar judul menggunakan 13 bingkai RGBA untuk intensitas Seimbang. Seluruh teks tetap memakai ASS. Pilihan harus diaktifkan secara eksplisit.
+Pada versi awal sebelum optimasi, 22 Desember 2026, [eksperimen latar judul](backend/VERTICAL_RENDER.md#canvas-eksperimental) membandingkan FFmpeg + ASS dengan jalur yang sama ditambah Canvas 2D lokal. Latar judul menggunakan 13 bingkai RGBA untuk intensitas Seimbang. Seluruh teks tetap memakai ASS. Pilihan harus diaktifkan secara eksplisit.
 
 Pengujian memakai dua rekaman nyata, satu cuplikan 8 detik per sumber, keluaran 1080×1920 pada 30 fps dan satu thread per tahap FFmpeg. Setiap cuplikan dirender empat kali dengan urutan ASS, Canvas, Canvas, ASS. Analisis kamera sudah tersedia untuk keduanya. Semua delapan ekspor lolos pemeriksaan 240 bingkai, durasi, resolusi, AAC, kesamaan SRT serta teks dan waktu grafis. Pengukuran mencakup mulai proses Node dan penulisan SRT. Waktu menunggu RAM dikeluarkan.
 

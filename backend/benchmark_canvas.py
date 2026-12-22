@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 import av
 
 import batch_render
+import canvas_plate
 from benchmark_motion import measure
 import subtitles
 import vertical
@@ -26,7 +27,7 @@ def wait_for_memory():
         print("RAM wait (excluded)", round(time.monotonic() - started, 2), flush=True)
 
 
-def compare(source, segments, start, seconds, preset, resolution, repeats):
+def compare(source, segments, start, seconds, preset, resolution, repeats, *, canvas_first=False, cold=False):
     source = source.resolve()
     clip = dict(start=start, end=round(start + seconds, 3), fixed_seconds=seconds)
     turns = [s for s in segments if s["end"] > start and s["start"] < clip["end"]]
@@ -45,7 +46,10 @@ def compare(source, segments, start, seconds, preset, resolution, repeats):
     with TemporaryDirectory(prefix="canvas-ab-") as folder:
         dest = Path(folder) / "clip.mp4"
         for pair in range(repeats):
-            for mode in (("ass", "canvas") if pair % 2 == 0 else ("canvas", "ass")):
+            reverse = bool(pair % 2) != canvas_first
+            for mode in (("canvas", "ass") if reverse else ("ass", "canvas")):
+                if cold and mode == "canvas":
+                    canvas_plate._sweep.cache_clear()
                 wait_for_memory()
                 report, node = {}, {}
 
@@ -71,7 +75,7 @@ def compare(source, segments, start, seconds, preset, resolution, repeats):
                     raise RuntimeError("Waktu grafis atau SRT berubah.")
                 expected = signature
                 row = dict(pair=pair+1, mode=mode, wall_s=wall, cpu_s=cpu, peak_mib=rss,
-                           node_cpu_s=node["cpu_s"], node_peak_mib=node.get("peak_mib"))
+                           node_runs=node["runs"], node_cpu_s=node["cpu_s"], node_peak_mib=node.get("peak_mib"))
                 rows.append(row)
                 print(json.dumps({k: round(v, 3) if isinstance(v, float) else v for k, v in row.items()}),
                       flush=True)
@@ -91,9 +95,12 @@ if __name__ == "__main__":
     parser.add_argument("--repeats", type=int, default=2, choices=range(1, 11))
     parser.add_argument("--resolution", type=int, default=720, choices=(720, 1080))
     parser.add_argument("--preset", default="podcast", choices=("podcast", "gaming", "comedy", "education"))
+    parser.add_argument("--canvas-first", action="store_true", help="Start the first pair with Canvas.")
+    parser.add_argument("--cold", action="store_true", help="Clear cached Canvas pixels before each Canvas render.")
     args = parser.parse_args()
     data = json.loads(args.transcript.read_text(encoding="utf-8-sig"))
     if not 0 <= args.start < args.start + args.seconds <= data["duration"]:
         parser.error("Rentang di luar transkrip.")
     threads.set(1)
-    compare(args.video, data["segments"], args.start, args.seconds, args.preset, args.resolution, args.repeats)
+    compare(args.video, data["segments"], args.start, args.seconds, args.preset, args.resolution, args.repeats,
+            canvas_first=args.canvas_first, cold=args.cold)

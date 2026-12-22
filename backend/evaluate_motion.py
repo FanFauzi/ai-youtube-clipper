@@ -68,14 +68,16 @@ def export(source, clip, segments, options, rank):
         expected = subtitles.render(subtitles.cues(segments, clip), "srt", offset_ms=round(clip["start"]*1000))
 
         def render():
-            vertical.produce(source, str(rank), clip, segments, settings, destination=output,
-                             graphics_report=report)
+            camera, _ = vertical.produce(source, str(rank), clip, segments, settings, destination=output,
+                                         graphics_report=report)
+            report["canvas"] = camera.canvas_status
             srt.write_text(subtitles.render(subtitles.cues(segments, clip), "srt",
                                             offset_ms=round(clip["start"]*1000)), encoding="utf8")
 
         token = threads.set(1)
         try:
-            perf = measure(render)
+            node = {}
+            perf = measure(render, node=node)
         finally:
             threads.reset(token)
         with av.open(str(output)) as media:
@@ -87,10 +89,10 @@ def export(source, clip, segments, options, rank):
         if not expected.strip() or srt.read_text(encoding="utf8") != expected:
             raise RuntimeError(f"Periksa SRT keluaran {rank}.")
     rows = [(round(e["at"]*1000), round(e["end"]*1000), e["kind"], e["text"]) for e in report["events"]]
-    return rows, report["hidden"], perf
+    return rows, report["hidden"], perf, report["canvas"], node["runs"]
 
 
-def evaluate(manifest, render=False):
+def evaluate(manifest, render=False, *, progress=False):
     cases = [Case.model_validate_json(line) for line in manifest.read_text(encoding="utf-8-sig").splitlines()
              if line.strip()]
     if not cases:
@@ -114,16 +116,27 @@ def evaluate(manifest, render=False):
         segments = [s for s in data["segments"] if s["start"] < case.end and s["end"] > case.start]
         if render:
             options = plan.options(rank, case.layout, None)
-            rows, hidden, perf = export(manifest.parent / case.video, clip, segments, options, rank)
+            rows, hidden, perf, canvas, node_runs = export(manifest.parent / case.video, clip, segments, options, rank)
             counts["hidden"] = counts.get("hidden", 0) + hidden
             measurements.append(perf)
+            if canvas:
+                counts["node_runs"] = counts.get("node_runs", 0) + node_runs
+                name = "canvas_" + canvas
+                counts[name] = counts.get(name, 0) + 1
+            if progress:
+                wall, cpu, rss = perf
+                print(json.dumps(dict(rank=rank, seconds=round(case.end - case.start), canvas=canvas,
+                                      node_runs=node_runs,
+                                      wall_s=round(wall, 2), cpu_s_est=round(cpu, 2),
+                                      peak_mib_est=round(rss, 2))), flush=True)
         else:
             rows = motion_planner.requests(case.motion, segments, clip)
         counts["eligible"] += bool(case.relevant)
         score(rows, case.relevant, counts)
     if measurements:
         wall, cpu, rss = zip(*measurements)
-        counts.update(total_s=round(sum(wall), 2), median_s=round(median(wall), 2),
+        counts.update(total_s=round(sum(wall), 2), total_cpu_s_est=round(sum(cpu), 2),
+                      median_s=round(median(wall), 2),
                       median_cpu_s_est=round(median(cpu), 2), peak_mib_est=round(max(rss), 2))
     return counts
 
@@ -132,5 +145,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--render", action="store_true")
+    parser.add_argument("--progress", action="store_true", help="Report each verified export without dialogue.")
     args = parser.parse_args()
-    print(json.dumps(evaluate(args.manifest, args.render)))
+    print(json.dumps(evaluate(args.manifest, args.render, progress=args.progress)))

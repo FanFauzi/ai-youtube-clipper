@@ -61,6 +61,7 @@ def measure(render, *, interval=.1, node=None):
         stop.set()
         observer.join()
     if node is not None:
+        node["runs"] = len(node_pids)
         node["cpu_s"] = sum(cpu.get(pid, 0) for pid in node_pids)
     return (time.perf_counter() - start, time.process_time() - cpu_start + sum(cpu.values()),
             max(samples, default=0) / 1048576)

@@ -42,5 +42,5 @@ for (let index = 0; index < frames; index++) {
   ctx.restore()
   // One straight-alpha frame at a time. Avoid PNG encoding and decoding.
   const { data } = ctx.getImageData(0, 0, width, height)
-  fs.appendFileSync('plate.rgba', data)
+  process.stdout.write(Buffer.from(data.buffer, data.byteOffset, data.byteLength))
 }
